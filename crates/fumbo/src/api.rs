@@ -208,6 +208,30 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
+        ("POST", "/api/comparer") => {
+            let left = body_json["left"].as_str().unwrap_or("");
+            let right = body_json["right"].as_str().unwrap_or("");
+            json(serde_json::json!({"diff": fumbo_core::compare(left, right)}))
+        }
+        ("POST", "/api/sequencer") => {
+            let tokens: Vec<String> = body_json["tokens"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_else(|| {
+                    body_json["text"]
+                        .as_str()
+                        .unwrap_or("")
+                        .lines()
+                        .map(|l| l.trim().to_string())
+                        .filter(|l| !l.is_empty())
+                        .collect()
+                });
+            json(serde_json::to_value(fumbo_core::sequencer(&tokens)).unwrap())
+        }
         ("GET", "/api/rules") => match state.store.lock().unwrap().rules() {
             Ok(rules) => json(serde_json::to_value(rules).unwrap()),
             Err(e) => err_json(format!("{e:#}")),
@@ -470,14 +494,37 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 .unwrap()
                 .oast_interactions(token.as_deref(), 200)
             {
-                Ok(items) => json(serde_json::json!({"interactions": items})),
+                Ok(items) => json(serde_json::json!({
+                    "interactions": items,
+                    "listeners": state.oast_listeners.read().unwrap().iter()
+                        .map(|(proto, addr)| serde_json::json!({"protocol": proto, "addr": addr, "running": true}))
+                        .collect::<Vec<_>>(),
+                })),
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
         ("POST", "/api/oast/token") => {
             let note = body_json["note"].as_str().unwrap_or("ui");
             match oast::new_token(state, note) {
-                Ok(token) => json(serde_json::json!({"token": token})),
+                Ok(token) => {
+                    let listeners = state.oast_listeners.read().unwrap().clone();
+                    let http_addr = listeners
+                        .iter()
+                        .find(|(p, _)| p == "http")
+                        .map(|(_, a)| a.clone());
+                    let payload_url = match &http_addr {
+                        Some(addr) => format!("http://{addr}/{token}/"),
+                        None => format!("http://YOUR-OAST-HOST/{token}/"),
+                    };
+                    json(serde_json::json!({
+                        "token": token,
+                        "payload_url": payload_url,
+                        "payload_host": format!("{token}.YOUR-OAST-DOMAIN"),
+                        "listeners": listeners.iter()
+                            .map(|(proto, addr)| serde_json::json!({"protocol": proto, "addr": addr, "running": true}))
+                            .collect::<Vec<_>>(),
+                    }))
+                }
                 Err(e) => err_json(format!("{e:#}")),
             }
         }

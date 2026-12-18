@@ -54,6 +54,8 @@ pub struct AppState {
     pub ws_hold_on: RwLock<bool>,
     pub ws_pending: Mutex<HashMap<u64, (PendingWsFrame, oneshot::Sender<InterceptDecision>)>>,
     pub next_ws_pending: Mutex<u64>,
+    /// Collaborator (OAST) listener addresses, set by serve when started.
+    pub oast_listeners: RwLock<Vec<(String, String)>>,
 }
 
 impl AppState {
@@ -82,6 +84,7 @@ impl AppState {
             ws_hold_on: RwLock::new(false),
             ws_pending: Mutex::new(HashMap::new()),
             next_ws_pending: Mutex::new(1),
+            oast_listeners: RwLock::new(Vec::new()),
         }))
     }
 

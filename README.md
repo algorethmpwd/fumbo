@@ -54,7 +54,9 @@ desktop app with sidecar start/stop plus double-click launchers, and a
 scanner brain that learns from confirmed findings and false-positive
 marks to rank future checks (it never hides a finding).
 
-v0.6.0 builds the remaining Burp gaps as real slices with honest
+v0.6.1 makes every tool visible in Burp-like top tabs (Dashboard,
+Repeater, Intruder, Collaborator, Decoder, Comparer, Sequencer)
+with request/response split panes. v0.6.0 built the remaining Burp gaps as real slices with honest
 partials: checksum-pinned static plugin store with install/update/
 remove, one-click OAST self-host deploy with token-protected
 management endpoints (you still need a VPS and domain; no public

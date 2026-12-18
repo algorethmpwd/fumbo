@@ -39,10 +39,131 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   button:disabled { opacity:.55; cursor:wait; }
   button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid #7fd4ff; outline-offset:2px; }
   header img.logo { width:26px; height:26px; border-radius:6px; }
+  textarea { background:#0d1117; color:#d7dee8; border:1px solid #39424f; padding:8px; border-radius:6px; font-family:inherit; width:96%; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; padding:14px; }
+  .card { background:#161c24; border:1px solid #2a333f; border-radius:10px; padding:14px; cursor:pointer; }
+  .card:hover { border-color:#1f6feb; }
+  .card h3 { margin:0 0 6px 0; color:#7fd4ff; font-size:15px; }
+  .card p { margin:0; color:#9aa7b4; font-size:12px; line-height:1.5; }
+  .card .count { font-size:22px; color:#d7dee8; font-weight:bold; }
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:900px){ .split{grid-template-columns:1fr;} main{grid-template-columns:1fr;} }
+  .pane h4 { margin:8px 0 4px 0; color:#7fd4ff; }
+  .tool { padding:12px; line-height:1.6; }
+  .tool label { color:#9aa7b4; font-size:12px; }
+  #tabs2 { background:#0e1319; padding:6px 16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .kbd { background:#232b36; border:1px solid #39424f; border-radius:4px; padding:0 5px; }
+
+  /* Desktop app shell */
+  * { box-sizing:border-box; }
+  body { background:#0b0f14; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; font-size:13px; }
+  #app { display:flex; height:100vh; overflow:hidden; }
+  #sidebar { width:228px; min-width:228px; background:linear-gradient(180deg,#11161e,#0d1219); border-right:1px solid #1f2937; display:flex; flex-direction:column; overflow-y:auto; }
+  #brand { display:flex; align-items:center; gap:10px; padding:16px 16px 12px; }
+  #brand img { width:34px; height:34px; border-radius:9px; }
+  #brand .name { font-size:19px; font-weight:700; color:#e6edf3; letter-spacing:.2px; }
+  #brand .sub { font-size:10px; color:#7d8590; text-transform:uppercase; letter-spacing:1.2px; }
+  .navgroup { padding:10px 14px 4px; font-size:10px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; color:#5b6b7f; }
+  #tabs, #tabs2 { background:transparent; padding:2px 10px; display:flex; flex-direction:column; gap:2px; align-items:stretch; }
+  button.tab { display:flex; align-items:center; gap:10px; text-align:left; background:transparent; color:#aebac7; padding:8px 10px; border-radius:8px; font-size:13px; width:100%; }
+  button.tab:hover { background:#182130; color:#e6edf3; }
+  button.tab.active { background:linear-gradient(90deg,#1f6feb,#1858c4); color:#fff; box-shadow:0 2px 10px rgba(31,111,235,.35); }
+  button.tab .ico { width:18px; text-align:center; font-size:14px; opacity:.9; }
+  button.tab .badge { margin-left:auto; font-size:11px; color:#7fd4ff; }
+  button.tab.active .badge { color:#dbeafe; }
+  #sidebar .sidefoot { margin-top:auto; padding:12px 14px; color:#5b6b7f; font-size:11px; line-height:1.6; border-top:1px solid #1a2330; }
+  #sidebar input, #sidebar select { width:100%; margin:4px 0; }
+  #content { flex:1; display:flex; flex-direction:column; min-width:0; }
+  header { background:#10161f; border-bottom:1px solid #1f2937; padding:10px 16px; }
+  header h1 { display:none; }
+  header img.logo { display:none; }
+  #scope { color:#8ecae6; font-size:12px; background:#13202f; border:1px solid #1e3a52; padding:5px 10px; border-radius:20px; }
+  #statusline { color:#9aa7b4; font-size:12px; }
+  button { background:#1f6feb; padding:7px 14px; border-radius:8px; font-size:13px; }
+  button:hover { background:#2b7bff; }
+  button.off { background:#232d3b; color:#c9d4e0; }
+  button.off:hover { background:#2b3748; }
+  main { flex:1; display:grid; grid-template-columns:1fr 6px 1fr; height:auto; min-height:0; background:#0b0f14; }
+  #resizer { cursor:col-resize; background:#141b25; border-left:1px solid #1a2330; border-right:1px solid #1a2330; }
+  #resizer:hover { background:#1f6feb; }
+  #list { border-right:none; background:#0d1219; }
+  #detail { background:#0b0f14; padding:16px; }
+  #detail h3, .tool h3 { color:#e6edf3; font-size:16px; margin:4px 0 8px; }
+  table { font-size:12.5px; }
+  th { position:sticky; top:0; background:#131a24; color:#7d8590; text-transform:uppercase; font-size:10.5px; letter-spacing:.8px; padding:8px; z-index:1; }
+  td { padding:7px 8px; border-bottom:1px solid #151d28; color:#c9d4e0; max-width:300px; }
+  tr.row:hover { background:#16202e; }
+  tr.row.selected { background:#173a63; }
+  tr.row.selected td { color:#fff; }
+  pre, textarea { font-family:ui-monospace,"Cascadia Code",Menlo,Consolas,monospace; font-size:12.5px; line-height:1.55; }
+  pre { background:#0a0e13; border:1px solid #1a2330; border-radius:10px; padding:12px; }
+  textarea { background:#0a0e13; border:1px solid #263242; border-radius:10px; padding:12px; }
+  textarea:focus, input:focus, select:focus { border-color:#1f6feb; outline:none; box-shadow:0 0 0 3px rgba(31,111,235,.25); }
+  .cards { grid-template-columns:repeat(auto-fill,minmax(225px,1fr)); gap:14px; padding:18px; }
+  .card { background:linear-gradient(160deg,#141c28,#10161f); border:1px solid #22304a; border-radius:14px; padding:16px; transition:border-color .15s, transform .15s; }
+  .card:hover { border-color:#1f6feb; transform:translateY(-2px); }
+  .card h3 { font-size:15px; }
+  .card .count { font-size:26px; color:#7fd4ff; }
+  .chip { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  .chip-critical { background:#4a1414; color:#ff7b72; }
+  .chip-high { background:#4a2a10; color:#ffa657; }
+  .chip-medium { background:#4a3d10; color:#e3b341; }
+  .chip-low { background:#12314a; color:#79c0ff; }
+  .chip-info { background:#21262d; color:#9aa7b4; }
+  .http-method { color:#7ee787; font-weight:700; }
+  .http-status { color:#ffa657; font-weight:700; }
+  .http-head { color:#79c0ff; }
+  .http-path { color:#e6edf3; font-weight:600; }
+  .empty { padding:28px; text-align:center; color:#7d8590; font-size:13px; }
+  .tool { padding:16px; }
+  .pane h4 { text-transform:uppercase; font-size:11px; letter-spacing:1px; }
+  ::-webkit-scrollbar { width:10px; height:10px; }
+  ::-webkit-scrollbar-thumb { background:#263242; border-radius:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  @media (max-width:1100px){ #sidebar{width:190px;min-width:190px;} }
+  @media (max-width:820px){ #sidebar{width:62px;min-width:62px;} #brand .name,#brand .sub,.navgroup,button.tab .lbl,#sidebar .sidefoot{display:none;} button.tab{justify-content:center;} }
 </style>
 </head>
 <body>
+<div id="app">
+<nav id="sidebar">
+  <div id="brand"><svg width="34" height="34" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#16202e"/><text x="13" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#7fd4ff">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#ff8c42" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#ff8c42" stroke-width="5" stroke-linecap="round"/></svg><div><div class="name">Fumbo</div><div class="sub">Solve the mystery</div></div></div>
+<div id="tabs"><div class="navgroup">Tools</div>
+  <button class="tab" data-tab="dashboard"><span class="ico">▦</span><span class="lbl">Dashboard</span></button>
+  <button class="tab" data-tab="history"><span class="ico">◎</span><span class="lbl">Proxy / History</span></button>
+  <button class="tab" data-tab="sitemap"><span class="ico">⌖</span><span class="lbl">Target / Site map</span></button>
+  <button class="tab" data-tab="repeater"><span class="ico">↻</span><span class="lbl">Repeater</span></button>
+  <button class="tab" data-tab="intruder"><span class="ico">⚔</span><span class="lbl">Intruder</span></button>
+  <button class="tab" data-tab="issues"><span class="ico">◉</span><span class="lbl">Scanner / Issues</span><span class="badge" id="issuecount"></span></button>
+  <button class="tab" data-tab="collaborator"><span class="ico">☎</span><span class="lbl">Collaborator</span><span class="badge" id="oastcount"></span></button>
+  <button class="tab" data-tab="decoder"><span class="ico">{}</span><span class="lbl">Decoder</span></button>
+  <button class="tab" data-tab="comparer"><span class="ico">≠</span><span class="lbl">Comparer</span></button>
+  <button class="tab" data-tab="sequencer"><span class="ico">⚄</span><span class="lbl">Sequencer</span></button>
+  <button class="tab" data-tab="organizer"><span class="ico">▤</span><span class="lbl">Organizer</span></button>
+  <button class="tab" data-tab="hunt"><span class="ico">⌁</span><span class="lbl">Hunt</span><span class="badge" id="huntcount"></span></button>
+  <button class="tab" data-tab="labs"><span class="ico">⚗</span><span class="lbl">Labs</span></button>
+  <button class="tab" data-tab="graph"><span class="ico">⬡</span><span class="lbl">Graph</span></button>
+  <button class="tab" data-tab="phone"><span class="ico">▣</span><span class="lbl">Phone</span></button>
+  <button class="tab" data-tab="more"><span class="ico">⚙</span><span class="lbl">Settings / More</span></button>
+</div>
+<div class="navgroup">More tools</div><div id="tabs2">
+  <button class="tab" data-tab="intercept"><span class="ico">✋</span><span class="lbl">Intercept</span><span class="badge" id="pendingcount"></span></button>
+  <button class="tab" data-tab="api"><span class="ico">{ }</span><span class="lbl">API import</span></button>
+  <button class="tab" data-tab="report"><span class="ico">▧</span><span class="lbl">Report</span></button>
+  <button class="tab" data-tab="logger"><span class="ico">≡</span><span class="lbl">Logger</span></button>
+  <button class="tab" data-tab="search"><span class="ico">⌕</span><span class="lbl">Search</span></button>
+  <input id="search" placeholder="search history">
+  <select id="severity">
+    <option value="">all severities</option>
+    <option>critical</option><option>high</option><option>medium</option>
+    <option>low</option><option>info</option>
+  </select>
+  <button id="refresh">Refresh</button>
+</div>
+
+  <div class="sidefoot">Shortcuts: Ctrl+R Repeater, Ctrl+Enter Send, / Search, 1-9 tabs<br>Free. Full speed. Beat Burp.</div>
+</nav>
+<div id="content">
 <header>
   <img class="logo" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%237fd4ff'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23ff8c42' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23ff8c42' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"><h1>Fumbo</h1>
   <span id="scope"></span>
@@ -53,43 +174,46 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   <a href="/ca.pem" style="color:#7fd4ff">CA cert</a>
   <span id="statusline" role="status" aria-live="polite"></span>
 </header>
-<div id="tabs">
-  <button class="tab active" data-tab="history">History</button>
-  <button class="tab" data-tab="sitemap">Site map</button>
-  <button class="tab" data-tab="issues">Issues <span id="issuecount"></span></button>
-  <button class="tab" data-tab="organizer">Organizer</button>
-  <button class="tab" data-tab="intercept">Intercept <span id="pendingcount"></span></button>
-  <button class="tab" data-tab="oast">OAST <span id="oastcount"></span></button>
-  <button class="tab" data-tab="api">API import</button>
-  <button class="tab" data-tab="report">Report</button>
-  <button class="tab" data-tab="hunt">Hunt <span id="huntcount"></span></button>
-  <button class="tab" data-tab="logger">Logger</button>
-  <button class="tab" data-tab="search">Search</button>
-  <button class="tab" data-tab="labs">Labs</button>
-  <button class="tab" data-tab="graph">Graph</button>
-  <button class="tab" data-tab="phone">Phone</button>
-  <button class="tab" data-tab="more">More</button>
-  <input id="search" placeholder="search history">
-  <select id="severity">
-    <option value="">all severities</option>
-    <option>critical</option><option>high</option><option>medium</option>
-    <option>low</option><option>info</option>
-  </select>
-  <button id="refresh">Refresh</button>
-</div>
 <div id="interceptbar"></div>
 <main>
   <div id="list"></div>
+  <div id="resizer" title="Drag to resize panes"></div>
   <div id="detail"><p>Select an item. Fumbo solves web app mysteries: intercept, crawl, scan, replay, fuzz, and let your own AI help find bugs.</p></div>
 </main>
+</div>
+</div>
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
-let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report','hunt','logger','search','labs','graph','phone','more'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+const ALL_TABS = ['dashboard','history','sitemap','repeater','intruder','issues','collaborator','decoder','comparer','sequencer','organizer','hunt','labs','graph','phone','more','intercept','api','report','logger','search'];
+let tab = location.hash.slice(1);
+if (tab === 'oast') tab = 'collaborator';
+if (!ALL_TABS.includes(tab)) tab = 'dashboard';
+function gotoTab(name){ tab = name; location.hash = name;
+  document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === name ? ' active' : ''));
+  load(); }
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
+function colorHttp(text){
+  const lines = String(text == null ? '' : text).split('\n');
+  return lines.map((line, i) => {
+    const e = esc(line);
+    if (i === 0) {
+      return e.replace(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT)\b/, '<span class="http-method">$1</span>')
+              .replace(/^(HTTP\/[0-9.]+) (\d{3})/, '<span class="http-status">$1 $2</span>');
+    }
+    const m = e.match(/^([A-Za-z0-9-]+):/);
+    if (m) return '<span class="http-head">' + m[1] + '</span>' + e.slice(m[1].length);
+    return e;
+  }).join('\n');
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 async function load(){
+  const mainEl = document.querySelector('main');
+  if (mainEl && !window.__paneDragged) {
+    mainEl.style.gridTemplateColumns = (tab === 'dashboard' || tab === 'repeater' || tab === 'intruder' || tab === 'collaborator')
+      ? '2.2fr 6px 1fr' : '1fr 6px 1fr';
+  }
   if (!list.innerHTML) list.innerHTML = '<div class="loading">Loading...</div>';
   const st = await (await fetch('/api/status')).json();
   document.getElementById('scope').textContent = 'Scope: ' + (st.scope.length ? st.scope.join(', ') : '(empty - proxy intercepts all, active tools refuse)');
@@ -108,12 +232,18 @@ async function load(){
   document.getElementById('oastcount').textContent = oast.interactions.length ? '(' + oast.interactions.length + ')' : '';
   const issues = await (await fetch('/api/issues?limit=500')).json();
   document.getElementById('issuecount').textContent = issues.length ? '(' + issues.length + ')' : '';
+  if (tab === 'dashboard') return loadDashboard(st, issues, oast);
   if (tab === 'history') return loadHistory();
+  if (tab === 'repeater') return loadRepeater();
+  if (tab === 'intruder') return loadIntruder();
+  if (tab === 'collaborator') return loadCollaborator();
+  if (tab === 'decoder') return loadDecoder();
+  if (tab === 'comparer') return loadComparer();
+  if (tab === 'sequencer') return loadSequencer();
   if (tab === 'sitemap') return loadSitemap();
   if (tab === 'issues') return loadIssues(issues);
   if (tab === 'organizer') return loadOrganizer();
   if (tab === 'intercept') return loadIntercept(pending);
-  if (tab === 'oast') return loadOast();
   if (tab === 'api') return loadApi();
   if (tab === 'report') return loadReport();
   if (tab === 'hunt') return loadHunt();
@@ -128,22 +258,48 @@ async function loadHistory(){
   const q = document.getElementById('search').value;
   const data = await (await fetch('/api/history?limit=200' + (q ? '&text=' + encodeURIComponent(q) : ''))).json();
   if (!data.length) { list.innerHTML = '<div class="empty">No history yet. Point your browser proxy at 127.0.0.1:8080, trust the CA cert, and browse an in-scope target, or crawl a seed above.</div>'; return; }
-  list.innerHTML = '<table><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Source</th></tr></thead><tbody>' +
-    data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${esc(e.source)}</td></tr>`).join('') +
+  list.innerHTML = '<table><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Length</th><th>Time</th><th>Source</th></tr></thead><tbody>' +
+    data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${(e.resp_body||'').length}</td><td>${e.duration_ms} ms</td><td>${esc(e.source)}</td></tr>`).join('') +
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
 }
+let prettyOn = true;
+function prettyBody(head, body){
+  if (!prettyOn) return head + '\n' + body;
+  let out = body;
+  try { out = JSON.stringify(JSON.parse(body), null, 2); } catch(e) {}
+  return head + '\n' + out;
+}
 async function showHistory(id){
   const e = await (await fetch('/api/history/' + id)).json();
+  window.__hist = e;
   detail.innerHTML = `<h3>#${e.id} ${esc(e.method)} ${esc(e.scheme)}://${esc(e.host)}:${e.port}${esc(e.path)}</h3>
-    <p>Status <span class="tag">${esc(e.status)}</span> - ${e.duration_ms} ms - source ${esc(e.source)}</p>
-    <h4>Request</h4><pre>${esc(e.req_head)}\n${esc(e.req_body)}</pre>
-    <h4>Response</h4><pre>${esc(e.resp_head)}\n${esc(e.resp_body)}</pre>
-    <button onclick="organize(${e.id})">Save to Organizer</button>
+    <p>Status <span class="tag">${esc(e.status)}</span> - length ${(e.resp_body||'').length} - ${e.duration_ms} ms - source ${esc(e.source)}</p>
+    <button onclick="sendToRepeater(${e.id})">Send to Repeater</button>
+    <button onclick="sendToIntruder(${e.id})">Send to Intruder</button>
+    <button onclick="organize(${e.id})">Send to Organizer</button>
+    <button class="off" onclick="prettyOn=!prettyOn;showHistory(${e.id})">${prettyOn ? 'Raw' : 'Pretty'}</button>
     <button onclick="inspectEntry(${e.id})">Inspector</button>
     <button onclick="ai(${e.id},'explain')">AI explain (BYOK)</button>
-    <button onclick="ai(${e.id},'suggest')">AI suggest tests (BYOK)</button>
+    <div class="split">
+      <div class="pane"><h4>Request</h4><pre>${colorHttp(prettyBody(e.req_head, e.req_body))}</pre></div>
+      <div class="pane"><h4>Response</h4><pre>${colorHttp(prettyBody(e.resp_head, e.resp_body))}</pre></div>
+    </div>
     <pre id="aiout"></pre>`;
+}
+async function entryRaw(id){
+  const e = await (await fetch('/api/history/' + id)).json();
+  return {e, raw: e.req_head + '\r\n\r\n' + (e.req_body || '')};
+}
+async function sendToRepeater(id){
+  const {e, raw} = await entryRaw(id);
+  repeaterState = {scheme:e.scheme, host:e.host, port:e.port, raw:raw, sends:repeaterState.sends, last:repeaterState.last};
+  gotoTab('repeater');
+}
+async function sendToIntruder(id){
+  const {e, raw} = await entryRaw(id);
+  intruderState = {scheme:e.scheme, host:e.host, port:e.port, raw:raw, payloads:intruderState.payloads, mode:intruderState.mode, results:[]};
+  gotoTab('intruder');
 }
 function treeHtml(node){
   const eps = (node.endpoints || []).map(e =>
@@ -164,7 +320,7 @@ async function loadIssues(all){
   const data = sev ? all.filter(f => f.severity === sev) : all;
   if (!data.length) { list.innerHTML = '<div class="empty">No issues yet. Crawl, then passive and active checks fill this in.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th><th>Param</th></tr></thead><tbody>' +
-    data.map(f => `<tr class="row" data-id="${f.id}"><td>${f.id}</td><td class="sev-${esc(f.severity)}">${esc(f.severity)}</td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td><td>${esc(f.param)}</td></tr>`).join('') +
+    data.map(f => `<tr class="row" data-id="${f.id}"><td>${f.id}</td><td><span class="chip chip-${esc(f.severity)}">${esc(f.severity)}</span></td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td><td>${esc(f.param)}</td></tr>`).join('') +
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showIssue(tr.dataset.id));
 }
@@ -205,19 +361,203 @@ async function loadIntercept(pending){
      <pre>${esc(p.raw)}</pre></div>`).join('');
 }
 
-async function loadOast(){
+async function loadDashboard(st, issues, oast){
+  const hist = await (await fetch('/api/history?limit=500')).json();
+  const cards = [
+    ['history','Proxy / History', hist.length, 'Every request and response. Click a row to see both, send to Repeater or Intruder.'],
+    ['sitemap','Target / Site map', '', 'Hosts, paths, methods and parameters found by crawl and proxy.'],
+    ['repeater','Repeater', '', 'Edit a raw request by hand and resend it. See the full response.'],
+    ['intruder','Intruder', '', 'Fuzz payload positions at full speed. Sniper, Battering Ram, Pitchfork, Cluster Bomb.'],
+    ['issues','Scanner / Issues', issues.length, 'Passive and active findings with evidence and fixes.'],
+    ['collaborator','Collaborator', oast.interactions.length, 'Server callback catcher. Generate a payload URL, put it in a target, see when it calls back. Proves SSRF, XXE and blind bugs.'],
+    ['decoder','Decoder', '', 'Base64, URL, hex, HTML, JWT and hashes.'],
+    ['comparer','Comparer', '', 'Diff two responses or texts line by line.'],
+    ['sequencer','Sequencer', '', 'Test session tokens and reset codes for randomness.'],
+    ['organizer','Organizer', '', 'Saved requests with notes and tags.'],
+    ['hunt','Hunt', '', 'Agent hunt planner with your approval queue. Nothing sends without you.'],
+    ['labs','Labs', '', 'Built-in vulnerable practice targets. Score 100 percent.'],
+    ['graph','Graph', '', 'Attack graph: hosts, pages, params, findings.'],
+    ['phone','Phone', '', 'QR code phone proxy setup.'],
+    ['intercept','Intercept', '', 'Hold requests, edit, forward or drop.'],
+    ['more','More', '', 'Plugin store, profiles, schedules, browser, TLS, Academy.'],
+  ];
+  list.innerHTML = '<div class="cards">' + cards.map(c =>
+    `<div class="card" onclick="gotoTab('${c[0]}')"><div class="count">${c[2]}</div><h3>${c[1]}</h3><p>${c[3]}</p></div>`).join('') + '</div>';
+  detail.innerHTML = `<h3>Dashboard</h3><p>Fumbo ${esc(st.version || '')}. Scope: ${esc((st.scope || []).join(', ') || 'empty')}</p>
+    <p>Start: set scope, crawl a seed above, or point your browser proxy at 127.0.0.1:8080 and trust the CA cert.</p>
+    <p>Repeater resends one request. Intruder fuzzes many. Collaborator catches server callbacks. Responses live in Proxy / History, click any row.</p>`;
+}
+let repeaterState = {scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n', sends:[], last:null};
+async function loadRepeater(){
+  const hist = await (await fetch('/api/history?limit=100')).json();
+  const r = repeaterState;
+  list.innerHTML = `<div class="tool"><h3>Repeater</h3>
+    <p>Edit the raw request, press Send, read the full response. Scope is checked before sending.</p>
+    <label>Load from history</label>
+    <select id="rep-history"><option value="">pick a history item</option>
+    ${hist.map(e => `<option value="${e.id}">#${e.id} ${esc(e.method)} ${esc(e.host)}${esc(e.path)} ${esc(e.status)}</option>`).join('')}</select>
+    <button class="off" onclick="repLoadHistory()">Load</button><br>
+    <label>Scheme</label> <select id="rep-scheme" onchange="document.getElementById('rep-tls').checked=this.value==='https'"><option ${r.scheme==='https'?'selected':''}>https</option><option ${r.scheme==='http'?'selected':''}>http</option></select>
+    <label>Host</label> <input id="rep-host" value="${esc(r.host)}" size="26" placeholder="target host">
+    <label>Port</label> <input id="rep-port" type="number" value="${r.port}" style="width:80px">
+    <label><input type="checkbox" id="rep-tls" ${r.scheme==='https'?'checked':''} onchange="document.getElementById('rep-scheme').value=this.checked?'https':'http'"> TLS</label>
+    <h4>Request</h4><textarea id="rep-raw" rows="14">${esc(r.raw)}</textarea><br>
+    <button onclick="repSend()">Send</button>
+    <span id="rep-status"></span>
+    <h4>Response</h4><pre id="rep-response">${r.last ? colorHttp(r.last) : 'No response yet. Press Send.'}</pre></div>`;
+  detail.innerHTML = '<h3>Repeater sends</h3>' + (r.sends.length
+    ? r.sends.map((x,i) => `<div class="tree">#${i+1} ${esc(x.when)} status ${esc(x.status)} length ${x.length} ${x.ms} ms history #${x.history_id}</div>`).join('')
+    : '<p>No sends yet this session.</p>');
+}
+async function repLoadHistory(){
+  const id = document.getElementById('rep-history').value;
+  if (!id) return;
+  await sendToRepeater(id);
+}
+async function repSend(){
+  const scheme = document.getElementById('rep-scheme').value;
+  const host = document.getElementById('rep-host').value.trim();
+  const port = parseInt(document.getElementById('rep-port').value || (scheme==='https'?'443':'80'), 10);
+  const raw = document.getElementById('rep-raw').value;
+  repeaterState = {scheme, host, port, raw, sends:repeaterState.sends, last:repeaterState.last};
+  const statusEl = document.getElementById('rep-status');
+  statusEl.textContent = 'sending...';
+  const res = await fetch('/api/repeater', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scheme, host, port, raw})});
+  const data = await res.json();
+  if (data.error) { statusEl.textContent = data.error; document.getElementById('rep-response').textContent = data.error; return; }
+  const text = data.response_head + '\n' + data.response_body;
+  repeaterState.last = text;
+  repeaterState.sends.unshift({when:new Date().toLocaleTimeString(), status:data.status, length:(data.response_body||'').length, ms:data.duration_ms, history_id:data.history_id});
+  statusEl.textContent = 'status ' + data.status + ' length ' + (data.response_body||'').length + ' ' + data.duration_ms + ' ms';
+  document.getElementById('rep-response').innerHTML = colorHttp(text);
+  detail.innerHTML = '<h3>Repeater sends</h3>' + repeaterState.sends.map((x,i) =>
+    `<div class="tree">#${i+1} ${esc(x.when)} status ${esc(x.status)} length ${x.length} ${x.ms} ms history #${x.history_id}</div>`).join('');
+}
+let intruderState = {scheme:'https', host:'', port:443, raw:'GET /search?q=\u00a7test\u00a7 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n', payloads:'admin\ntest\n<svg onload=alert(1)>', mode:'sniper', results:[]};
+function loadIntruder(){
+  const r = intruderState;
+  list.innerHTML = `<div class="tool"><h3>Intruder</h3>
+    <p>Mark payload positions with \u00a7value\u00a7 in the request. One payload per line. Scope checked before sending.</p>
+    <label>Scheme</label> <select id="int-scheme"><option ${r.scheme==='https'?'selected':''}>https</option><option ${r.scheme==='http'?'selected':''}>http</option></select>
+    <label>Host</label> <input id="int-host" value="${esc(r.host)}" size="26" placeholder="target host">
+    <label>Port</label> <input id="int-port" type="number" value="${r.port}" style="width:80px">
+    <label>Attack type</label> <select id="int-mode">
+      ${['sniper','battering-ram','pitchfork','cluster-bomb'].map(m => `<option ${r.mode===m?'selected':''}>${m}</option>`).join('')}</select>
+    <button class="off" onclick="intMark()">Add \u00a7 \u00a7 around selection</button>
+    <h4>Request template</h4><textarea id="int-raw" rows="12">${esc(r.raw)}</textarea>
+    <h4>Payloads (one per line)</h4><textarea id="int-payloads" rows="6">${esc(r.payloads)}</textarea><br>
+    <button onclick="intStart()">Start attack</button> <span id="int-status"></span>
+    <div id="int-results">${intResultsHtml(r.results)}</div></div>`;
+  detail.innerHTML = '<h3>Intruder</h3><p>Sniper: one position at a time. Battering Ram: same payload everywhere. Pitchfork: payload lists in step. Cluster Bomb: every combination.</p>';
+}
+function intResultsHtml(results){
+  if (!results.length) return '<p>No results yet.</p>';
+  return '<table><thead><tr><th>Payload</th><th>Status</th><th>Length</th><th>Time</th><th>History</th></tr></thead><tbody>' +
+    results.map(x => `<tr class="row" onclick="showHistory(${x.history_id})"><td>${esc(x.position_values)}</td><td>${esc(x.status)}</td><td>${x.length}</td><td>${x.duration_ms} ms</td><td>#${x.history_id}</td></tr>`).join('') + '</tbody></table>';
+}
+function intMark(){
+  const ta = document.getElementById('int-raw');
+  const a = ta.selectionStart, b = ta.selectionEnd;
+  ta.value = ta.value.slice(0,a) + '\u00a7' + ta.value.slice(a,b) + '\u00a7' + ta.value.slice(b);
+  ta.focus();
+}
+async function intStart(){
+  const scheme = document.getElementById('int-scheme').value;
+  const host = document.getElementById('int-host').value.trim();
+  const port = parseInt(document.getElementById('int-port').value || (scheme==='https'?'443':'80'), 10);
+  const raw = document.getElementById('int-raw').value;
+  const payloads = document.getElementById('int-payloads').value;
+  const mode = document.getElementById('int-mode').value;
+  intruderState = {scheme, host, port, raw, payloads, mode, results:[]};
+  const lines = payloads.split('\n').map(x => x.trim()).filter(Boolean);
+  document.getElementById('int-status').textContent = 'attacking...';
+  const res = await fetch('/api/intruder', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({scheme, host, port, raw, mode, payload_sets:[lines], concurrency:10})});
+  const data = await res.json();
+  if (data.error) { document.getElementById('int-status').textContent = data.error; return; }
+  intruderState.results = data.results;
+  document.getElementById('int-status').textContent = 'sent ' + data.sent + ' requests';
+  document.getElementById('int-results').innerHTML = intResultsHtml(data.results);
+}
+let collaboratorPayload = null;
+async function loadCollaborator(){
   const data = await (await fetch('/api/oast')).json();
   document.getElementById('oastcount').textContent = data.interactions.length ? '(' + data.interactions.length + ')' : '';
-  list.innerHTML = '<div class="tree"><button onclick="mintToken()">Mint callback token</button> <span id="tokenout"></span>' +
-    '<p>Run listeners with: fumbo serve --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353, or fumbo oast serve on a VPS with your domain.</p></div>' +
-    '<table><thead><tr><th>#</th><th>Protocol</th><th>Token</th><th>From</th><th>Detail</th></tr></thead><tbody>' +
-    data.interactions.map(i => `<tr><td>${i.id}</td><td>${esc(i.protocol)}</td><td>${esc(i.token)}</td><td>${esc(i.source_ip)}</td><td>${esc(String(i.detail).split('\n')[0])}</td></tr>`).join('') +
-    '</tbody></table>';
-  detail.innerHTML = '<h3>OAST interactions</h3><p>Out-of-band callbacks from SSRF, XXE and blind checks. A callback proves the target fetched your URL.</p>';
+  const listeners = data.listeners || [];
+  list.innerHTML = `<div class="tool"><h3>Collaborator (server callback catcher)</h3>
+    <p>This is the server callback thing. Generate a payload URL, put it where a target might fetch it (SSRF, XXE, blind injection, webhook, email). If the target server calls back, the interaction appears below. That proves the bug even when you cannot see the response.</p>
+    <p>Listeners: ${listeners.length ? listeners.map(l => esc(l.protocol) + ' ' + esc(l.addr) + ' running').join(', ') : 'none running in this serve. Start with: fumbo serve --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353 (local), or fumbo oast serve on a VPS with your domain for real targets.'}</p>
+    <button onclick="collabGenerate()">Generate payload</button>
+    <button class="off" onclick="loadCollaborator()">Poll interactions</button>
+    <div id="collab-payload">${collaboratorPayload ? collabPayloadHtml(collaboratorPayload) : '<p>No payload yet. Press Generate payload.</p>'}</div>
+    <h4>Interactions (${data.interactions.length})</h4>
+    <table><thead><tr><th>#</th><th>Protocol</th><th>Token</th><th>From</th><th>Detail</th></tr></thead><tbody>
+    ${data.interactions.map(i => `<tr><td>${i.id}</td><td>${esc(i.protocol)}</td><td>${esc(i.token)}</td><td>${esc(i.source_ip)}</td><td>${esc(String(i.detail).split('\n')[0])}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  detail.innerHTML = '<h3>Collaborator</h3><p>Also called OAST. HTTP, DNS and SMTP callbacks are recorded with token, source and detail. Scanner SSRF and XXE checks use this automatically.</p>';
 }
-async function mintToken(){
-  const data = await (await fetch('/api/oast/token', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({note:'ui'})})).json();
-  document.getElementById('tokenout').textContent = data.token || data.error;
+function collabPayloadHtml(d){
+  return `<p>Payload URL (copy into the target):<br><input id="collab-url" value="${esc(d.payload_url)}" size="60" readonly>
+    <button onclick="copyText('collab-url')">Copy URL</button></p>
+    <p>Payload host for DNS:<br><input id="collab-host" value="${esc(d.payload_host)}" size="60" readonly>
+    <button onclick="copyText('collab-host')">Copy host</button></p>
+    <p>Token: ${esc(d.token)}</p>`;
+}
+async function collabGenerate(){
+  const data = await (await fetch('/api/oast/token', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({note:'collaborator-ui'})})).json();
+  if (data.error) { document.getElementById('collab-payload').textContent = data.error; return; }
+  collaboratorPayload = data;
+  document.getElementById('collab-payload').innerHTML = collabPayloadHtml(data);
+}
+function copyText(id){
+  const el = document.getElementById(id);
+  el.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(el.value);
+  document.getElementById('statusline').textContent = 'copied ' + el.value;
+}
+function loadDecoder(){
+  const ops = ['base64-encode','base64-decode','url-encode','url-decode','hex-encode','hex-decode','html-encode','html-decode','jwt','md5','sha1','sha256'];
+  list.innerHTML = `<div class="tool"><h3>Decoder</h3>
+    <label>Operation</label> <select id="dec-op">${ops.map(o => `<option>${o}</option>`).join('')}</select>
+    <h4>Input</h4><textarea id="dec-input" rows="6" placeholder="paste text, token or JWT"></textarea><br>
+    <button onclick="decRun()">Decode / encode</button>
+    <button class="off" onclick="document.getElementById('dec-input').value=document.getElementById('dec-output').value">Output to input</button>
+    <h4>Output</h4><textarea id="dec-output" rows="6" readonly></textarea></div>`;
+  detail.innerHTML = '<h3>Decoder</h3><p>Chain operations with Output to input, like Burp Decoder.</p>';
+}
+async function decRun(){
+  const res = await fetch('/api/decoder', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({op:document.getElementById('dec-op').value, input:document.getElementById('dec-input').value})});
+  const data = await res.json();
+  document.getElementById('dec-output').value = data.result || data.error || '';
+}
+function loadComparer(){
+  list.innerHTML = `<div class="tool"><h3>Comparer</h3>
+    <div class="split"><div class="pane"><h4>Left</h4><textarea id="cmp-left" rows="12"></textarea></div>
+    <div class="pane"><h4>Right</h4><textarea id="cmp-right" rows="12"></textarea></div></div>
+    <button onclick="cmpRun()">Compare</button>
+    <h4>Diff (- left only, + right only)</h4><pre id="cmp-out"></pre></div>`;
+  detail.innerHTML = '<h3>Comparer</h3><p>Paste two responses to spot what changed between users, payloads or sessions.</p>';
+}
+async function cmpRun(){
+  const res = await fetch('/api/comparer', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({left:document.getElementById('cmp-left').value, right:document.getElementById('cmp-right').value})});
+  const data = await res.json();
+  document.getElementById('cmp-out').textContent = data.diff || data.error || '';
+}
+function loadSequencer(){
+  list.innerHTML = `<div class="tool"><h3>Sequencer</h3>
+    <p>Paste token samples, one per line. More samples, better verdict. Collect them with Intruder or Repeater first.</p>
+    <textarea id="seq-input" rows="12" placeholder="one session token or reset code per line"></textarea><br>
+    <button onclick="seqRun()">Analyse randomness</button>
+    <h4>Analysis</h4><pre id="seq-out"></pre></div>`;
+  detail.innerHTML = '<h3>Sequencer</h3><p>Entropy, charset, duplicates and FIPS-style bit tests on your token samples.</p>';
+}
+async function seqRun(){
+  const res = await fetch('/api/sequencer', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text:document.getElementById('seq-input').value})});
+  const data = await res.json();
+  document.getElementById('seq-out').textContent = data.error || JSON.stringify(data, null, 2);
 }
 function loadApi(){
   list.innerHTML = `<div class="tree">
@@ -403,11 +743,10 @@ async function decide(id, action){
   await fetch('/api/intercept/' + id + '/' + action, {method:'POST'});
   load();
 }
-document.querySelectorAll('button.tab').forEach(b => b.onclick = () => {
-  tab = b.dataset.tab;
-  document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x === b ? ' active' : ''));
-  load();
-});
+document.querySelectorAll('button.tab').forEach(b => b.onclick = () => gotoTab(b.dataset.tab));
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1);
+  const name = h === 'oast' ? 'collaborator' : h;
+  if (ALL_TABS.includes(name) && name !== tab) gotoTab(name); });
 document.getElementById('refresh').onclick = load;
 document.getElementById('search').oninput = () => { if (tab === 'history') loadHistory(); };
 document.getElementById('severity').onchange = load;
@@ -671,6 +1010,28 @@ async function busy(btn, label, fn){
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
   try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
 }
+document.addEventListener('click', e => {
+  const tr = e.target.closest('tr.row');
+  if (tr) { document.querySelectorAll('tr.row.selected').forEach(x => x.classList.remove('selected')); tr.classList.add('selected'); }
+});
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') { e.preventDefault();
+    if (window.__hist) sendToRepeater(window.__hist.id); else gotoTab('repeater'); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault();
+    if (tab === 'repeater') repSend(); else if (tab === 'intruder') intStart(); }
+  else if (e.key === '/' && !e.target.matches('input, textarea, select')) { e.preventDefault();
+    gotoTab('search'); setTimeout(() => { const q = document.getElementById('locatorq'); if (q) q.focus(); }, 50); }
+  else if (/^[1-9]$/.test(e.key) && !e.target.matches('input, textarea, select') && !e.ctrlKey && !e.metaKey) {
+    gotoTab(ALL_TABS[parseInt(e.key, 10) - 1]); }
+});
+(function(){ const rz = document.getElementById('resizer'); if (!rz) return; let drag = false;
+  rz.addEventListener('mousedown', () => { drag = true; window.__paneDragged = true; document.body.style.cursor = 'col-resize'; });
+  document.addEventListener('mouseup', () => { drag = false; document.body.style.cursor = ''; });
+  document.addEventListener('mousemove', e => { if (!drag) return;
+    const main = document.querySelector('main'); const rect = main.getBoundingClientRect();
+    const pct = Math.min(80, Math.max(20, (e.clientX - rect.left) / rect.width * 100));
+    main.style.gridTemplateColumns = pct + '% 6px 1fr'; });
+})();
 load();
 setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 4000);
 </script>

@@ -1285,6 +1285,11 @@ async fn main() -> Result<()> {
                 println!("Scope: {:?}", state.scope().patterns);
             }
             if let Some(addr) = &oast_http {
+                state
+                    .oast_listeners
+                    .write()
+                    .unwrap()
+                    .push(("http".into(), addr.clone()));
                 let listener = tokio::net::TcpListener::bind(addr)
                     .await
                     .with_context(|| format!("binding OAST HTTP {addr}"))?;
@@ -1299,6 +1304,11 @@ async fn main() -> Result<()> {
                 });
             }
             if let Some(addr) = &oast_dns {
+                state
+                    .oast_listeners
+                    .write()
+                    .unwrap()
+                    .push(("dns".into(), addr.clone()));
                 let socket = tokio::net::UdpSocket::bind(addr)
                     .await
                     .with_context(|| format!("binding OAST DNS {addr}"))?;
@@ -1311,6 +1321,11 @@ async fn main() -> Result<()> {
                 });
             }
             if let Some(addr) = &oast_smtp {
+                state
+                    .oast_listeners
+                    .write()
+                    .unwrap()
+                    .push(("smtp".into(), addr.clone()));
                 let listener = tokio::net::TcpListener::bind(addr)
                     .await
                     .with_context(|| format!("binding OAST SMTP {addr}"))?;

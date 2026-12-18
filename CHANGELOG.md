@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.1 - Visible tools UI
+
+- Burp-like visible top tabs: Dashboard, Proxy / History, Target /
+  Site map, Repeater, Intruder, Scanner / Issues, Collaborator,
+  Decoder, Comparer, Sequencer, Organizer, Hunt, Labs, Graph, Phone,
+  More. Intercept, API import, Report, Logger and Search sit in a
+  second row. Nothing important hides in More.
+- Dashboard home with a big card per tool and live counts.
+- History rows show status, length and time; clicking a row shows
+  request AND response side by side with Pretty/Raw toggle and
+  Send to Repeater / Intruder / Organizer buttons.
+- Repeater tab: editable raw request, host/port/TLS, Send, full
+  response pane, send history, load from history. Scope checked.
+- Intruder tab: payload positions, payload list, attack type,
+  results table with status and length.
+- OAST tab renamed Collaborator: explains the server callback,
+  Generate payload shows copyable payload URL and host, Poll
+  interactions, listener status.
+- Decoder, Comparer and Sequencer tabs wired to the engine, with
+  new /api/comparer and /api/sequencer endpoints.
+
 ## 0.6.0 - Burp gaps
 
 - Plugin store: static git-hostable registry with SHA-256 bundle pins,
