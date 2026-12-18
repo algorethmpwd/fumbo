@@ -365,7 +365,13 @@ pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<Craw
     }
     let mut seeds = Vec::new();
     for seed in &options.seeds {
-        let url = Url::parse(seed)?;
+        // Accept bare hosts like example.com, assume https.
+        let normalized = if seed.contains("://") {
+            seed.clone()
+        } else {
+            format!("https://{seed}")
+        };
+        let url = Url::parse(&normalized)?;
         // Hard scope gate for every seed before any socket opens.
         state.scope().check_active(&url.host)?;
         seeds.push(url);
