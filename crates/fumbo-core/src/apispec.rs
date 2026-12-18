@@ -23,13 +23,23 @@ fn example_value(schema: &serde_json::Value) -> serde_json::Value {
     if let Some(default) = schema.get("default") {
         return default.clone();
     }
-    if let Some(first) = schema.get("enum").and_then(|e| e.as_array()).and_then(|a| a.first()) {
+    if let Some(first) = schema
+        .get("enum")
+        .and_then(|e| e.as_array())
+        .and_then(|a| a.first())
+    {
         return first.clone();
     }
-    match schema.get("type").and_then(|t| t.as_str()).unwrap_or("string") {
+    match schema
+        .get("type")
+        .and_then(|t| t.as_str())
+        .unwrap_or("string")
+    {
         "integer" | "number" => serde_json::json!(1),
         "boolean" => serde_json::json!(true),
-        "array" => serde_json::json!([example_value(schema.get("items").unwrap_or(&serde_json::json!({})))]),
+        "array" => serde_json::json!([example_value(
+            schema.get("items").unwrap_or(&serde_json::json!({}))
+        )]),
         "object" => {
             let mut map = serde_json::Map::new();
             if let Some(props) = schema.get("properties").and_then(|p| p.as_object()) {
@@ -44,19 +54,35 @@ fn example_value(schema: &serde_json::Value) -> serde_json::Value {
 }
 
 fn join_base(base: &str, path: &str) -> String {
-    format!("{}{}", base.trim_end_matches('/'), if path.starts_with('/') { path.to_string() } else { format!("/{path}") })
+    format!(
+        "{}{}",
+        base.trim_end_matches('/'),
+        if path.starts_with('/') {
+            path.to_string()
+        } else {
+            format!("/{path}")
+        }
+    )
 }
 
 /// Parse an OpenAPI 3 document already decoded to JSON value.
-pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>) -> Result<Vec<ApiRequest>> {
-    let paths = doc.get("paths").and_then(|p| p.as_object())
+pub fn parse_openapi_value(
+    doc: &serde_json::Value,
+    base_override: Option<&str>,
+) -> Result<Vec<ApiRequest>> {
+    let paths = doc
+        .get("paths")
+        .and_then(|p| p.as_object())
         .ok_or_else(|| anyhow!("OpenAPI document has no paths object"))?;
-    let base = base_override.map(|s| s.to_string())
+    let base = base_override
+        .map(|s| s.to_string())
         .or_else(|| doc["servers"][0]["url"].as_str().map(|s| s.to_string()))
         .unwrap_or_default();
     let mut out = Vec::new();
     for (path, item) in paths {
-        let Some(item) = item.as_object() else { continue };
+        let Some(item) = item.as_object() else {
+            continue;
+        };
         for method in ["get", "post", "put", "patch", "delete", "head", "options"] {
             let Some(op) = item.get(method) else { continue };
             let mut url_path = path.clone();
@@ -67,9 +93,12 @@ pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>)
             if let Some(parameters) = op.get("parameters").and_then(|p| p.as_array()) {
                 for param in parameters {
                     let name = param["name"].as_str().unwrap_or("").to_string();
-                    if name.is_empty() { continue; }
+                    if name.is_empty() {
+                        continue;
+                    }
                     params.push(name.clone());
-                    let example = example_value(param.get("schema").unwrap_or(&serde_json::json!({})));
+                    let example =
+                        example_value(param.get("schema").unwrap_or(&serde_json::json!({})));
                     let value = match &example {
                         serde_json::Value::String(s) => s.clone(),
                         other => other.to_string(),
@@ -78,7 +107,9 @@ pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>)
                         "path" => {
                             url_path = url_path.replace(&format!("{{{name}}}"), &value);
                         }
-                        "query" => query.push(format!("{}={}", name, crate::percent_encode(&value))),
+                        "query" => {
+                            query.push(format!("{}={}", name, crate::percent_encode(&value)))
+                        }
                         _ => {}
                     }
                 }
@@ -89,28 +120,46 @@ pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>)
                     let name = url_path[start + 1..start + end].to_string();
                     params.push(name);
                     url_path.replace_range(start..=start + end, "1");
-                } else { break; }
+                } else {
+                    break;
+                }
             }
-            if let Some(content) = op.pointer("/requestBody/content").and_then(|c| c.as_object()) {
+            if let Some(content) = op
+                .pointer("/requestBody/content")
+                .and_then(|c| c.as_object())
+            {
                 if let Some((ct, media)) = content.iter().next() {
                     content_type = ct.clone();
-                    let example = example_value(media.get("schema").unwrap_or(&serde_json::json!({})));
+                    let example =
+                        example_value(media.get("schema").unwrap_or(&serde_json::json!({})));
                     body = if ct.contains("json") {
                         example.to_string()
                     } else if let serde_json::Value::Object(map) = &example {
-                        map.iter().map(|(k, v)| {
-                            let value = match v { serde_json::Value::String(s) => s.clone(), other => other.to_string() };
-                            format!("{}={}", k, crate::percent_encode(&value))
-                        }).collect::<Vec<_>>().join("&")
+                        map.iter()
+                            .map(|(k, v)| {
+                                let value = match v {
+                                    serde_json::Value::String(s) => s.clone(),
+                                    other => other.to_string(),
+                                };
+                                format!("{}={}", k, crate::percent_encode(&value))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("&")
                     } else {
                         example.to_string()
                     };
                     if let serde_json::Value::Object(map) = &example {
-                        for k in map.keys() { params.push(k.clone()); }
+                        for k in map.keys() {
+                            params.push(k.clone());
+                        }
                     }
                 }
             }
-            let mut url = if base.is_empty() { url_path.clone() } else { join_base(&base, &url_path) };
+            let mut url = if base.is_empty() {
+                url_path.clone()
+            } else {
+                join_base(&base, &url_path)
+            };
             if !query.is_empty() {
                 url.push('?');
                 url.push_str(&query.join("&"));
@@ -118,7 +167,10 @@ pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>)
             params.sort();
             params.dedup();
             out.push(ApiRequest {
-                name: op["operationId"].as_str().unwrap_or(&format!("{method} {path}")).to_string(),
+                name: op["operationId"]
+                    .as_str()
+                    .unwrap_or(&format!("{method} {path}"))
+                    .to_string(),
                 method: method.to_uppercase(),
                 url,
                 params,
@@ -137,14 +189,20 @@ pub fn parse_openapi_value(doc: &serde_json::Value, base_override: Option<&str>)
 /// supported; convert those to JSON first.
 pub fn yaml_subset_to_json(text: &str) -> Result<serde_json::Value> {
     #[derive(Debug)]
-    struct Line { indent: usize, content: String }
+    struct Line {
+        indent: usize,
+        content: String,
+    }
     let mut lines: Vec<Line> = Vec::new();
     for raw in text.lines() {
         if raw.trim().is_empty() || raw.trim_start().starts_with('#') || raw.trim() == "---" {
             continue;
         }
         let indent = raw.len() - raw.trim_start().len();
-        lines.push(Line { indent, content: raw.trim().to_string() });
+        lines.push(Line {
+            indent,
+            content: raw.trim().to_string(),
+        });
     }
     fn scalar(s: &str) -> serde_json::Value {
         let s = s.trim();
@@ -157,33 +215,52 @@ pub fn yaml_subset_to_json(text: &str) -> Result<serde_json::Value> {
             "null" | "~" => return serde_json::Value::Null,
             _ => {}
         }
-        if let Ok(n) = s.parse::<i64>() { return serde_json::json!(n); }
-        if let Ok(n) = s.parse::<f64>() { return serde_json::json!(n); }
+        if let Ok(n) = s.parse::<i64>() {
+            return serde_json::json!(n);
+        }
+        if let Ok(n) = s.parse::<f64>() {
+            return serde_json::json!(n);
+        }
         if s.starts_with('[') && s.ends_with(']') {
             let inner = &s[1..s.len() - 1];
-            if inner.trim().is_empty() { return serde_json::json!([]); }
+            if inner.trim().is_empty() {
+                return serde_json::json!([]);
+            }
             return serde_json::Value::Array(inner.split(',').map(scalar).collect());
         }
         serde_json::Value::String(s.to_string())
     }
     fn parse_block(lines: &[Line], pos: &mut usize, indent: usize) -> serde_json::Value {
-        if *pos >= lines.len() { return serde_json::Value::Null; }
+        if *pos >= lines.len() {
+            return serde_json::Value::Null;
+        }
         if lines[*pos].content.starts_with("- ") || lines[*pos].content == "-" {
             let mut arr = Vec::new();
-            while *pos < lines.len() && lines[*pos].indent == indent
+            while *pos < lines.len()
+                && lines[*pos].indent == indent
                 && (lines[*pos].content.starts_with("- ") || lines[*pos].content == "-")
             {
-                let rest = lines[*pos].content.trim_start_matches('-').trim().to_string();
+                let rest = lines[*pos]
+                    .content
+                    .trim_start_matches('-')
+                    .trim()
+                    .to_string();
                 if rest.is_empty() {
                     *pos += 1;
                     let child_indent = lines.get(*pos).map(|l| l.indent).unwrap_or(indent + 2);
                     arr.push(parse_block(lines, pos, child_indent));
                 } else if rest.contains(": ") || rest.ends_with(':') {
                     // Inline first key of a map item: rewrite as a line.
-                    let mut sub: Vec<Line> = vec![Line { indent: indent + 2, content: rest }];
+                    let mut sub: Vec<Line> = vec![Line {
+                        indent: indent + 2,
+                        content: rest,
+                    }];
                     *pos += 1;
                     while *pos < lines.len() && lines[*pos].indent > indent {
-                        sub.push(Line { indent: lines[*pos].indent, content: lines[*pos].content.clone() });
+                        sub.push(Line {
+                            indent: lines[*pos].indent,
+                            content: lines[*pos].content.clone(),
+                        });
                         *pos += 1;
                     }
                     let mut sub_pos = 0;
@@ -198,7 +275,9 @@ pub fn yaml_subset_to_json(text: &str) -> Result<serde_json::Value> {
         let mut map = serde_json::Map::new();
         while *pos < lines.len() && lines[*pos].indent == indent {
             let content = lines[*pos].content.clone();
-            let Some((key, value)) = content.split_once(':') else { break };
+            let Some((key, value)) = content.split_once(':') else {
+                break;
+            };
             let key = key.trim().trim_matches('"').trim_matches('\'').to_string();
             let value = value.trim().to_string();
             *pos += 1;
@@ -206,7 +285,8 @@ pub fn yaml_subset_to_json(text: &str) -> Result<serde_json::Value> {
                 if *pos < lines.len() && lines[*pos].indent > indent {
                     let child_indent = lines[*pos].indent;
                     map.insert(key, parse_block(lines, pos, child_indent));
-                } else if *pos < lines.len() && lines[*pos].indent == indent
+                } else if *pos < lines.len()
+                    && lines[*pos].indent == indent
                     && lines[*pos].content.starts_with("- ")
                 {
                     map.insert(key, parse_block(lines, pos, indent));
@@ -241,44 +321,70 @@ pub fn parse_openapi_text(text: &str, base_override: Option<&str>) -> Result<Vec
 pub fn parse_postman(text: &str) -> Result<Vec<ApiRequest>> {
     let doc: serde_json::Value = serde_json::from_str(text)?;
     fn walk(items: &serde_json::Value, out: &mut Vec<ApiRequest>) {
-        let Some(items) = items.as_array() else { return };
+        let Some(items) = items.as_array() else {
+            return;
+        };
         for item in items {
             if let Some(children) = item.get("item") {
                 walk(children, out);
                 continue;
             }
-            let Some(req) = item.get("request") else { continue };
+            let Some(req) = item.get("request") else {
+                continue;
+            };
             let method = req["method"].as_str().unwrap_or("GET").to_uppercase();
             let url = match &req["url"] {
                 serde_json::Value::String(s) => s.clone(),
                 obj => obj["raw"].as_str().unwrap_or("").to_string(),
             };
-            if url.is_empty() { continue; }
+            if url.is_empty() {
+                continue;
+            }
             let mut params: Vec<String> = Vec::new();
             if let Some(query) = req.pointer("/url/query").and_then(|q| q.as_array()) {
                 for q in query {
-                    if let Some(k) = q["key"].as_str() { params.push(k.to_string()); }
+                    if let Some(k) = q["key"].as_str() {
+                        params.push(k.to_string());
+                    }
                 }
             }
             let (body, content_type) = match req["body"]["mode"].as_str().unwrap_or("") {
-                "raw" => (req["body"]["raw"].as_str().unwrap_or("").to_string(), "application/json".to_string()),
+                "raw" => (
+                    req["body"]["raw"].as_str().unwrap_or("").to_string(),
+                    "application/json".to_string(),
+                ),
                 "urlencoded" => {
-                    let pairs: Vec<String> = req["body"]["urlencoded"].as_array().map(|a| {
-                        a.iter().filter_map(|p| {
-                            let k = p["key"].as_str()?;
-                            params.push(k.to_string());
-                            Some(format!("{}={}", k, p["value"].as_str().unwrap_or("")))
-                        }).collect()
-                    }).unwrap_or_default();
-                    (pairs.join("&"), "application/x-www-form-urlencoded".to_string())
+                    let pairs: Vec<String> = req["body"]["urlencoded"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|p| {
+                                    let k = p["key"].as_str()?;
+                                    params.push(k.to_string());
+                                    Some(format!("{}={}", k, p["value"].as_str().unwrap_or("")))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (
+                        pairs.join("&"),
+                        "application/x-www-form-urlencoded".to_string(),
+                    )
                 }
                 _ => (String::new(), String::new()),
             };
             params.sort();
             params.dedup();
             out.push(ApiRequest {
-                name: item["name"].as_str().unwrap_or("postman request").to_string(),
-                method, url, params, body, content_type,
+                name: item["name"]
+                    .as_str()
+                    .unwrap_or("postman request")
+                    .to_string(),
+                method,
+                url,
+                params,
+                body,
+                content_type,
             });
         }
     }
@@ -295,10 +401,14 @@ pub fn parse_postman(text: &str) -> Result<Vec<ApiRequest>> {
 pub fn parse_wsdl(text: &str, base_override: Option<&str>) -> Result<Vec<ApiRequest>> {
     let address_re = regex::Regex::new(r#"location="([^"]+)""#).unwrap();
     let op_re = regex::Regex::new(r#"<(?:wsdl:)?operation[^>]*name="([^"]+)""#).unwrap();
-    let base = base_override.map(|s| s.to_string())
+    let base = base_override
+        .map(|s| s.to_string())
         .or_else(|| address_re.captures(text).map(|c| c[1].to_string()))
         .ok_or_else(|| anyhow!("WSDL has no service address; pass --base"))?;
-    let mut ops: Vec<String> = op_re.captures_iter(text).map(|c| c[1].to_string()).collect();
+    let mut ops: Vec<String> = op_re
+        .captures_iter(text)
+        .map(|c| c[1].to_string())
+        .collect();
     ops.sort();
     ops.dedup();
     if ops.is_empty() {
@@ -317,7 +427,11 @@ pub fn parse_wsdl(text: &str, base_override: Option<&str>) -> Result<Vec<ApiRequ
 }
 
 /// Detect format and parse. kind: auto, openapi, postman, wsdl.
-pub fn parse_api_spec(text: &str, kind: &str, base_override: Option<&str>) -> Result<Vec<ApiRequest>> {
+pub fn parse_api_spec(
+    text: &str,
+    kind: &str,
+    base_override: Option<&str>,
+) -> Result<Vec<ApiRequest>> {
     match kind {
         "openapi" => parse_openapi_text(text, base_override),
         "postman" => parse_postman(text),
@@ -326,7 +440,11 @@ pub fn parse_api_spec(text: &str, kind: &str, base_override: Option<&str>) -> Re
             let trimmed = text.trim_start();
             if trimmed.starts_with('<') {
                 parse_wsdl(text, base_override)
-            } else if text.contains("\"openapi\"") || text.contains("openapi:") || text.contains("\"swagger\"") || text.contains("paths:") {
+            } else if text.contains("\"openapi\"")
+                || text.contains("openapi:")
+                || text.contains("\"swagger\"")
+                || text.contains("paths:")
+            {
                 parse_openapi_text(text, base_override)
             } else if text.contains("postman") || text.contains("\"item\"") {
                 parse_postman(text)
@@ -352,7 +470,9 @@ mod tests {
               "user":{"type":"string"},"pass":{"type":"string"}}}}}}}}}}"#;
         let reqs = parse_openapi_text(json, None).unwrap();
         assert_eq!(reqs.len(), 2);
-        assert!(reqs.iter().any(|r| r.url == "http://127.0.0.1:9000/users/1?q=hi"));
+        assert!(reqs
+            .iter()
+            .any(|r| r.url == "http://127.0.0.1:9000/users/1?q=hi"));
         assert!(reqs.iter().any(|r| r.body.contains("\"user\":\"fumbo\"")));
 
         let yaml = "openapi: 3.0.0\nservers:\n  - url: http://127.0.0.1:9000\npaths:\n  /search:\n    get:\n      operationId: search\n      parameters:\n        - name: q\n          in: query\n          schema:\n            type: string\n            example: hello\n";

@@ -9,7 +9,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser)]
-#[command(name = "fumbo", version, about = "Fumbo - solve web app mysteries. Free intercepting proxy and security testing toolkit in Rust, agent-native via MCP, BYOK AI.")]
+#[command(
+    name = "fumbo",
+    version,
+    about = "Fumbo - solve web app mysteries. Free intercepting proxy and security testing toolkit in Rust, agent-native via MCP, BYOK AI."
+)]
 struct Cli {
     /// Project file (SQLite). Created if missing.
     #[arg(long, global = true, default_value = "project.fumbo")]
@@ -113,10 +117,7 @@ enum Command {
         scope: Vec<String>,
     },
     /// Decoder: base64, url, hex, html, md5, sha1, sha256, jwt.
-    Decoder {
-        op: String,
-        input: String,
-    },
+    Decoder { op: String, input: String },
     /// Comparer: diff two files, or two history responses with --ids.
     Comparer {
         left: Option<PathBuf>,
@@ -125,9 +126,7 @@ enum Command {
         ids: Option<String>,
     },
     /// Sequencer: token randomness stats from a file, one token per line.
-    Sequencer {
-        file: PathBuf,
-    },
+    Sequencer { file: PathBuf },
     /// Match and replace rules.
     Rules {
         #[command(subcommand)]
@@ -445,9 +444,10 @@ enum RulesAction {
         pattern: String,
         replacement: String,
     },
-    Delete { id: i64 },
+    Delete {
+        id: i64,
+    },
 }
-
 
 #[derive(Subcommand)]
 enum OrganizerAction {
@@ -466,7 +466,9 @@ enum OrganizerAction {
         #[arg(long, default_value = "")]
         tags: String,
     },
-    Remove { item_id: i64 },
+    Remove {
+        item_id: i64,
+    },
 }
 
 #[derive(Subcommand)]
@@ -510,7 +512,9 @@ enum SessionAction {
     },
     /// List session users (names only).
     UserList,
-    UserRemove { name: String },
+    UserRemove {
+        name: String,
+    },
     /// Add a token extraction rule (regex, jsonpath or header), auto-applied to later requests.
     TokenRuleAdd {
         name: String,
@@ -533,9 +537,10 @@ enum HarAction {
         #[arg(long, default_value_t = 5000)]
         limit: i64,
     },
-    Import { file: PathBuf },
+    Import {
+        file: PathBuf,
+    },
 }
-
 
 #[derive(Subcommand)]
 enum OastAction {
@@ -623,7 +628,6 @@ enum DomAction {
     Snippet,
 }
 
-
 #[derive(Subcommand)]
 enum PluginAction {
     /// List plugins discovered in a directory (default: plugins/).
@@ -672,7 +676,9 @@ enum HuntAction {
         budget: i64,
     },
     /// Ask BYOK AI for proposals. Queued pending; nothing is sent.
-    ProposeAi { hunt_id: i64 },
+    ProposeAi {
+        hunt_id: i64,
+    },
     /// Add a proposal manually (also how MCP agents propose).
     Propose {
         hunt_id: i64,
@@ -686,11 +692,19 @@ enum HuntAction {
         rationale: String,
     },
     /// Approve one proposal and run it inside hunt budget and scope.
-    Approve { proposal_id: i64 },
-    Reject { proposal_id: i64 },
+    Approve {
+        proposal_id: i64,
+    },
+    Reject {
+        proposal_id: i64,
+    },
     /// Kill switch: no proposal from this hunt can run after this.
-    Kill { hunt_id: i64 },
-    Status { hunt_id: i64 },
+    Kill {
+        hunt_id: i64,
+    },
+    Status {
+        hunt_id: i64,
+    },
     List,
     Audit {
         #[arg(long)]
@@ -735,16 +749,20 @@ enum AiAction {
     },
 }
 
-fn open_state(project: &PathBuf, out_of_scope: OutOfScope, insecure: bool) -> Result<Arc<AppState>> {
+fn open_state(
+    project: &std::path::Path,
+    out_of_scope: OutOfScope,
+    insecure: bool,
+) -> Result<Arc<AppState>> {
     ca::install_crypto_provider();
     let store = Store::open(project)?;
     let ca = Ca::load_or_create(&ca::default_ca_dir())?;
     AppState::new(store, ca, out_of_scope, insecure)
 }
 
-fn read_lines(path: &PathBuf) -> Result<Vec<String>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+fn read_lines(path: &std::path::Path) -> Result<Vec<String>> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     Ok(text
         .lines()
         .map(|l| l.trim_end_matches('\r').to_string())
@@ -771,7 +789,11 @@ fn resolve_target(
     }
     if resolved_host.is_none() {
         if let Some(host_header) = msg.header("host") {
-            let default_port = if resolved_scheme.as_deref() == Some("https") { 443 } else { 80 };
+            let default_port = if resolved_scheme.as_deref() == Some("https") {
+                443
+            } else {
+                80
+            };
             let (h, p) = fumbo_core::split_authority(host_header, default_port);
             resolved_host = Some(h);
             resolved_port.get_or_insert(p);
@@ -785,7 +807,6 @@ fn resolve_target(
     Ok((scheme, host, port))
 }
 
-
 fn apply_scope_patterns(state: &Arc<AppState>, patterns: &[String]) -> Result<()> {
     for pattern in patterns {
         state.store.lock().unwrap().add_scope(pattern)?;
@@ -797,8 +818,16 @@ fn apply_scope_patterns(state: &Arc<AppState>, patterns: &[String]) -> Result<()
 fn print_finding(f: &fumbo_core::findings::Finding) {
     println!(
         "#{} [{}|{}] {} - {} {} param={} ({}, history #{}, seen {}x)",
-        f.id, f.severity, f.confidence, f.title, f.host, f.path, f.param, f.check_id,
-        f.history_id, f.count
+        f.id,
+        f.severity,
+        f.confidence,
+        f.title,
+        f.host,
+        f.path,
+        f.param,
+        f.check_id,
+        f.history_id,
+        f.count
     );
     println!("    evidence: {}", f.evidence);
     println!("    {} fix: {}", f.cwe, f.remediation);
@@ -846,9 +875,12 @@ async fn main() -> Result<()> {
                 println!("Scope: {:?}", state.scope().patterns);
             }
             if let Some(addr) = &oast_http {
-                let listener = tokio::net::TcpListener::bind(addr).await
+                let listener = tokio::net::TcpListener::bind(addr)
+                    .await
                     .with_context(|| format!("binding OAST HTTP {addr}"))?;
-                println!("Fumbo OAST HTTP listening on {addr} (callbacks: http://{addr}/<token>/...)");
+                println!(
+                    "Fumbo OAST HTTP listening on {addr} (callbacks: http://{addr}/<token>/...)"
+                );
                 let oast_state = state.clone();
                 tokio::spawn(async move {
                     if let Err(e) = oast::serve_http(listener, oast_state).await {
@@ -857,7 +889,8 @@ async fn main() -> Result<()> {
                 });
             }
             if let Some(addr) = &oast_dns {
-                let socket = tokio::net::UdpSocket::bind(addr).await
+                let socket = tokio::net::UdpSocket::bind(addr)
+                    .await
                     .with_context(|| format!("binding OAST DNS {addr}"))?;
                 println!("Fumbo OAST DNS listening on {addr} (queries: <token>.<your-domain>)");
                 let oast_state = state.clone();
@@ -868,7 +901,8 @@ async fn main() -> Result<()> {
                 });
             }
             if let Some(addr) = &oast_smtp {
-                let listener = tokio::net::TcpListener::bind(addr).await
+                let listener = tokio::net::TcpListener::bind(addr)
+                    .await
                     .with_context(|| format!("binding OAST SMTP {addr}"))?;
                 println!("Fumbo OAST SMTP listening on {addr} (mail to <token>@your-oast-domain)");
                 let oast_state = state.clone();
@@ -931,7 +965,10 @@ async fn main() -> Result<()> {
             if let Some(id) = id {
                 match store.history_one(id)? {
                     Some(e) => {
-                        println!("#{} {} {}://{}:{}{} -> {:?}", e.id, e.method, e.scheme, e.host, e.port, e.path, e.status);
+                        println!(
+                            "#{} {} {}://{}:{}{} -> {:?}",
+                            e.id, e.method, e.scheme, e.host, e.port, e.path, e.status
+                        );
                         println!("\n--- request ---\n{}{}", e.req_head, e.req_body);
                         println!("\n--- response ---\n{}{}", e.resp_head, e.resp_body);
                     }
@@ -954,7 +991,9 @@ async fn main() -> Result<()> {
                         e.host,
                         e.port,
                         e.path,
-                        e.status.map(|s| s.to_string()).unwrap_or_else(|| "-".into()),
+                        e.status
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| "-".into()),
                         e.source
                     );
                 }
@@ -995,7 +1034,8 @@ async fn main() -> Result<()> {
                 let (s, h, p) = resolve_target(&raw, scheme, host, port)?;
                 (raw, s, h, p)
             };
-            let outcome = tools::send_repeater(&state, &scheme, &host, port, &raw, "repeater").await?;
+            let outcome =
+                tools::send_repeater(&state, &scheme, &host, port, &raw, "repeater").await?;
             println!("history id: {}", outcome.history_id);
             println!("status: {:?}", outcome.status);
             println!("duration: {} ms\n", outcome.duration_ms);
@@ -1035,13 +1075,18 @@ async fn main() -> Result<()> {
                 concurrency,
             )
             .await?;
-            println!("attack {} sent {} requests", outcome.attack_id, outcome.sent);
+            println!(
+                "attack {} sent {} requests",
+                outcome.attack_id, outcome.sent
+            );
             println!("values\tstatus\tlength\tms\thistory");
             for r in &outcome.results {
                 println!(
                     "{}\t{}\t{}\t{}\t#{}",
                     r.position_values,
-                    r.status.map(|s| s.to_string()).unwrap_or_else(|| "-".into()),
+                    r.status
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "-".into()),
                     r.length,
                     r.duration_ms,
                     r.history_id
@@ -1059,15 +1104,23 @@ async fn main() -> Result<()> {
                 let mut parts = ids.split(',');
                 let a: i64 = parts.next().unwrap_or("0").trim().parse()?;
                 let b: i64 = parts.next().unwrap_or("0").trim().parse()?;
-                let ea = store.history_one(a)?.ok_or_else(|| anyhow::anyhow!("history {a} not found"))?;
-                let eb = store.history_one(b)?.ok_or_else(|| anyhow::anyhow!("history {b} not found"))?;
+                let ea = store
+                    .history_one(a)?
+                    .ok_or_else(|| anyhow::anyhow!("history {a} not found"))?;
+                let eb = store
+                    .history_one(b)?
+                    .ok_or_else(|| anyhow::anyhow!("history {b} not found"))?;
                 (
                     format!("{}{}", ea.resp_head, ea.resp_body),
                     format!("{}{}", eb.resp_head, eb.resp_body),
                 )
             } else {
-                let l = std::fs::read_to_string(left.ok_or_else(|| anyhow::anyhow!("pass two files or --ids a,b"))?)?;
-                let r = std::fs::read_to_string(right.ok_or_else(|| anyhow::anyhow!("pass two files or --ids a,b"))?)?;
+                let l = std::fs::read_to_string(
+                    left.ok_or_else(|| anyhow::anyhow!("pass two files or --ids a,b"))?,
+                )?;
+                let r = std::fs::read_to_string(
+                    right.ok_or_else(|| anyhow::anyhow!("pass two files or --ids a,b"))?,
+                )?;
                 (l, r)
             };
             print!("{}", fumbo_core::compare(&l, &r));
@@ -1112,55 +1165,143 @@ async fn main() -> Result<()> {
             Ok(())
         }
 
-        Command::Crawl { seeds, depth, max_pages, concurrency, ignore_robots, delay_ms, scope, insecure_upstream } => {
+        Command::Crawl {
+            seeds,
+            depth,
+            max_pages,
+            concurrency,
+            ignore_robots,
+            delay_ms,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
-            let outcome = scanner::crawl(&state, &scanner::CrawlOptions {
-                seeds, max_depth: depth, max_pages, concurrency, ignore_robots, delay_ms,
-            }).await?;
-            println!("crawled {} pages, discovered {} links, skipped {} out of scope", outcome.fetched, outcome.discovered, outcome.out_of_scope_skipped);
-            for url in &outcome.urls { println!("  {url}"); }
-            for e in &outcome.errors { println!("  error: {e}"); }
+            let outcome = scanner::crawl(
+                &state,
+                &scanner::CrawlOptions {
+                    seeds,
+                    max_depth: depth,
+                    max_pages,
+                    concurrency,
+                    ignore_robots,
+                    delay_ms,
+                },
+            )
+            .await?;
+            println!(
+                "crawled {} pages, discovered {} links, skipped {} out of scope",
+                outcome.fetched, outcome.discovered, outcome.out_of_scope_skipped
+            );
+            for url in &outcome.urls {
+                println!("  {url}");
+            }
+            for e in &outcome.errors {
+                println!("  error: {e}");
+            }
             let passive = scanner::run_passive(&state, 5000)?;
-            println!("passive checks: scanned {} exchanges, {} new findings, {} total issues", passive.scanned, passive.new_findings, passive.total_findings);
+            println!(
+                "passive checks: scanned {} exchanges, {} new findings, {} total issues",
+                passive.scanned, passive.new_findings, passive.total_findings
+            );
             Ok(())
         }
         Command::ScanPassive { limit } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
             let outcome = scanner::run_passive(&state, limit)?;
-            println!("scanned {} exchanges, {} new findings, {} total issues", outcome.scanned, outcome.new_findings, outcome.total_findings);
-            for f in state.store.lock().unwrap().findings(None, None, 100)? { print_finding(&f); }
+            println!(
+                "scanned {} exchanges, {} new findings, {} total issues",
+                outcome.scanned, outcome.new_findings, outcome.total_findings
+            );
+            for f in state.store.lock().unwrap().findings(None, None, 100)? {
+                print_finding(&f);
+            }
             Ok(())
         }
-        Command::ScanActive { urls, checks, budget, delay_ms, param, oast_base, scope, insecure_upstream } => {
+        Command::ScanActive {
+            urls,
+            checks,
+            budget,
+            delay_ms,
+            param,
+            oast_base,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
-            let outcome = scanner::run_active(&state, &scanner::ActiveOptions {
-                urls, checks, budget, delay_ms, param, oast_base,
-            }).await?;
-            println!("active scan sent {} requests, tested {} check/param pairs", outcome.requests_sent, outcome.tested.len());
-            for t in &outcome.tested { println!("  tested: {t}"); }
-            for s in &outcome.skipped { println!("  skipped: {s}"); }
-            if outcome.findings.is_empty() { println!("no verified findings"); }
-            for f in &outcome.findings { print_finding(f); }
+            let outcome = scanner::run_active(
+                &state,
+                &scanner::ActiveOptions {
+                    urls,
+                    checks,
+                    budget,
+                    delay_ms,
+                    param,
+                    oast_base,
+                },
+            )
+            .await?;
+            println!(
+                "active scan sent {} requests, tested {} check/param pairs",
+                outcome.requests_sent,
+                outcome.tested.len()
+            );
+            for t in &outcome.tested {
+                println!("  tested: {t}");
+            }
+            for s in &outcome.skipped {
+                println!("  skipped: {s}");
+            }
+            if outcome.findings.is_empty() {
+                println!("no verified findings");
+            }
+            for f in &outcome.findings {
+                print_finding(f);
+            }
             Ok(())
         }
-        Command::Discover { base_url, wordlist, concurrency, delay_ms, scope, insecure_upstream } => {
+        Command::Discover {
+            base_url,
+            wordlist,
+            concurrency,
+            delay_ms,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let words: Vec<String> = match &wordlist {
                 Some(path) => read_lines(path)?,
-                None => scanner::BUILTIN_WORDLIST.iter().map(|w| w.to_string()).collect(),
+                None => scanner::BUILTIN_WORDLIST
+                    .iter()
+                    .map(|w| w.to_string())
+                    .collect(),
             };
-            let outcome = scanner::discover(&state, &base_url, &words, concurrency, delay_ms).await?;
-            println!("tested {} paths, {} interesting", outcome.tested, outcome.found.len());
+            let outcome =
+                scanner::discover(&state, &base_url, &words, concurrency, delay_ms).await?;
+            println!(
+                "tested {} paths, {} interesting",
+                outcome.tested,
+                outcome.found.len()
+            );
             for d in &outcome.found {
-                println!("  {} -> {:?} ({} bytes) {}", d.url, d.status, d.length, d.title);
+                println!(
+                    "  {} -> {:?} ({} bytes) {}",
+                    d.url, d.status, d.length, d.title
+                );
             }
-            for e in &outcome.errors { println!("  error: {e}"); }
+            for e in &outcome.errors {
+                println!("  error: {e}");
+            }
             Ok(())
         }
-        Command::Issues { severity, host, limit, id } => {
+        Command::Issues {
+            severity,
+            host,
+            limit,
+            id,
+        } => {
             let store = Store::open(&cli.project)?;
             if let Some(id) = id {
                 match store.finding_one(id)? {
@@ -1169,15 +1310,26 @@ async fn main() -> Result<()> {
                 }
             } else {
                 let findings = store.findings(severity.as_deref(), host.as_deref(), limit)?;
-                if findings.is_empty() { println!("no issues. Run crawl or scan-passive first"); }
-                for f in &findings { print_finding(f); }
+                if findings.is_empty() {
+                    println!("no issues. Run crawl or scan-passive first");
+                }
+                for f in &findings {
+                    print_finding(f);
+                }
             }
             Ok(())
         }
         Command::Sitemap => {
             let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-            state.store.lock().unwrap().sync_endpoints_from_history(&state.scope())?;
-            println!("{}", serde_json::to_string_pretty(&state.store.lock().unwrap().sitemap_tree()?)?);
+            state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&state.store.lock().unwrap().sitemap_tree()?)?
+            );
             Ok(())
         }
         Command::Organizer { action } => {
@@ -1190,12 +1342,28 @@ async fn main() -> Result<()> {
                 }
                 OrganizerAction::List { collection } => {
                     for item in store.organizer_items(collection.as_deref())? {
-                        println!("#{} [{}] history #{} {} {}{} -> {:?} color={} tags={} note={}",
-                            item.id, item.collection, item.history_id, item.method, item.host,
-                            item.path, item.status, item.color, item.tags, item.note);
+                        println!(
+                            "#{} [{}] history #{} {} {}{} -> {:?} color={} tags={} note={}",
+                            item.id,
+                            item.collection,
+                            item.history_id,
+                            item.method,
+                            item.host,
+                            item.path,
+                            item.status,
+                            item.color,
+                            item.tags,
+                            item.note
+                        );
                     }
                 }
-                OrganizerAction::Add { collection, history_id, note, color, tags } => {
+                OrganizerAction::Add {
+                    collection,
+                    history_id,
+                    note,
+                    color,
+                    tags,
+                } => {
                     let id = store.organizer_add(&collection, history_id, &note, &color, &tags)?;
                     println!("organizer item #{id} saved to {collection}");
                 }
@@ -1207,31 +1375,47 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Session { action } => match action {
-            SessionAction::Set { login_ids, check_url, expect } => {
+            SessionAction::Set {
+                login_ids,
+                check_url,
+                expect,
+            } => {
                 let store = Store::open(&cli.project)?;
-                let ids: Vec<i64> = login_ids.split(',')
+                let ids: Vec<i64> = login_ids
+                    .split(',')
                     .map(|s| s.trim().parse::<i64>())
                     .collect::<std::result::Result<_, _>>()
                     .map_err(|_| anyhow::anyhow!("login ids must be comma-separated numbers"))?;
                 store.set_session_config(&fumbo_core::store2::SessionConfig {
-                    login_history_ids: ids, check_url, expected_text: expect,
+                    login_history_ids: ids,
+                    check_url,
+                    expected_text: expect,
                 })?;
                 println!("session configured. Note: the login macro replays recorded requests, so credentials in those history entries stay in your project file. Protect it.");
                 Ok(())
             }
             SessionAction::Show => {
                 let store = Store::open(&cli.project)?;
-                println!("{}", serde_json::to_string_pretty(&store.session_config()?)?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&store.session_config()?)?
+                );
                 Ok(())
             }
-            SessionAction::Login { scope, insecure_upstream } => {
+            SessionAction::Login {
+                scope,
+                insecure_upstream,
+            } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
                 apply_scope_patterns(&state, &scope)?;
                 let sent = scanner::session_login(&state).await?;
                 println!("login macro replayed {sent} requests, cookie jar refreshed");
                 Ok(())
             }
-            SessionAction::Check { scope, insecure_upstream } => {
+            SessionAction::Check {
+                scope,
+                insecure_upstream,
+            } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
                 apply_scope_patterns(&state, &scope)?;
                 let valid = scanner::session_check(&state).await?;
@@ -1241,8 +1425,10 @@ async fn main() -> Result<()> {
             SessionAction::Cookies => {
                 let store = Store::open(&cli.project)?;
                 for c in store.cookies()? {
-                    println!("{} @ {}{} secure={} http_only={} host_only={} (value hidden)",
-                        c.name, c.domain, c.path, c.secure, c.http_only, c.host_only);
+                    println!(
+                        "{} @ {}{} secure={} http_only={} host_only={} (value hidden)",
+                        c.name, c.domain, c.path, c.secure, c.http_only, c.host_only
+                    );
                 }
                 Ok(())
             }
@@ -1271,10 +1457,20 @@ async fn main() -> Result<()> {
                 println!("session user {name} removed");
                 Ok(())
             }
-            SessionAction::TokenRuleAdd { name, kind, pattern, header_name, header_template } => {
+            SessionAction::TokenRuleAdd {
+                name,
+                kind,
+                pattern,
+                header_name,
+                header_template,
+            } => {
                 let store = Store::open(&cli.project)?;
                 store.token_rule_add(&fumbo_core::phase4::TokenRule {
-                    name: name.clone(), kind, pattern, header_name, header_template,
+                    name: name.clone(),
+                    kind,
+                    pattern,
+                    header_name,
+                    header_template,
                 })?;
                 println!("token rule {name} saved; extracted tokens auto-apply to later scanner requests");
                 Ok(())
@@ -1282,7 +1478,10 @@ async fn main() -> Result<()> {
             SessionAction::TokenRuleList => {
                 let store = Store::open(&cli.project)?;
                 for rule in store.token_rules()? {
-                    println!("{} {} {} -> {}: {}", rule.name, rule.kind, rule.pattern, rule.header_name, rule.header_template);
+                    println!(
+                        "{} {} {} -> {}: {}",
+                        rule.name, rule.kind, rule.pattern, rule.header_name, rule.header_template
+                    );
                 }
                 Ok(())
             }
@@ -1291,7 +1490,10 @@ async fn main() -> Result<()> {
             let store = Store::open(&cli.project)?;
             match action {
                 HarAction::Export { file, limit } => {
-                    let mut entries = store.history(&HistoryFilter { limit: Some(limit), ..Default::default() })?;
+                    let mut entries = store.history(&HistoryFilter {
+                        limit: Some(limit),
+                        ..Default::default()
+                    })?;
                     entries.reverse();
                     let har = fumbo_core::findings::har_export(&entries);
                     std::fs::write(&file, serde_json::to_string_pretty(&har)?)?;
@@ -1303,7 +1505,16 @@ async fn main() -> Result<()> {
                     let exchanges = fumbo_core::findings::har_import(&value)?;
                     let mut count = 0;
                     for ex in &exchanges {
-                        store.add_history("har-import", &ex.scheme, &ex.host, ex.port, &ex.req, ex.resp.as_ref(), ex.duration_ms, "")?;
+                        store.add_history(
+                            "har-import",
+                            &ex.scheme,
+                            &ex.host,
+                            ex.port,
+                            &ex.req,
+                            ex.resp.as_ref(),
+                            ex.duration_ms,
+                            "",
+                        )?;
                         count += 1;
                     }
                     println!("imported {count} entries from {}", file.display());
@@ -1313,11 +1524,18 @@ async fn main() -> Result<()> {
         }
 
         Command::Oast { action } => match action {
-            OastAction::Serve { http_addr, dns_addr, domain, smtp_addr } => {
+            OastAction::Serve {
+                http_addr,
+                dns_addr,
+                domain,
+                smtp_addr,
+            } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                let http_listener = tokio::net::TcpListener::bind(&http_addr).await
+                let http_listener = tokio::net::TcpListener::bind(&http_addr)
+                    .await
                     .with_context(|| format!("binding OAST HTTP {http_addr}"))?;
-                let dns_socket = tokio::net::UdpSocket::bind(&dns_addr).await
+                let dns_socket = tokio::net::UdpSocket::bind(&dns_addr)
+                    .await
                     .with_context(|| format!("binding OAST DNS {dns_addr}"))?;
                 println!("Fumbo OAST HTTP on {http_addr}, DNS on {dns_addr}");
                 match &domain {
@@ -1331,7 +1549,8 @@ async fn main() -> Result<()> {
                     }
                 });
                 if let Some(addr) = &smtp_addr {
-                    let listener = tokio::net::TcpListener::bind(addr).await
+                    let listener = tokio::net::TcpListener::bind(addr)
+                        .await
                         .with_context(|| format!("binding OAST SMTP {addr}"))?;
                     println!("Fumbo OAST SMTP on {addr} (mail to <token>@your-oast-domain)");
                     let smtp_state = state.clone();
@@ -1347,14 +1566,23 @@ async fn main() -> Result<()> {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
                 let token = oast::new_token(&state, &note)?;
                 println!("{token}");
-                println!("HTTP callback path: /{token}/...   DNS label: {token}.<your-oast-domain>");
+                println!(
+                    "HTTP callback path: /{token}/...   DNS label: {token}.<your-oast-domain>"
+                );
                 Ok(())
             }
             OastAction::List { token, limit } => {
                 let store = Store::open(&cli.project)?;
                 for i in store.oast_interactions(token.as_deref(), limit)? {
-                    println!("#{} {} {} token={} from {} {}", i.id, i.ts, i.protocol, i.token, i.source_ip,
-                        i.detail.lines().next().unwrap_or(""));
+                    println!(
+                        "#{} {} {} token={} from {} {}",
+                        i.id,
+                        i.ts,
+                        i.protocol,
+                        i.token,
+                        i.source_ip,
+                        i.detail.lines().next().unwrap_or("")
+                    );
                 }
                 Ok(())
             }
@@ -1367,18 +1595,34 @@ async fn main() -> Result<()> {
                 "json" => fumbo_core::phase3::report_json(&data),
                 "markdown" | "md" => fumbo_core::phase3::report_markdown(&data),
                 "html" => fumbo_core::phase3::report_html(&data),
-                other => return Err(anyhow::anyhow!("unknown report format {other}. Use html, json or markdown")),
+                other => {
+                    return Err(anyhow::anyhow!(
+                        "unknown report format {other}. Use html, json or markdown"
+                    ))
+                }
             };
             match out {
                 Some(path) => {
                     std::fs::write(&path, &text)?;
-                    println!("report with {} findings written to {}", data.total, path.display());
+                    println!(
+                        "report with {} findings written to {}",
+                        data.total,
+                        path.display()
+                    );
                 }
                 None => println!("{text}"),
             }
             Ok(())
         }
-        Command::ImportApi { file, kind, base, send, budget, scope, insecure_upstream } => {
+        Command::ImportApi {
+            file,
+            kind,
+            base,
+            send,
+            budget,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let text = std::fs::read_to_string(&file)
@@ -1392,39 +1636,75 @@ async fn main() -> Result<()> {
             }
             if send {
                 let passive = scanner::run_passive(&state, 5000)?;
-                println!("passive checks: {} new findings, {} total", passive.new_findings, passive.total_findings);
+                println!(
+                    "passive checks: {} new findings, {} total",
+                    passive.new_findings, passive.total_findings
+                );
             }
             Ok(())
         }
-        Command::Graphql { url, budget, scope, insecure_upstream } => {
+        Command::Graphql {
+            url,
+            budget,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let outcome = scanner3::graphql_check(&state, &url, budget).await?;
-            println!("graphql check sent {} requests, introspection={}, suggestions={}, types={:?}",
-                outcome.requests_sent, outcome.introspection, outcome.suggestions, outcome.types);
+            println!(
+                "graphql check sent {} requests, introspection={}, suggestions={}, types={:?}",
+                outcome.requests_sent, outcome.introspection, outcome.suggestions, outcome.types
+            );
             for f in &outcome.findings {
                 println!("[{}] {} - {}", f.severity, f.title, f.evidence);
             }
             Ok(())
         }
-        Command::ParamMine { url, budget, delay_ms, scope, insecure_upstream } => {
+        Command::ParamMine {
+            url,
+            budget,
+            delay_ms,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let outcome = scanner3::param_mine(&state, &url, budget, delay_ms).await?;
-            println!("param mining sent {} requests, found {} candidates", outcome.requests_sent, outcome.found.len());
+            println!(
+                "param mining sent {} requests, found {} candidates",
+                outcome.requests_sent,
+                outcome.found.len()
+            );
             for f in &outcome.found {
-                println!("  {} {} status={:?} length={} history #{}", f.kind, f.name, f.status, f.length, f.history_id);
+                println!(
+                    "  {} {} status={:?} length={} history #{}",
+                    f.kind, f.name, f.status, f.length, f.history_id
+                );
             }
             Ok(())
         }
-        Command::Idor { url, cookie_a, cookie_b, budget, scope, insecure_upstream } => {
+        Command::Idor {
+            url,
+            cookie_a,
+            cookie_b,
+            budget,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
-            let outcome = scanner3::idor_compare(&state, &url, &cookie_a, &cookie_b, budget).await?;
-            println!("idor compare: A={:?} B={:?} anonymous={:?} similar={}",
-                outcome.status_a, outcome.status_b, outcome.status_none, outcome.similar);
+            let outcome =
+                scanner3::idor_compare(&state, &url, &cookie_a, &cookie_b, budget).await?;
+            println!(
+                "idor compare: A={:?} B={:?} anonymous={:?} similar={}",
+                outcome.status_a, outcome.status_b, outcome.status_none, outcome.similar
+            );
             match &outcome.finding {
-                Some(f) => println!("[{}|{}] {} - {}", f.severity, f.confidence, f.title, f.evidence),
+                Some(f) => println!(
+                    "[{}|{}] {} - {}",
+                    f.severity, f.confidence, f.title, f.evidence
+                ),
                 None => println!("no IDOR hint. Confirm manually with object ids you do not own."),
             }
             Ok(())
@@ -1433,7 +1713,8 @@ async fn main() -> Result<()> {
             let (html, out) = match action {
                 PocAction::Csrf { history_id, out } => {
                     let store = Store::open(&cli.project)?;
-                    let entry = store.history_one(history_id)?
+                    let entry = store
+                        .history_one(history_id)?
                         .ok_or_else(|| anyhow::anyhow!("history id {history_id} not found"))?;
                     (fumbo_core::phase3::csrf_poc(&entry), out)
                 }
@@ -1450,7 +1731,13 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Checks { action } => match action {
-            ChecksAction::Run { file, urls, budget, scope, insecure_upstream } => {
+            ChecksAction::Run {
+                file,
+                urls,
+                budget,
+                scope,
+                insecure_upstream,
+            } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
                 apply_scope_patterns(&state, &scope)?;
                 let text = std::fs::read_to_string(&file)?;
@@ -1462,12 +1749,18 @@ async fn main() -> Result<()> {
         },
         Command::Filter { expr, limit } => {
             let store = Store::open(&cli.project)?;
-            let entries = store.history(&HistoryFilter { limit: Some(limit), ..Default::default() })?;
+            let entries = store.history(&HistoryFilter {
+                limit: Some(limit),
+                ..Default::default()
+            })?;
             let mut matched = 0;
             for e in &entries {
                 if fumbo_core::phase3::filter_matches(&expr, e)? {
                     matched += 1;
-                    println!("#{}\t{}\t{}://{}:{}{}\t{:?}", e.id, e.method, e.scheme, e.host, e.port, e.path, e.status);
+                    println!(
+                        "#{}\t{}\t{}://{}:{}{}\t{:?}",
+                        e.id, e.method, e.scheme, e.host, e.port, e.path, e.status
+                    );
                 }
             }
             println!("{matched} of {} entries match", entries.len());
@@ -1480,10 +1773,15 @@ async fn main() -> Result<()> {
             };
             let issues = fumbo_core::phase3::jwt_checks(&token, &words)?;
             if issues.is_empty() {
-                println!("no JWT issues found by offline checks (alg, expiry, weak secret dictionary)");
+                println!(
+                    "no JWT issues found by offline checks (alg, expiry, weak secret dictionary)"
+                );
             }
             for issue in &issues {
-                println!("[{}] {} ({}) - {}", issue.severity, issue.title, issue.check_id, issue.evidence);
+                println!(
+                    "[{}] {} ({}) - {}",
+                    issue.severity, issue.title, issue.check_id, issue.evidence
+                );
             }
             Ok(())
         }
@@ -1491,9 +1789,16 @@ async fn main() -> Result<()> {
             WsAction::List { history_id, limit } => {
                 let store = Store::open(&cli.project)?;
                 for f in store.ws_frames(history_id, limit)? {
-                    println!("#{} {} history #{} {} opcode={} len={} {}",
-                        f.id, f.ts, f.history_id, f.direction, f.opcode, f.length,
-                        f.payload.chars().take(120).collect::<String>());
+                    println!(
+                        "#{} {} history #{} {} opcode={} len={} {}",
+                        f.id,
+                        f.ts,
+                        f.history_id,
+                        f.direction,
+                        f.opcode,
+                        f.length,
+                        f.payload.chars().take(120).collect::<String>()
+                    );
                 }
                 Ok(())
             }
@@ -1502,7 +1807,10 @@ async fn main() -> Result<()> {
             DomAction::List { limit } => {
                 let store = Store::open(&cli.project)?;
                 for r in store.dom_reports(limit)? {
-                    println!("#{} {} {} sink={} source={} {}", r.id, r.ts, r.page_url, r.sink, r.source, r.detail);
+                    println!(
+                        "#{} {} {} sink={} source={} {}",
+                        r.id, r.ts, r.page_url, r.sink, r.source, r.detail
+                    );
                 }
                 Ok(())
             }
@@ -1512,14 +1820,27 @@ async fn main() -> Result<()> {
             }
         },
 
-        Command::BrowserCrawl { seeds, max_pages, wait_ms, scope } => {
+        Command::BrowserCrawl {
+            seeds,
+            max_pages,
+            wait_ms,
+            scope,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
             apply_scope_patterns(&state, &scope)?;
-            let outcome = cdp::browser_crawl(&state, &cdp::BrowserCrawlOptions {
-                seeds, max_pages, wait_ms,
-            }).await?;
-            println!("browser crawl via {}: visited {}, discovered {}, out-of-scope skipped {}",
-                outcome.browser, outcome.visited, outcome.discovered, outcome.out_of_scope_skipped);
+            let outcome = cdp::browser_crawl(
+                &state,
+                &cdp::BrowserCrawlOptions {
+                    seeds,
+                    max_pages,
+                    wait_ms,
+                },
+            )
+            .await?;
+            println!(
+                "browser crawl via {}: visited {}, discovered {}, out-of-scope skipped {}",
+                outcome.browser, outcome.visited, outcome.discovered, outcome.out_of_scope_skipped
+            );
             for url in &outcome.urls {
                 println!("  {url}");
             }
@@ -1527,42 +1848,81 @@ async fn main() -> Result<()> {
                 println!("  error: {error}");
             }
             let passive = scanner::run_passive(&state, 5000)?;
-            println!("passive checks: {} new findings, {} total", passive.new_findings, passive.total_findings);
+            println!(
+                "passive checks: {} new findings, {} total",
+                passive.new_findings, passive.total_findings
+            );
             Ok(())
         }
-        Command::AuthzMatrix { url, budget, scope, insecure_upstream } => {
+        Command::AuthzMatrix {
+            url,
+            budget,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let outcome = scanner4::authz_matrix(&state, &url, budget).await?;
             for row in &outcome.rows {
-                println!("{}\tstatus={:?}\t{} bytes\tsimilar_to_first={}\thistory #{}",
-                    row.user, row.status, row.length, row.similar_to_first, row.history_id);
+                println!(
+                    "{}\tstatus={:?}\t{} bytes\tsimilar_to_first={}\thistory #{}",
+                    row.user, row.status, row.length, row.similar_to_first, row.history_id
+                );
             }
             match &outcome.finding {
-                Some(f) => println!("[{}|{}] {} - {}", f.severity, f.confidence, f.title, f.evidence),
+                Some(f) => println!(
+                    "[{}|{}] {} - {}",
+                    f.severity, f.confidence, f.title, f.evidence
+                ),
                 None => println!("no authorization matrix hint"),
             }
             Ok(())
         }
-        Command::DefaultCreds { url, user_field, pass_field, budget, i_have_permission, scope, insecure_upstream } => {
+        Command::DefaultCreds {
+            url,
+            user_field,
+            pass_field,
+            budget,
+            i_have_permission,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let outcome = scanner4::default_creds_check(
-                &state, &url, &user_field, &pass_field, budget, i_have_permission,
-            ).await?;
-            println!("default creds: sent {}, tried {:?}", outcome.requests_sent, outcome.tried);
+                &state,
+                &url,
+                &user_field,
+                &pass_field,
+                budget,
+                i_have_permission,
+            )
+            .await?;
+            println!(
+                "default creds: sent {}, tried {:?}",
+                outcome.requests_sent, outcome.tried
+            );
             match &outcome.finding {
-                Some(f) => println!("[{}|{}] {} - {}", f.severity, f.confidence, f.title, f.evidence),
+                Some(f) => println!(
+                    "[{}|{}] {} - {}",
+                    f.severity, f.confidence, f.title, f.evidence
+                ),
                 None => println!("no default credentials accepted"),
             }
             Ok(())
         }
-        Command::ResetTokens { url, samples, budget, token_regex, scope, insecure_upstream } => {
+        Command::ResetTokens {
+            url,
+            samples,
+            budget,
+            token_regex,
+            scope,
+            insecure_upstream,
+        } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
-            let verdict = scanner4::reset_token_sample(
-                &state, &url, samples, budget, &token_regex,
-            ).await?;
+            let verdict =
+                scanner4::reset_token_sample(&state, &url, samples, budget, &token_regex).await?;
             println!("{}", serde_json::to_string_pretty(&verdict)?);
             Ok(())
         }
@@ -1578,11 +1938,24 @@ async fn main() -> Result<()> {
                     let value: serde_json::Value = serde_json::from_str(&text)?;
                     fumbo_core::findings::har_import(&value)?
                 }
-                other => return Err(anyhow::anyhow!("unknown import kind {other}. Use burp-xml, zap, caido or har")),
+                other => {
+                    return Err(anyhow::anyhow!(
+                        "unknown import kind {other}. Use burp-xml, zap, caido or har"
+                    ))
+                }
             };
             let mut count = 0;
             for ex in &exchanges {
-                store.add_history(&format!("{kind}-import"), &ex.scheme, &ex.host, ex.port, &ex.req, ex.resp.as_ref(), ex.duration_ms, "")?;
+                store.add_history(
+                    &format!("{kind}-import"),
+                    &ex.scheme,
+                    &ex.host,
+                    ex.port,
+                    &ex.req,
+                    ex.resp.as_ref(),
+                    ex.duration_ms,
+                    "",
+                )?;
                 count += 1;
             }
             println!("imported {count} entries from {}", file.display());
@@ -1590,10 +1963,17 @@ async fn main() -> Result<()> {
         }
         Command::ExportBurpXml { file, limit } => {
             let store = Store::open(&cli.project)?;
-            let mut entries = store.history(&HistoryFilter { limit: Some(limit), ..Default::default() })?;
+            let mut entries = store.history(&HistoryFilter {
+                limit: Some(limit),
+                ..Default::default()
+            })?;
             entries.reverse();
             std::fs::write(&file, fumbo_core::phase4::burp_xml_export(&entries))?;
-            println!("exported {} entries as Burp XML to {}", entries.len(), file.display());
+            println!(
+                "exported {} entries as Burp XML to {}",
+                entries.len(),
+                file.display()
+            );
             Ok(())
         }
         Command::Search { query, limit, save } => {
@@ -1602,10 +1982,14 @@ async fn main() -> Result<()> {
                 store.saved_search_add(name, &query)?;
                 println!("saved search {name}");
             }
-            let history = store.history(&HistoryFilter { limit: Some(5000), ..Default::default() })?;
+            let history = store.history(&HistoryFilter {
+                limit: Some(5000),
+                ..Default::default()
+            })?;
             let findings = store.findings(None, None, 10000)?;
             let endpoints = store.endpoints(None)?;
-            let hits = fumbo_core::phase4::locator_search(&query, &history, &findings, &endpoints, limit);
+            let hits =
+                fumbo_core::phase4::locator_search(&query, &history, &findings, &endpoints, limit);
             println!("{}", serde_json::to_string_pretty(&hits)?);
             Ok(())
         }
@@ -1618,17 +2002,29 @@ async fn main() -> Result<()> {
         }
         Command::Inspect { history_id } => {
             let store = Store::open(&cli.project)?;
-            let entry = store.history_one(history_id)?
+            let entry = store
+                .history_one(history_id)?
                 .ok_or_else(|| anyhow::anyhow!("history id {history_id} not found"))?;
-            println!("{}", serde_json::to_string_pretty(&fumbo_core::phase4::inspect_entry(&entry))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&fumbo_core::phase4::inspect_entry(&entry))?
+            );
             Ok(())
         }
         Command::Logger { source, limit } => {
             let store = Store::open(&cli.project)?;
-            let entries = store.history(&HistoryFilter { limit: Some(limit), ..Default::default() })?;
-            for e in entries.iter().filter(|e| source.as_deref().map(|s| e.source == s).unwrap_or(true)) {
-                println!("#{}\t{}\t{}\t{}://{}:{}{}\t{:?}\t{}ms",
-                    e.id, e.ts, e.source, e.scheme, e.host, e.port, e.path, e.status, e.duration_ms);
+            let entries = store.history(&HistoryFilter {
+                limit: Some(limit),
+                ..Default::default()
+            })?;
+            for e in entries
+                .iter()
+                .filter(|e| source.as_deref().map(|s| e.source == s).unwrap_or(true))
+            {
+                println!(
+                    "#{}\t{}\t{}\t{}://{}:{}{}\t{:?}\t{}ms",
+                    e.id, e.ts, e.source, e.scheme, e.host, e.port, e.path, e.status, e.duration_ms
+                );
             }
             Ok(())
         }
@@ -1636,20 +2032,30 @@ async fn main() -> Result<()> {
             PluginAction::List { dir } => {
                 let found = plugins::discover_plugins(&dir)?;
                 if found.is_empty() {
-                    println!("no plugins in {} (expected <name>/plugin.json)", dir.display());
+                    println!(
+                        "no plugins in {} (expected <name>/plugin.json)",
+                        dir.display()
+                    );
                 }
                 for (manifest, path) in found {
-                    println!("{} {} hooks={:?} {} ({})",
-                        manifest.name, manifest.version, manifest.hooks,
-                        manifest.description, path.display());
+                    println!(
+                        "{} {} hooks={:?} {} ({})",
+                        manifest.name,
+                        manifest.version,
+                        manifest.hooks,
+                        manifest.description,
+                        path.display()
+                    );
                 }
                 Ok(())
             }
             PluginAction::Registry { file } => {
                 let text = std::fs::read_to_string(&file)?;
                 for entry in fumbo_core::phase4::parse_registry(&text)? {
-                    println!("{} {} hooks={:?} {} - {}",
-                        entry.name, entry.version, entry.hooks, entry.source, entry.description);
+                    println!(
+                        "{} {} hooks={:?} {} - {}",
+                        entry.name, entry.version, entry.hooks, entry.source, entry.description
+                    );
                 }
                 Ok(())
             }
@@ -1657,33 +2063,59 @@ async fn main() -> Result<()> {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
                 let (manifest, dir) = plugins::load_manifest(&manifest)?;
                 let findings = plugins::run_plugin_passive(&state, &manifest, &dir, limit)?;
-                println!("plugin {} passive: {} findings", manifest.name, findings.len());
+                println!(
+                    "plugin {} passive: {} findings",
+                    manifest.name,
+                    findings.len()
+                );
                 for f in &findings {
                     println!("[{}] {} - {}", f.severity, f.title, f.evidence);
                 }
                 Ok(())
             }
-            PluginAction::Active { manifest, url, param, budget, scope, insecure_upstream } => {
+            PluginAction::Active {
+                manifest,
+                url,
+                param,
+                budget,
+                scope,
+                insecure_upstream,
+            } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
                 apply_scope_patterns(&state, &scope)?;
                 let (manifest, dir) = plugins::load_manifest(&manifest)?;
                 let options = scanner::ActiveOptions {
-                    urls: vec![url.clone()], checks: vec![], budget,
-                    delay_ms: 0, param: Some(param.clone()), oast_base: None,
+                    urls: vec![url.clone()],
+                    checks: vec![],
+                    budget,
+                    delay_ms: 0,
+                    param: Some(param.clone()),
+                    oast_base: None,
                 };
-                let (sent, finding) = plugins::run_plugin_active(
-                    &state, &manifest, &dir, &url, &param, &options,
-                ).await?;
+                let (sent, finding) =
+                    plugins::run_plugin_active(&state, &manifest, &dir, &url, &param, &options)
+                        .await?;
                 println!("plugin {} active: sent {sent} requests", manifest.name);
                 match &finding {
-                    Some(f) => println!("[{}|{}] {} - {}", f.severity, f.confidence, f.title, f.evidence),
+                    Some(f) => println!(
+                        "[{}|{}] {} - {}",
+                        f.severity, f.confidence, f.title, f.evidence
+                    ),
                     None => println!("no plugin finding"),
                 }
                 Ok(())
             }
-            PluginAction::MatchReplace { manifest, text, target, part } => {
+            PluginAction::MatchReplace {
+                manifest,
+                text,
+                target,
+                part,
+            } => {
                 let (manifest, dir) = plugins::load_manifest(&manifest)?;
-                println!("{}", plugins::run_plugin_match_replace(&manifest, &dir, &target, &part, &text)?);
+                println!(
+                    "{}",
+                    plugins::run_plugin_match_replace(&manifest, &dir, &target, &part, &text)?
+                );
                 Ok(())
             }
         },
@@ -1700,9 +2132,17 @@ async fn main() -> Result<()> {
                 println!("AI queued {} pending proposals: {:?}. Review with: fumbo hunt status {hunt_id}", ids.len(), ids);
                 Ok(())
             }
-            HuntAction::Propose { hunt_id, title, url, checks, budget, rationale } => {
+            HuntAction::Propose {
+                hunt_id,
+                title,
+                url,
+                checks,
+                budget,
+                rationale,
+            } => {
                 let store = Store::open(&cli.project)?;
-                let id = store.hunt_propose(hunt_id, &title, &url, &checks, budget, &rationale, "human")?;
+                let id = store
+                    .hunt_propose(hunt_id, &title, &url, &checks, budget, &rationale, "human")?;
                 println!("proposal {id} pending approval");
                 Ok(())
             }
@@ -1726,21 +2166,29 @@ async fn main() -> Result<()> {
             }
             HuntAction::Status { hunt_id } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                println!("{}", serde_json::to_string_pretty(&hunt::hunt_status(&state, hunt_id)?)?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&hunt::hunt_status(&state, hunt_id)?)?
+                );
                 Ok(())
             }
             HuntAction::List => {
                 let store = Store::open(&cli.project)?;
                 for hunt in store.hunts(50)? {
-                    println!("#{} [{}] spent {}/{} {}", hunt.id, hunt.status, hunt.spent, hunt.budget, hunt.goal);
+                    println!(
+                        "#{} [{}] spent {}/{} {}",
+                        hunt.id, hunt.status, hunt.spent, hunt.budget, hunt.goal
+                    );
                 }
                 Ok(())
             }
             HuntAction::Audit { hunt_id, limit } => {
                 let store = Store::open(&cli.project)?;
                 for entry in store.audit_log(hunt_id, limit)? {
-                    println!("#{} {} hunt={} {} {} {}",
-                        entry.id, entry.ts, entry.hunt_id, entry.actor, entry.action, entry.detail);
+                    println!(
+                        "#{} {} hunt={} {} {} {}",
+                        entry.id, entry.ts, entry.hunt_id, entry.actor, entry.action, entry.detail
+                    );
                 }
                 Ok(())
             }
@@ -1764,9 +2212,8 @@ async fn main() -> Result<()> {
                 }
                 let path = ai::save_config(&config)?;
                 if store_key_from_env {
-                    let key = std::env::var("FUMBO_AI_API_KEY").context(
-                        "FUMBO_AI_API_KEY is not set in the environment",
-                    )?;
+                    let key = std::env::var("FUMBO_AI_API_KEY")
+                        .context("FUMBO_AI_API_KEY is not set in the environment")?;
                     ai::store_key_in_keyring(&config.key_ref, &key)?;
                     println!("key stored in OS keyring (value never shown)");
                 }
@@ -1808,7 +2255,8 @@ async fn main() -> Result<()> {
 
             AiAction::Triage { issue_id } => {
                 let store = Store::open(&cli.project)?;
-                let finding = store.finding_one(issue_id)?
+                let finding = store
+                    .finding_one(issue_id)?
                     .ok_or_else(|| anyhow::anyhow!("issue {issue_id} not found"))?;
                 let prompt = ai::triage_prompt(&finding);
                 println!("--- redacted prompt that will be sent ---\n{prompt}\n--- AI reply ---");
@@ -1818,7 +2266,11 @@ async fn main() -> Result<()> {
             }
             AiAction::SuggestSitemap => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                state.store.lock().unwrap().sync_endpoints_from_history(&state.scope())?;
+                state
+                    .store
+                    .lock()
+                    .unwrap()
+                    .sync_endpoints_from_history(&state.scope())?;
                 let tree = state.store.lock().unwrap().sitemap_tree()?;
                 let prompt = ai::sitemap_prompt(&tree.to_string());
                 println!("--- redacted prompt that will be sent ---\n{prompt}\n--- AI reply ---");
@@ -1828,11 +2280,14 @@ async fn main() -> Result<()> {
             }
             AiAction::HuntSuggest => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                state.store.lock().unwrap().sync_endpoints_from_history(&state.scope())?;
+                state
+                    .store
+                    .lock()
+                    .unwrap()
+                    .sync_endpoints_from_history(&state.scope())?;
                 let issues = state.store.lock().unwrap().findings(None, None, 200)?;
                 let tree = state.store.lock().unwrap().sitemap_tree()?;
-                let prompt = ai::hunt_prompt(
-                    &serde_json::to_string(&issues)?, &tree.to_string());
+                let prompt = ai::hunt_prompt(&serde_json::to_string(&issues)?, &tree.to_string());
                 println!("--- redacted prompt that will be sent ---\n{prompt}\n--- AI reply (suggestions only, nothing sent to targets) ---");
                 let reply = ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await?;
                 println!("{reply}");

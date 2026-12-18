@@ -106,6 +106,7 @@ struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn add(
         &mut self,
         check_id: &str,
@@ -157,149 +158,315 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
     if is_html && status < 400 {
         let csp = first_header(&ctx.resp_headers, "content-security-policy").map(|s| s.to_string());
         if csp.is_none() {
-            ctx.add("missing-csp", "Missing Content-Security-Policy header", "low", "firm", "",
-                "HTML response has no Content-Security-Policy header".into(), "CWE-693",
-                "Add a Content-Security-Policy header that restricts script and object sources.");
+            ctx.add(
+                "missing-csp",
+                "Missing Content-Security-Policy header",
+                "low",
+                "firm",
+                "",
+                "HTML response has no Content-Security-Policy header".into(),
+                "CWE-693",
+                "Add a Content-Security-Policy header that restricts script and object sources.",
+            );
         } else if let Some(csp) = &csp {
             if csp.contains("unsafe-inline") && csp.contains("script-src") {
-                ctx.add("csp-unsafe-inline", "Content-Security-Policy allows unsafe-inline scripts", "low", "firm", "",
-                    snippet(csp, 0), "CWE-693",
-                    "Remove unsafe-inline from script-src; use nonces or hashes.");
+                ctx.add(
+                    "csp-unsafe-inline",
+                    "Content-Security-Policy allows unsafe-inline scripts",
+                    "low",
+                    "firm",
+                    "",
+                    snippet(csp, 0),
+                    "CWE-693",
+                    "Remove unsafe-inline from script-src; use nonces or hashes.",
+                );
             }
         }
         let frame_ok = first_header(&ctx.resp_headers, "x-frame-options").is_some()
-            || csp.as_deref().map(|c| c.contains("frame-ancestors")).unwrap_or(false);
+            || csp
+                .as_deref()
+                .map(|c| c.contains("frame-ancestors"))
+                .unwrap_or(false);
         if !frame_ok {
-            ctx.add("missing-frame-protection", "Missing clickjacking protection (X-Frame-Options / frame-ancestors)", "low", "firm", "",
-                "HTML response can be framed by other origins".into(), "CWE-1021",
-                "Add X-Frame-Options: DENY or SAMEORIGIN, or CSP frame-ancestors.");
+            ctx.add(
+                "missing-frame-protection",
+                "Missing clickjacking protection (X-Frame-Options / frame-ancestors)",
+                "low",
+                "firm",
+                "",
+                "HTML response can be framed by other origins".into(),
+                "CWE-1021",
+                "Add X-Frame-Options: DENY or SAMEORIGIN, or CSP frame-ancestors.",
+            );
         }
         if first_header(&ctx.resp_headers, "referrer-policy").is_none() {
-            ctx.add("missing-referrer-policy", "Missing Referrer-Policy header", "info", "firm", "",
-                "HTML response has no Referrer-Policy header".into(), "CWE-200",
-                "Add Referrer-Policy: no-referrer or strict-origin-when-cross-origin.");
+            ctx.add(
+                "missing-referrer-policy",
+                "Missing Referrer-Policy header",
+                "info",
+                "firm",
+                "",
+                "HTML response has no Referrer-Policy header".into(),
+                "CWE-200",
+                "Add Referrer-Policy: no-referrer or strict-origin-when-cross-origin.",
+            );
         }
     }
-    if https && first_header(&ctx.resp_headers, "strict-transport-security").is_none() && status < 400 {
-        ctx.add("missing-hsts", "Missing Strict-Transport-Security header", "low", "firm", "",
-            "HTTPS response has no HSTS header".into(), "CWE-319",
-            "Add Strict-Transport-Security: max-age=31536000; includeSubDomains.");
+    if https
+        && first_header(&ctx.resp_headers, "strict-transport-security").is_none()
+        && status < 400
+    {
+        ctx.add(
+            "missing-hsts",
+            "Missing Strict-Transport-Security header",
+            "low",
+            "firm",
+            "",
+            "HTTPS response has no HSTS header".into(),
+            "CWE-319",
+            "Add Strict-Transport-Security: max-age=31536000; includeSubDomains.",
+        );
     }
     if first_header(&ctx.resp_headers, "x-content-type-options").is_none() && status < 400 {
-        ctx.add("missing-xcto", "Missing X-Content-Type-Options header", "info", "firm", "",
-            "Response has no X-Content-Type-Options: nosniff".into(), "CWE-693",
-            "Add X-Content-Type-Options: nosniff.");
+        ctx.add(
+            "missing-xcto",
+            "Missing X-Content-Type-Options header",
+            "info",
+            "firm",
+            "",
+            "Response has no X-Content-Type-Options: nosniff".into(),
+            "CWE-693",
+            "Add X-Content-Type-Options: nosniff.",
+        );
     }
 
     // --- cookies
-    for cookie in header_values(&ctx.resp_headers, "set-cookie").into_iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+    for cookie in header_values(&ctx.resp_headers, "set-cookie")
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>()
+    {
         let name = cookie.split('=').next().unwrap_or("").trim().to_string();
         let lower = cookie.to_lowercase();
         if https && !lower.contains("; secure") && !lower.ends_with("secure") {
-            ctx.add("cookie-no-secure", "Cookie set without Secure flag", "low", "certain", &name,
-                format!("Set-Cookie: {}", snippet(&cookie, 0)), "CWE-614",
-                "Set the Secure flag so the cookie is only sent over HTTPS.");
+            ctx.add(
+                "cookie-no-secure",
+                "Cookie set without Secure flag",
+                "low",
+                "certain",
+                &name,
+                format!("Set-Cookie: {}", snippet(&cookie, 0)),
+                "CWE-614",
+                "Set the Secure flag so the cookie is only sent over HTTPS.",
+            );
         }
         if !lower.contains("httponly") {
-            ctx.add("cookie-no-httponly", "Cookie set without HttpOnly flag", "low", "certain", &name,
-                format!("Set-Cookie: {}", snippet(&cookie, 0)), "CWE-1004",
-                "Set HttpOnly unless JavaScript genuinely needs this cookie.");
+            ctx.add(
+                "cookie-no-httponly",
+                "Cookie set without HttpOnly flag",
+                "low",
+                "certain",
+                &name,
+                format!("Set-Cookie: {}", snippet(&cookie, 0)),
+                "CWE-1004",
+                "Set HttpOnly unless JavaScript genuinely needs this cookie.",
+            );
         }
         if !lower.contains("samesite") {
-            ctx.add("cookie-no-samesite", "Cookie set without SameSite attribute", "info", "certain", &name,
-                format!("Set-Cookie: {}", snippet(&cookie, 0)), "CWE-1275",
-                "Set SameSite=Lax or Strict to reduce CSRF exposure.");
+            ctx.add(
+                "cookie-no-samesite",
+                "Cookie set without SameSite attribute",
+                "info",
+                "certain",
+                &name,
+                format!("Set-Cookie: {}", snippet(&cookie, 0)),
+                "CWE-1275",
+                "Set SameSite=Lax or Strict to reduce CSRF exposure.",
+            );
         }
     }
 
     // --- CORS
-    let acao = first_header(&ctx.resp_headers, "access-control-allow-origin").unwrap_or("").to_string();
-    let acac = first_header(&ctx.resp_headers, "access-control-allow-credentials").unwrap_or("").to_string();
-    let origin = first_header(&ctx.req_headers, "origin").unwrap_or("").to_string();
+    let acao = first_header(&ctx.resp_headers, "access-control-allow-origin")
+        .unwrap_or("")
+        .to_string();
+    let acac = first_header(&ctx.resp_headers, "access-control-allow-credentials")
+        .unwrap_or("")
+        .to_string();
+    let origin = first_header(&ctx.req_headers, "origin")
+        .unwrap_or("")
+        .to_string();
     if acao == "*" && acac.eq_ignore_ascii_case("true") {
-        ctx.add("cors-wildcard-credentials", "CORS wildcard origin with credentials allowed", "medium", "certain", "",
-            format!("Access-Control-Allow-Origin: * with Allow-Credentials: true"), "CWE-942",
-            "Never combine a wildcard origin with credentials; reflect only trusted origins.");
+        ctx.add(
+            "cors-wildcard-credentials",
+            "CORS wildcard origin with credentials allowed",
+            "medium",
+            "certain",
+            "",
+            "Access-Control-Allow-Origin: * with Allow-Credentials: true".to_string(),
+            "CWE-942",
+            "Never combine a wildcard origin with credentials; reflect only trusted origins.",
+        );
     } else if !origin.is_empty() && acao == origin && acac.eq_ignore_ascii_case("true") {
-        ctx.add("cors-reflected-credentials", "CORS reflects arbitrary Origin with credentials", "medium", "tentative", "",
-            format!("Origin {origin} reflected in Access-Control-Allow-Origin with credentials"), "CWE-942",
-            "Validate Origin against an allowlist before reflecting it with credentials.");
+        ctx.add(
+            "cors-reflected-credentials",
+            "CORS reflects arbitrary Origin with credentials",
+            "medium",
+            "tentative",
+            "",
+            format!("Origin {origin} reflected in Access-Control-Allow-Origin with credentials"),
+            "CWE-942",
+            "Validate Origin against an allowlist before reflecting it with credentials.",
+        );
     }
 
     // --- verbose errors and stack traces
     let error_patterns: Vec<(&str, &str)> = vec![
-        (r"(?i)stack trace|traceback \(most recent call last\)|at [\w.$]+\([\w.]+\.java:\d+\)", "stack trace"),
-        (r"(?i)you have an error in your sql syntax|mysql_fetch|ora-\d{5}|postgresql.*error|sqlite3?\.operationalerror|microsoft ole db|unclosed quotation mark", "database error"),
-        (r"(?i)php (warning|fatal error|parse error)|asp\.net.*error|django.*exception|rails.*exception", "framework error"),
-        (r"(?i)exception in thread|nullpointerexception|undefined index|warning: include\(", "runtime error"),
+        (
+            r"(?i)stack trace|traceback \(most recent call last\)|at [\w.$]+\([\w.]+\.java:\d+\)",
+            "stack trace",
+        ),
+        (
+            r"(?i)you have an error in your sql syntax|mysql_fetch|ora-\d{5}|postgresql.*error|sqlite3?\.operationalerror|microsoft ole db|unclosed quotation mark",
+            "database error",
+        ),
+        (
+            r"(?i)php (warning|fatal error|parse error)|asp\.net.*error|django.*exception|rails.*exception",
+            "framework error",
+        ),
+        (
+            r"(?i)exception in thread|nullpointerexception|undefined index|warning: include\(",
+            "runtime error",
+        ),
     ];
     for (pat, label) in error_patterns {
         if let Ok(re) = Regex::new(pat) {
             if let Some(m) = re.find(body) {
-                ctx.add("verbose-error", "Verbose error message disclosed", "low", "firm", "",
-                    format!("{label}: {}", snippet(body, m.start())), "CWE-209",
-                    "Return generic error pages; log details server-side only.");
+                ctx.add(
+                    "verbose-error",
+                    "Verbose error message disclosed",
+                    "low",
+                    "firm",
+                    "",
+                    format!("{label}: {}", snippet(body, m.start())),
+                    "CWE-209",
+                    "Return generic error pages; log details server-side only.",
+                );
                 break;
             }
         }
     }
 
     // --- directory listing
-    if body.to_lowercase().contains("<title>index of /")
-        || body.contains("Directory listing for")
-    {
-        ctx.add("directory-listing", "Directory listing enabled", "medium", "certain", "",
-            snippet(body, 0), "CWE-548",
-            "Disable directory listing on the web server.");
+    if body.to_lowercase().contains("<title>index of /") || body.contains("Directory listing for") {
+        ctx.add(
+            "directory-listing",
+            "Directory listing enabled",
+            "medium",
+            "certain",
+            "",
+            snippet(body, 0),
+            "CWE-548",
+            "Disable directory listing on the web server.",
+        );
     }
 
     // --- sensitive data in response
     let secret_patterns: Vec<(&str, &str, &str)> = vec![
-        (r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----", "private-key-in-response", "Private key material in response"),
-        (r"\bAKIA[0-9A-Z]{16}\b", "aws-key-in-response", "AWS access key id in response"),
-        (r#"(?i)\b(api[_-]?key|secret|access_token)\s*[:=]\s*['"][A-Za-z0-9_\-]{16,}['"]"#, "secret-in-response", "Possible secret value in response"),
+        (
+            r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----",
+            "private-key-in-response",
+            "Private key material in response",
+        ),
+        (
+            r"\bAKIA[0-9A-Z]{16}\b",
+            "aws-key-in-response",
+            "AWS access key id in response",
+        ),
+        (
+            r#"(?i)\b(api[_-]?key|secret|access_token)\s*[:=]\s*['"][A-Za-z0-9_\-]{16,}['"]"#,
+            "secret-in-response",
+            "Possible secret value in response",
+        ),
     ];
     for (pat, check, title) in secret_patterns {
         if let Ok(re) = Regex::new(pat) {
             if let Some(m) = re.find(body) {
                 // Never store the full secret in evidence.
                 let redacted = format!("{}...", &body[m.start()..(m.start() + 12).min(body.len())]);
-                ctx.add(check, title, "high", "firm", "", redacted, "CWE-200",
-                    "Remove secrets from responses; rotate anything that was exposed.");
+                ctx.add(
+                    check,
+                    title,
+                    "high",
+                    "firm",
+                    "",
+                    redacted,
+                    "CWE-200",
+                    "Remove secrets from responses; rotate anything that was exposed.",
+                );
             }
         }
     }
-    let jwt_re = Regex::new(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b").unwrap();
+    let jwt_re =
+        Regex::new(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b").unwrap();
     if jwt_re.is_match(body) {
-        ctx.add("jwt-in-body", "JWT disclosed in response body", "info", "tentative", "",
-            "A JWT-shaped token appears in the body (value not stored)".into(), "CWE-200",
-            "Check the token is meant for this client and has a short lifetime.");
+        ctx.add(
+            "jwt-in-body",
+            "JWT disclosed in response body",
+            "info",
+            "tentative",
+            "",
+            "A JWT-shaped token appears in the body (value not stored)".into(),
+            "CWE-200",
+            "Check the token is meant for this client and has a short lifetime.",
+        );
     }
 
     // --- forms: password over HTTP, CSRF hint, autocomplete
     let body_lower = body.to_lowercase();
-    if is_html && body_lower.contains("type=\"password\"") || is_html && body_lower.contains("type='password'") || is_html && body_lower.contains("type=password") {
+    if is_html && body_lower.contains("type=\"password\"")
+        || is_html && body_lower.contains("type='password'")
+        || is_html && body_lower.contains("type=password")
+    {
         if !https {
-            ctx.add("password-over-http", "Password field served over plain HTTP", "high", "certain", "",
-                "Login form with password field on an http page".into(), "CWE-319",
-                "Serve login pages over HTTPS only and redirect HTTP to HTTPS.");
+            ctx.add(
+                "password-over-http",
+                "Password field served over plain HTTP",
+                "high",
+                "certain",
+                "",
+                "Login form with password field on an http page".into(),
+                "CWE-319",
+                "Serve login pages over HTTPS only and redirect HTTP to HTTPS.",
+            );
         }
         let pw_re = Regex::new(r#"(?is)<input[^>]*type\s*=\s*['"]?password[^>]*>"#).unwrap();
         for m in pw_re.find_iter(body) {
             let tag = m.as_str().to_lowercase();
             if !tag.contains("autocomplete") {
-                ctx.add("password-autocomplete", "Password field without autocomplete attribute", "info", "tentative", "",
-                    snippet(m.as_str(), 0), "CWE-522",
-                    "Set autocomplete to current-password or new-password as appropriate.");
+                ctx.add(
+                    "password-autocomplete",
+                    "Password field without autocomplete attribute",
+                    "info",
+                    "tentative",
+                    "",
+                    snippet(m.as_str(), 0),
+                    "CWE-522",
+                    "Set autocomplete to current-password or new-password as appropriate.",
+                );
                 break;
             }
         }
     }
     if is_html {
-        let form_re = Regex::new(r#"(?is)<form\b[^>]*method\s*=\s*['"]?post[^>]*>(.*?)</form\s*>"#).unwrap();
+        let form_re =
+            Regex::new(r#"(?is)<form\b[^>]*method\s*=\s*['"]?post[^>]*>(.*?)</form\s*>"#).unwrap();
         for caps in form_re.captures_iter(body) {
             let inner = caps[1].to_lowercase();
-            if !inner.contains("csrf") && !inner.contains("_token") && !inner.contains("authenticity") {
+            if !inner.contains("csrf")
+                && !inner.contains("_token")
+                && !inner.contains("authenticity")
+            {
                 ctx.add("form-no-csrf-hint", "POST form without an anti-CSRF token (hint)", "low", "tentative", "",
                     snippet(caps.get(0).unwrap().as_str(), 0), "CWE-352",
                     "Add a per-session anti-CSRF token to state-changing forms. Confirm manually: SameSite cookies or custom headers may already protect this form.");
@@ -310,15 +477,24 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
         if https {
             let mixed_re = Regex::new(r#"(?i)(?:src|href)\s*=\s*["']http://[^"']+"#).unwrap();
             if let Some(m) = mixed_re.find(body) {
-                ctx.add("mixed-content", "Mixed content: HTTP resource on HTTPS page", "low", "firm", "",
-                    snippet(body, m.start()), "CWE-319",
-                    "Load all subresources over HTTPS.");
+                ctx.add(
+                    "mixed-content",
+                    "Mixed content: HTTP resource on HTTPS page",
+                    "low",
+                    "firm",
+                    "",
+                    snippet(body, m.start()),
+                    "CWE-319",
+                    "Load all subresources over HTTPS.",
+                );
             }
         }
     }
 
     // --- cacheable sensitive response
-    let cache = first_header(&ctx.resp_headers, "cache-control").unwrap_or("").to_lowercase();
+    let cache = first_header(&ctx.resp_headers, "cache-control")
+        .unwrap_or("")
+        .to_lowercase();
     let has_set_cookie = !header_values(&ctx.resp_headers, "set-cookie").is_empty();
     let had_auth = first_header(&ctx.req_headers, "authorization").is_some()
         || first_header(&ctx.req_headers, "cookie").is_some();
@@ -327,18 +503,32 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
         && !cache.contains("no-store")
         && !cache.contains("private")
     {
-        ctx.add("cacheable-sensitive", "Sensitive response may be cached", "low", "tentative", "",
-            format!("Cache-Control: {cache} on an authenticated or cookie-setting response"), "CWE-525",
-            "Add Cache-Control: no-store to authenticated and sensitive responses.");
+        ctx.add(
+            "cacheable-sensitive",
+            "Sensitive response may be cached",
+            "low",
+            "tentative",
+            "",
+            format!("Cache-Control: {cache} on an authenticated or cookie-setting response"),
+            "CWE-525",
+            "Add Cache-Control: no-store to authenticated and sensitive responses.",
+        );
     }
 
     // --- version disclosure
     for name in ["server", "x-powered-by", "x-aspnet-version"] {
         if let Some(value) = first_header(&ctx.resp_headers, name).map(|s| s.to_string()) {
             if value.chars().any(|c| c.is_ascii_digit()) {
-                ctx.add("version-disclosure", "Server or framework version disclosed", "info", "certain", name,
-                    format!("{name}: {value}"), "CWE-200",
-                    "Remove or genericise version banners.");
+                ctx.add(
+                    "version-disclosure",
+                    "Server or framework version disclosed",
+                    "info",
+                    "certain",
+                    name,
+                    format!("{name}: {value}"),
+                    "CWE-200",
+                    "Remove or genericise version banners.",
+                );
             }
         }
     }
@@ -348,20 +538,38 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
         "{}://{}{}",
         entry.scheme,
         entry.host,
-        if entry.path.starts_with('/') { entry.path.clone() } else { format!("/{}", entry.path) }
+        if entry.path.starts_with('/') {
+            entry.path.clone()
+        } else {
+            format!("/{}", entry.path)
+        }
     )) {
         for (name, value) in url.query_params() {
             let lname = name.to_lowercase();
-            if ["redirect", "url", "next", "return", "returnurl", "callback", "dest", "destination", "goto", "target"]
-                .contains(&lname.as_str())
-                && (value.starts_with("http://") || value.starts_with("https://") || value.starts_with("//"))
+            if [
+                "redirect",
+                "url",
+                "next",
+                "return",
+                "returnurl",
+                "callback",
+                "dest",
+                "destination",
+                "goto",
+                "target",
+            ]
+            .contains(&lname.as_str())
+                && (value.starts_with("http://")
+                    || value.starts_with("https://")
+                    || value.starts_with("//"))
             {
                 ctx.add("open-redirect-hint", "Redirect parameter takes an absolute URL (hint)", "low", "tentative", &name,
                     format!("{name}={}", snippet(&value, 0)), "CWE-601",
                     "Validate redirect targets against an allowlist of paths or hosts. Confirm with the active check.");
             }
             if value.len() >= 5
-                && !["true", "false", "null", "admin", "index", "login"].contains(&value.to_lowercase().as_str())
+                && !["true", "false", "null", "admin", "index", "login"]
+                    .contains(&value.to_lowercase().as_str())
                 && body.contains(&value)
             {
                 ctx.add("reflected-param-hint", "Parameter value reflected in response (hint)", "info", "tentative", &name,
@@ -375,9 +583,16 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
     if !https {
         if let Some(auth) = first_header(&ctx.req_headers, "authorization").map(|s| s.to_string()) {
             if auth.to_lowercase().starts_with("basic ") {
-                ctx.add("basic-auth-http", "HTTP Basic authentication over plain HTTP", "medium", "certain", "",
-                    "Authorization: Basic header sent over http (value not stored)".into(), "CWE-319",
-                    "Use HTTPS for any authenticated traffic.");
+                ctx.add(
+                    "basic-auth-http",
+                    "HTTP Basic authentication over plain HTTP",
+                    "medium",
+                    "certain",
+                    "",
+                    "Authorization: Basic header sent over http (value not stored)".into(),
+                    "CWE-319",
+                    "Use HTTPS for any authenticated traffic.",
+                );
             }
         }
     }
@@ -536,7 +751,10 @@ pub fn har_import(value: &serde_json::Value) -> Result<Vec<HarExchange>> {
                     .collect()
             })
             .unwrap_or_default();
-        if !req_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        if !req_headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("host"))
+        {
             req_headers.insert(0, ("Host".to_string(), url.authority()));
         }
         let req_body = req["postData"]["text"].as_str().unwrap_or("").to_string();
@@ -571,7 +789,11 @@ pub fn har_import(value: &serde_json::Value) -> Result<Vec<HarExchange>> {
                 text.as_bytes().to_vec()
             };
             Some(HttpMessage {
-                start_line: format!("HTTP/1.1 {} {}", status, resp["statusText"].as_str().unwrap_or("")),
+                start_line: format!(
+                    "HTTP/1.1 {} {}",
+                    status,
+                    resp["statusText"].as_str().unwrap_or("")
+                ),
                 headers: resp_headers,
                 body,
             })
@@ -594,7 +816,13 @@ pub fn har_import(value: &serde_json::Value) -> Result<Vec<HarExchange>> {
 mod tests {
     use super::*;
 
-    fn entry(scheme: &str, path: &str, req_head: &str, resp_head: &str, resp_body: &str) -> HistoryEntry {
+    fn entry(
+        scheme: &str,
+        path: &str,
+        req_head: &str,
+        resp_head: &str,
+        resp_body: &str,
+    ) -> HistoryEntry {
         HistoryEntry {
             id: 7,
             ts: 0,
@@ -672,12 +900,22 @@ mod tests {
 
     #[test]
     fn soft404_clustering() {
-        let base = soft404_signature(200, "<title>Not Found</title>Sorry, page missing. ".repeat(10).as_str());
-        let same = soft404_signature(200, "<title>Not Found</title>Sorry, page missing. ".repeat(10).as_str());
+        let base = soft404_signature(
+            200,
+            "<title>Not Found</title>Sorry, page missing. "
+                .repeat(10)
+                .as_str(),
+        );
+        let same = soft404_signature(
+            200,
+            "<title>Not Found</title>Sorry, page missing. "
+                .repeat(10)
+                .as_str(),
+        );
         let different = soft404_signature(200, "<title>Admin Panel</title>Welcome admin, many controls here and there and everywhere in this long page body text.");
         let real404 = soft404_signature(404, "nope");
-        assert!(is_soft404(&same, &[base.clone()]));
-        assert!(!is_soft404(&different, &[base.clone()]));
+        assert!(is_soft404(&same, std::slice::from_ref(&base)));
+        assert!(!is_soft404(&different, std::slice::from_ref(&base)));
         assert!(!is_soft404(&real404, &[base]));
     }
 

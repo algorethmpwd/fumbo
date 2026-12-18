@@ -6,6 +6,12 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
+/// Hard caps so a hostile or broken peer cannot exhaust memory.
+/// Heads over 1 MB and bodies over 64 MB are refused with a plain error.
+pub const MAX_HEAD_BYTES: usize = 1024 * 1024;
+pub const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
+pub const READ_TIMEOUT_SECS: u64 = 60;
+
 pub trait IoStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> IoStream for T {}
 
@@ -13,18 +19,33 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> IoStream for T {}
 pub struct Conn {
     pub stream: Box<dyn IoStream>,
     buf: Vec<u8>,
+    read_timeout: Duration,
 }
 
 impl Conn {
     pub fn new(stream: Box<dyn IoStream>) -> Self {
-        Conn { stream, buf: Vec::new() }
+        Conn {
+            stream,
+            buf: Vec::new(),
+            read_timeout: Duration::from_secs(READ_TIMEOUT_SECS),
+        }
+    }
+
+    /// Override the per-read timeout (tests, slow lab targets).
+    pub fn set_read_timeout(&mut self, timeout: Duration) {
+        self.read_timeout = timeout;
     }
 
     async fn fill(&mut self) -> Result<usize> {
         let mut chunk = [0u8; 16384];
-        let n = tokio::time::timeout(Duration::from_secs(60), self.stream.read(&mut chunk))
+        let n = tokio::time::timeout(self.read_timeout, self.stream.read(&mut chunk))
             .await
-            .map_err(|_| anyhow!("read timed out"))??;
+            .map_err(|_| {
+                anyhow!(
+                    "read timed out after {:?} waiting for the peer",
+                    self.read_timeout
+                )
+            })??;
         self.buf.extend_from_slice(&chunk[..n]);
         Ok(n)
     }
@@ -41,8 +62,11 @@ impl Conn {
             if let Some(pos) = find_subslice(&self.buf, b"\r\n\r\n") {
                 break pos + 4;
             }
-            if self.buf.len() > 1024 * 1024 {
-                return Err(anyhow!("message head too large"));
+            if self.buf.len() > MAX_HEAD_BYTES {
+                return Err(anyhow!(
+                    "message head too large: over {} bytes without end of headers",
+                    MAX_HEAD_BYTES
+                ));
             }
             let n = self.fill().await?;
             if n == 0 {
@@ -75,14 +99,25 @@ impl Conn {
             msg.body = self.read_chunked().await?;
             return Ok(Some(msg));
         }
-        if let Some(len) = msg.header("content-length").and_then(|v| v.parse::<usize>().ok()) {
+        if let Some(len) = msg
+            .header("content-length")
+            .and_then(|v| v.parse::<usize>().ok())
+        {
+            if len > MAX_BODY_BYTES {
+                return Err(anyhow!(
+                    "message body too large: Content-Length {len} is over the {} byte cap",
+                    MAX_BODY_BYTES
+                ));
+            }
             while self.buf.len() < len {
                 if self.fill().await? == 0 {
-                    break;
+                    return Err(anyhow!(
+                        "connection closed mid-body: got {} of {len} bytes",
+                        self.buf.len()
+                    ));
                 }
             }
-            let take = len.min(self.buf.len());
-            msg.body = self.buf.drain(..take).collect();
+            msg.body = self.buf.drain(..len).collect();
             return Ok(Some(msg));
         }
         if is_response {
@@ -97,8 +132,11 @@ impl Conn {
                     Ok(Ok(n)) => body.extend_from_slice(&chunk[..n]),
                     Ok(Err(e)) => return Err(e.into()),
                 }
-                if body.len() > 64 * 1024 * 1024 {
-                    break;
+                if body.len() > MAX_BODY_BYTES {
+                    return Err(anyhow!(
+                        "message body too large: over {} bytes with no Content-Length",
+                        MAX_BODY_BYTES
+                    ));
                 }
             }
             msg.body = body;
@@ -115,12 +153,22 @@ impl Conn {
                     let line: Vec<u8> = self.buf.drain(..pos + 2).collect();
                     break String::from_utf8_lossy(&line).trim().to_string();
                 }
+                if self.buf.len() > 8192 {
+                    return Err(anyhow!("chunk size line too large: over 8192 bytes"));
+                }
                 if self.fill().await? == 0 {
                     return Err(anyhow!("connection closed in chunked body"));
                 }
             };
             let size_str = line.split(';').next().unwrap_or("0").trim();
-            let size = usize::from_str_radix(size_str, 16).unwrap_or(0);
+            let size = usize::from_str_radix(size_str, 16)
+                .map_err(|_| anyhow!("malformed chunk size: {size_str:?}"))?;
+            if size > MAX_BODY_BYTES || body.len() + size > MAX_BODY_BYTES {
+                return Err(anyhow!(
+                    "message body too large: chunked body over {} bytes",
+                    MAX_BODY_BYTES
+                ));
+            }
             if size == 0 {
                 // Consume trailers up to blank line if present.
                 loop {
@@ -152,9 +200,6 @@ impl Conn {
             if self.buf.starts_with(b"\r\n") {
                 self.buf.drain(..2);
             }
-            if body.len() > 64 * 1024 * 1024 {
-                break;
-            }
         }
         Ok(body)
     }
@@ -171,9 +216,7 @@ impl Conn {
 }
 
 pub fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|w| w == needle)
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 #[derive(Debug)]
@@ -200,7 +243,7 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCert {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &crate::ca::ring_provider().signature_verification_algorithms,
         )
     }
     fn verify_tls13_signature(
@@ -213,11 +256,11 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCert {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &crate::ca::ring_provider().signature_verification_algorithms,
         )
     }
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        crate::ca::ring_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -229,7 +272,9 @@ pub fn tls_client_config(insecure: bool) -> Arc<rustls::ClientConfig> {
 
 pub fn tls_client_config_alpn(insecure: bool, alpn: &[&[u8]]) -> Arc<rustls::ClientConfig> {
     crate::ca::install_crypto_provider();
-    let builder = rustls::ClientConfig::builder();
+    let builder = rustls::ClientConfig::builder_with_provider(crate::ca::ring_provider())
+        .with_safe_default_protocol_versions()
+        .expect("TLS protocol versions");
     let mut config = if insecure {
         builder
             .dangerous()
@@ -368,14 +413,21 @@ where
         format!("{host}:{port}")
     };
     let uri = format!("{}://{}{}", scheme, authority, msg.target());
-    let mut builder = http::Request::builder()
-        .method(msg.method())
-        .uri(uri);
+    let mut builder = http::Request::builder().method(msg.method()).uri(uri);
     for (name, value) in &msg.headers {
         let lower = name.to_lowercase();
         // Connection-specific and pseudo headers are handled by h2 itself.
-        if ["host", "connection", "content-length", "transfer-encoding", "keep-alive", "te", "trailer", "upgrade"]
-            .contains(&lower.as_str())
+        if [
+            "host",
+            "connection",
+            "content-length",
+            "transfer-encoding",
+            "keep-alive",
+            "te",
+            "trailer",
+            "upgrade",
+        ]
+        .contains(&lower.as_str())
         {
             continue;
         }
@@ -408,8 +460,11 @@ where
         let len = chunk.len();
         body.extend_from_slice(&chunk);
         let _ = body_stream.flow_control().release_capacity(len);
-        if body.len() > 64 * 1024 * 1024 {
-            break;
+        if body.len() > MAX_BODY_BYTES {
+            return Err(anyhow!(
+                "message body too large: HTTP/2 body over {} bytes",
+                MAX_BODY_BYTES
+            ));
         }
     }
     Ok(HttpMessage {

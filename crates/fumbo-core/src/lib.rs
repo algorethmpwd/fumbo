@@ -190,6 +190,22 @@ pub fn parse_raw_message(raw: &[u8]) -> Result<HttpMessage> {
     if start_line.is_empty() {
         return Err(anyhow!("empty start line"));
     }
+    // Reject garbage instead of treating it as a request: a start line is
+    // either "HTTP/x.y STATUS ..." or "METHOD target HTTP/x.y".
+    {
+        let parts: Vec<&str> = start_line.split_whitespace().collect();
+        let looks_http = parts.len() >= 2
+            && (parts[0].starts_with("HTTP/")
+                || (parts[0].chars().all(|c| c.is_ascii_uppercase() || c == '-')
+                    && parts[0].len() >= 2
+                    && parts[0].len() <= 20));
+        if !looks_http {
+            return Err(anyhow!(
+                "malformed HTTP start line: {:?}",
+                start_line.chars().take(80).collect::<String>()
+            ));
+        }
+    }
     let mut headers = Vec::new();
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
@@ -296,7 +312,9 @@ pub struct Store {
 }
 
 impl Store {
-    pub(crate) fn conn(&self) -> &Connection { &self.conn }
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
+    }
 }
 
 impl Store {
@@ -574,7 +592,9 @@ impl Store {
     }
 
     pub fn scope(&self) -> Result<Scope> {
-        let mut stmt = self.conn.prepare("SELECT pattern FROM scope ORDER BY pattern")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT pattern FROM scope ORDER BY pattern")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         let mut patterns = Vec::new();
         for r in rows {
@@ -585,8 +605,10 @@ impl Store {
     pub fn set_scope(&self, scope: &Scope) -> Result<()> {
         self.conn.execute("DELETE FROM scope", [])?;
         for p in &scope.patterns {
-            self.conn
-                .execute("INSERT OR IGNORE INTO scope (pattern) VALUES (?1)", params![p])?;
+            self.conn.execute(
+                "INSERT OR IGNORE INTO scope (pattern) VALUES (?1)",
+                params![p],
+            )?;
         }
         Ok(())
     }
@@ -618,7 +640,13 @@ impl Store {
         }
         Ok(out)
     }
-    pub fn add_rule(&self, target: &str, part: &str, pattern: &str, replacement: &str) -> Result<i64> {
+    pub fn add_rule(
+        &self,
+        target: &str,
+        part: &str,
+        pattern: &str,
+        replacement: &str,
+    ) -> Result<i64> {
         Regex::new(pattern).with_context(|| format!("invalid regex: {pattern}"))?;
         self.conn.execute(
             "INSERT INTO rules (target,part,pattern,replacement) VALUES (?1,?2,?3,?4)",
@@ -627,7 +655,8 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
     pub fn delete_rule(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM rules WHERE id = ?1", params![id])?;
+        self.conn
+            .execute("DELETE FROM rules WHERE id = ?1", params![id])?;
         Ok(())
     }
 
@@ -680,7 +709,6 @@ impl Store {
 
 pub fn decoder(op: &str, input: &str) -> Result<String> {
     use sha1::Digest as _;
-    use sha2::Digest as _;
     let bytes = input.as_bytes();
     Ok(match op {
         "base64-encode" | "b64e" => B64.encode(bytes),
@@ -693,7 +721,7 @@ pub fn decoder(op: &str, input: &str) -> Result<String> {
         "hex-encode" | "hexe" => bytes.iter().map(|b| format!("{b:02x}")).collect(),
         "hex-decode" | "hexd" => {
             let clean: String = input.chars().filter(|c| !c.is_whitespace()).collect();
-            if clean.len() % 2 != 0 {
+            if !clean.len().is_multiple_of(2) {
                 return Err(anyhow!("hex input must have even length"));
             }
             let mut out = Vec::new();
@@ -769,7 +797,9 @@ fn html_decode(s: &str) -> String {
             } else {
                 raw.parse().unwrap_or(0)
             };
-            char::from_u32(code).map(|c| c.to_string()).unwrap_or_default()
+            char::from_u32(code)
+                .map(|c| c.to_string())
+                .unwrap_or_default()
         })
         .into_owned();
     out.replace("&amp;", "&")
@@ -777,10 +807,10 @@ fn html_decode(s: &str) -> String {
 
 fn b64url_decode(s: &str) -> Result<Vec<u8>> {
     let mut t = s.replace('-', "+").replace('_', "/");
-    while t.len() % 4 != 0 {
+    while !t.len().is_multiple_of(4) {
         t.push('=');
     }
-    Ok(B64.decode(t).context("invalid base64url in JWT")?)
+    B64.decode(t).context("invalid base64url in JWT")
 }
 
 pub fn jwt_decode(token: &str) -> Result<String> {
@@ -1101,7 +1131,9 @@ pub fn apply_rules(msg: &mut HttpMessage, rules: &[MatchReplaceRule], target: &s
             continue;
         };
         if rule.part == "head" || rule.part == "all" {
-            msg.start_line = re.replace_all(&msg.start_line, rule.replacement.as_str()).into_owned();
+            msg.start_line = re
+                .replace_all(&msg.start_line, rule.replacement.as_str())
+                .into_owned();
             for (_, v) in msg.headers.iter_mut() {
                 *v = re.replace_all(v, rule.replacement.as_str()).into_owned();
             }
@@ -1123,11 +1155,23 @@ pub fn apply_rules(msg: &mut HttpMessage, rules: &[MatchReplaceRule], target: &s
 pub fn redact_for_ai(text: &str) -> String {
     let mut out = text.to_string();
     let patterns: Vec<(&str, &str)> = vec![
-        (r"(?im)^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key)\s*:.*$", "$1: [REDACTED]"),
+        (
+            r"(?im)^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key)\s*:.*$",
+            "$1: [REDACTED]",
+        ),
         (r"(?i)bearer\s+[A-Za-z0-9._\-]+", "Bearer [REDACTED]"),
-        (r#"(?i)("(?:password|passwd|token|secret|api_key|apikey|access_token|refresh_token|session)"\s*:\s*")[^"]*(")"#, "$1[REDACTED]$2"),
-        (r"(?i)\b(password|passwd|token|secret|api_key|access_token)=([^&\s]+)", "$1=[REDACTED]"),
-        (r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\b", "[REDACTED-JWT]"),
+        (
+            r#"(?i)("(?:password|passwd|token|secret|api_key|apikey|access_token|refresh_token|session)"\s*:\s*")[^"]*(")"#,
+            "$1[REDACTED]$2",
+        ),
+        (
+            r"(?i)\b(password|passwd|token|secret|api_key|access_token)=([^&\s]+)",
+            "$1=[REDACTED]",
+        ),
+        (
+            r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\b",
+            "[REDACTED-JWT]",
+        ),
     ];
     for (pat, rep) in patterns {
         if let Ok(re) = Regex::new(pat) {
@@ -1181,17 +1225,38 @@ mod tests {
     fn intruder_modes() {
         let originals = vec!["a".to_string(), "b".to_string()];
         let sets = vec![vec!["1".into(), "2".into()], vec!["x".into(), "y".into()]];
-        assert_eq!(plan_attack(IntruderMode::Sniper, &originals, &sets, 100).unwrap().len(), 4);
+        assert_eq!(
+            plan_attack(IntruderMode::Sniper, &originals, &sets, 100)
+                .unwrap()
+                .len(),
+            4
+        );
         assert_eq!(
             plan_attack(IntruderMode::BatteringRam, &originals, &sets, 100).unwrap(),
-            vec![vec!["1".to_string(), "1".to_string()], vec!["2".to_string(), "2".to_string()]]
+            vec![
+                vec!["1".to_string(), "1".to_string()],
+                vec!["2".to_string(), "2".to_string()]
+            ]
         );
         assert_eq!(
             plan_attack(IntruderMode::Pitchfork, &originals, &sets, 100).unwrap(),
-            vec![vec!["1".to_string(), "x".to_string()], vec!["2".to_string(), "y".to_string()]]
+            vec![
+                vec!["1".to_string(), "x".to_string()],
+                vec!["2".to_string(), "y".to_string()]
+            ]
         );
-        assert_eq!(plan_attack(IntruderMode::ClusterBomb, &originals, &sets, 100).unwrap().len(), 4);
-        assert_eq!(plan_attack(IntruderMode::ClusterBomb, &originals, &sets, 3).unwrap().len(), 3);
+        assert_eq!(
+            plan_attack(IntruderMode::ClusterBomb, &originals, &sets, 100)
+                .unwrap()
+                .len(),
+            4
+        );
+        assert_eq!(
+            plan_attack(IntruderMode::ClusterBomb, &originals, &sets, 3)
+                .unwrap()
+                .len(),
+            3
+        );
     }
 
     #[test]
@@ -1228,7 +1293,8 @@ mod tests {
     fn store_roundtrip() {
         let store = Store::open_memory().unwrap();
         let req = parse_raw_message(b"GET /a?b=1 HTTP/1.1\r\nHost: example.com\r\n\r\n").unwrap();
-        let resp = parse_raw_message(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nhello").unwrap();
+        let resp =
+            parse_raw_message(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nhello").unwrap();
         let id = store
             .add_history("proxy", "http", "example.com", 80, &req, Some(&resp), 5, "")
             .unwrap();

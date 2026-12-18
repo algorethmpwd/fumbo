@@ -22,7 +22,7 @@ pub struct JwtIssue {
 
 fn b64url_decode(s: &str) -> Result<Vec<u8>> {
     let mut t = s.replace('-', "+").replace('_', "/");
-    while t.len() % 4 != 0 {
+    while !t.len().is_multiple_of(4) {
         t.push('=');
     }
     Ok(B64.decode(t)?)
@@ -30,12 +30,17 @@ fn b64url_decode(s: &str) -> Result<Vec<u8>> {
 
 fn hmac(key: &[u8], msg: &[u8], alg: &str) -> Vec<u8> {
     // HMAC built on sha2 directly, no extra dependency.
-    let (block, hash): (usize, fn(&[u8]) -> Vec<u8>) = match alg {
+    type HashFn = fn(&[u8]) -> Vec<u8>;
+    let (block, hash): (usize, HashFn) = match alg {
         "HS384" => (128, |d| Sha384::digest(d).to_vec()),
         "HS512" => (128, |d| Sha512::digest(d).to_vec()),
         _ => (64, |d| Sha256::digest(d).to_vec()),
     };
-    let mut k = if key.len() > block { hash(key) } else { key.to_vec() };
+    let mut k = if key.len() > block {
+        hash(key)
+    } else {
+        key.to_vec()
+    };
     k.resize(block, 0);
     let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
     let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
@@ -48,9 +53,29 @@ fn hmac(key: &[u8], msg: &[u8], alg: &str) -> Vec<u8> {
 }
 
 pub const JWT_WEAK_SECRETS: &[&str] = &[
-    "secret", "password", "123456", "12345678", "changeme", "default", "key", "jwt", "token",
-    "supersecret", "mysecret", "secretkey", "your-256-bit-secret", "shhhh", "test", "admin",
-    "letmein", "qwerty", "abc123", "fumbo", "motoblue", "nairobi", "kenya",
+    "secret",
+    "password",
+    "123456",
+    "12345678",
+    "changeme",
+    "default",
+    "key",
+    "jwt",
+    "token",
+    "supersecret",
+    "mysecret",
+    "secretkey",
+    "your-256-bit-secret",
+    "shhhh",
+    "test",
+    "admin",
+    "letmein",
+    "qwerty",
+    "abc123",
+    "fumbo",
+    "motoblue",
+    "nairobi",
+    "kenya",
 ];
 
 /// Offline JWT checks: alg none, missing/long expiry, weak HMAC secret
@@ -71,7 +96,10 @@ pub fn jwt_checks(token: &str, extra_words: &[String]) -> Result<Vec<JwtIssue>> 
             check_id: "jwt-alg-none".into(),
             title: "JWT uses alg none or empty signature".into(),
             severity: "high".into(),
-            evidence: format!("header alg is {alg:?}; signature part length {}", parts[2].len()),
+            evidence: format!(
+                "header alg is {alg:?}; signature part length {}",
+                parts[2].len()
+            ),
         });
     }
     match payload["exp"].as_i64() {
@@ -103,8 +131,7 @@ pub fn jwt_checks(token: &str, extra_words: &[String]) -> Result<Vec<JwtIssue>> 
     if matches!(alg.as_str(), "HS256" | "HS384" | "HS512") {
         if let Ok(sig) = b64url_decode(parts[2]) {
             let signing_input = format!("{}.{}", parts[0], parts[1]);
-            let mut words: Vec<String> =
-                JWT_WEAK_SECRETS.iter().map(|s| s.to_string()).collect();
+            let mut words: Vec<String> = JWT_WEAK_SECRETS.iter().map(|s| s.to_string()).collect();
             words.extend(extra_words.iter().cloned());
             for word in words {
                 if hmac(word.as_bytes(), signing_input.as_bytes(), &alg) == sig {
@@ -121,7 +148,12 @@ pub fn jwt_checks(token: &str, extra_words: &[String]) -> Result<Vec<JwtIssue>> 
             }
         }
     }
-    if header.get("kid").and_then(|v| v.as_str()).map(|k| k.contains("..") || k.contains('\'')).unwrap_or(false) {
+    if header
+        .get("kid")
+        .and_then(|v| v.as_str())
+        .map(|k| k.contains("..") || k.contains('\''))
+        .unwrap_or(false)
+    {
         out.push(JwtIssue {
             check_id: "jwt-kid-suspicious".into(),
             title: "JWT kid header looks injectable".into(),
@@ -151,13 +183,40 @@ pub struct DomHit {
 }
 
 const DOM_SINKS: &[&str] = &[
-    "innerHTML", "outerHTML", "document.write", "document.writeln", "insertAdjacentHTML",
-    "eval(", "setTimeout(", "setInterval(", "new Function", ".src =", "location.href =",
-    "location.assign", "location.replace", "jQuery.html", "$(", "dangerouslySetInnerHTML",
+    "innerHTML",
+    "outerHTML",
+    "document.write",
+    "document.writeln",
+    "insertAdjacentHTML",
+    "eval(",
+    "setTimeout(",
+    "setInterval(",
+    "new Function",
+    "Function(",
+    ".src =",
+    "location.href =",
+    ".html(",
+    "document.domain",
+    "location.assign",
+    "location.replace",
+    "jQuery.html",
+    "$(",
+    "dangerouslySetInnerHTML",
 ];
 const DOM_SOURCES: &[&str] = &[
-    "location.hash", "location.search", "location.href", "document.referrer", "document.cookie",
-    "window.name", "postMessage", "localStorage", "sessionStorage", "URLSearchParams",
+    "location.hash",
+    "location.search",
+    "location.href",
+    "document.referrer",
+    "document.cookie",
+    "window.name",
+    "postMessage",
+    "localStorage",
+    "sessionStorage",
+    "URLSearchParams",
+    "document.URL",
+    "location.pathname",
+    "addEventListener(\"message\"",
 ];
 
 /// Static DOM sink/source scan of a JS/HTML body. A hint, not proof of
@@ -167,8 +226,14 @@ pub fn dom_scan(body: &str) -> Vec<DomHit> {
     for (kind, names) in [("sink", DOM_SINKS), ("source", DOM_SOURCES)] {
         for name in names {
             if let Some(pos) = body.find(name) {
-                let start = pos.saturating_sub(40);
-                let end = (pos + name.len() + 60).min(body.len());
+                let mut start = pos.saturating_sub(40);
+                while start > 0 && !body.is_char_boundary(start) {
+                    start -= 1;
+                }
+                let mut end = (pos + name.len() + 60).min(body.len());
+                while end < body.len() && !body.is_char_boundary(end) {
+                    end += 1;
+                }
                 out.push(DomHit {
                     kind: kind.to_string(),
                     name: name.to_string(),
@@ -211,19 +276,23 @@ pub fn dom_finding(entry: &HistoryEntry) -> Option<NewFinding> {
 // ---------------------------------------------------------------- PoC
 
 fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-        .replace('"', "&quot;").replace('\'', "&#39;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 /// Clickbandit-style CSRF PoC: auto-submitting HTML form replaying a
 /// captured request. Form-encoded and query params become fields.
 pub fn csrf_poc(entry: &HistoryEntry) -> String {
     let scheme = &entry.scheme;
-    let authority = if (scheme == "https" && entry.port == 443) || (scheme == "http" && entry.port == 80) {
-        entry.host.clone()
-    } else {
-        format!("{}:{}", entry.host, entry.port)
-    };
+    let authority =
+        if (scheme == "https" && entry.port == 443) || (scheme == "http" && entry.port == 80) {
+            entry.host.clone()
+        } else {
+            format!("{}:{}", entry.host, entry.port)
+        };
     let (path, query) = match entry.path.split_once('?') {
         Some((p, q)) => (p.to_string(), q.to_string()),
         None => (entry.path.clone(), String::new()),
@@ -231,7 +300,9 @@ pub fn csrf_poc(entry: &HistoryEntry) -> String {
     let mut fields: Vec<(String, String)> = Vec::new();
     let parse_pairs = |s: &str, fields: &mut Vec<(String, String)>| {
         for pair in s.split('&') {
-            if pair.is_empty() { continue; }
+            if pair.is_empty() {
+                continue;
+            }
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
             fields.push((
                 crate::decoder("url-decode", k).unwrap_or_else(|_| k.to_string()),
@@ -247,9 +318,16 @@ pub fn csrf_poc(entry: &HistoryEntry) -> String {
         parse_pairs(&entry.req_body, &mut fields);
         format!("{scheme}://{authority}{}", entry.path)
     };
-    let inputs: String = fields.iter().map(|(k, v)| {
-        format!("    <input type=\"hidden\" name=\"{}\" value=\"{}\" />\n", html_escape(k), html_escape(v))
-    }).collect();
+    let inputs: String = fields
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "    <input type=\"hidden\" name=\"{}\" value=\"{}\" />\n",
+                html_escape(k),
+                html_escape(v)
+            )
+        })
+        .collect();
     format!(
         "<!DOCTYPE html>\n<html><head><title>Fumbo CSRF PoC</title></head><body>\n\
          <p>Fumbo CSRF proof of concept for history #{}. It auto-submits when opened in a logged-in browser. Only use on systems you are authorized to test.</p>\n\
@@ -291,7 +369,9 @@ pub struct CustomCheck {
     #[serde(default)]
     pub remediation: String,
 }
-fn default_severity() -> String { "medium".to_string() }
+fn default_severity() -> String {
+    "medium".to_string()
+}
 
 /// Parse custom checks from JSON (array or {checks:[...]}) or a small
 /// TOML subset: repeated [[check]] tables with string values.
@@ -310,7 +390,9 @@ pub fn parse_custom_checks(text: &str) -> Result<Vec<CustomCheck>> {
     let mut current: Option<serde_json::Map<String, serde_json::Value>> = None;
     for line in trimmed.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') { continue; }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
         if line == "[[check]]" || line == "[[checks]]" {
             if let Some(map) = current.take() {
                 checks.push(serde_json::from_value(serde_json::Value::Object(map))?);
@@ -321,14 +403,19 @@ pub fn parse_custom_checks(text: &str) -> Result<Vec<CustomCheck>> {
         if let Some((k, v)) = line.split_once('=') {
             let map = current.get_or_insert_with(serde_json::Map::new);
             let v = v.trim().trim_matches('"').trim_matches('\'');
-            map.insert(k.trim().to_string(), serde_json::Value::String(v.to_string()));
+            map.insert(
+                k.trim().to_string(),
+                serde_json::Value::String(v.to_string()),
+            );
         }
     }
     if let Some(map) = current.take() {
         checks.push(serde_json::from_value(serde_json::Value::Object(map))?);
     }
     if checks.is_empty() {
-        return Err(anyhow!("no custom checks found. Use JSON array or TOML [[check]] tables"));
+        return Err(anyhow!(
+            "no custom checks found. Use JSON array or TOML [[check]] tables"
+        ));
     }
     Ok(checks)
 }
@@ -347,11 +434,19 @@ pub fn custom_passive(check: &CustomCheck, entry: &HistoryEntry) -> Option<NewFi
         check_id: format!("custom-{}", check.name.to_lowercase().replace(' ', "-")),
         title: format!("Custom check: {}", check.name),
         severity: check.severity.clone(),
-        confidence: if check.confidence.is_empty() { "firm".into() } else { check.confidence.clone() },
+        confidence: if check.confidence.is_empty() {
+            "firm".into()
+        } else {
+            check.confidence.clone()
+        },
         host: entry.host.clone(),
         path: entry.path.clone(),
         param: String::new(),
-        evidence: haystack[start..end].replace('\n', " ").chars().take(300).collect(),
+        evidence: haystack[start..end]
+            .replace('\n', " ")
+            .chars()
+            .take(300)
+            .collect(),
         cwe: check.cwe.clone(),
         remediation: check.remediation.clone(),
         history_id: entry.id,
@@ -368,7 +463,11 @@ pub fn custom_passive(check: &CustomCheck, entry: &HistoryEntry) -> Option<NewFi
 ///   op := ==|!=|>=|<=|>|<|contains|matches ; value := number or "string" or bareword
 pub fn filter_matches(expr: &str, entry: &HistoryEntry) -> Result<bool> {
     let tokens = tokenize_filter(expr)?;
-    let mut parser = FilterParser { tokens, pos: 0, entry };
+    let mut parser = FilterParser {
+        tokens,
+        pos: 0,
+        entry,
+    };
     let value = parser.parse_or()?;
     if parser.pos != parser.tokens.len() {
         return Err(anyhow!("trailing tokens in filter expression"));
@@ -377,7 +476,16 @@ pub fn filter_matches(expr: &str, entry: &HistoryEntry) -> Result<bool> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Tok { Word(String), Str(String), Num(i64), Op(String), And, Or, LParen, RParen }
+enum Tok {
+    Word(String),
+    Str(String),
+    Num(i64),
+    Op(String),
+    And,
+    Or,
+    LParen,
+    RParen,
+}
 
 fn tokenize_filter(expr: &str) -> Result<Vec<Tok>> {
     let chars: Vec<char> = expr.chars().collect();
@@ -385,43 +493,80 @@ fn tokenize_filter(expr: &str) -> Result<Vec<Tok>> {
     let mut out = Vec::new();
     while i < chars.len() {
         let c = chars[i];
-        if c.is_whitespace() { i += 1; continue; }
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
         match c {
-            '(' => { out.push(Tok::LParen); i += 1; }
-            ')' => { out.push(Tok::RParen); i += 1; }
-            '&' if chars.get(i + 1) == Some(&'&') => { out.push(Tok::And); i += 2; }
-            '|' if chars.get(i + 1) == Some(&'|') => { out.push(Tok::Or); i += 2; }
+            '(' => {
+                out.push(Tok::LParen);
+                i += 1;
+            }
+            ')' => {
+                out.push(Tok::RParen);
+                i += 1;
+            }
+            '&' if chars.get(i + 1) == Some(&'&') => {
+                out.push(Tok::And);
+                i += 2;
+            }
+            '|' if chars.get(i + 1) == Some(&'|') => {
+                out.push(Tok::Or);
+                i += 2;
+            }
             '"' | '\'' => {
-                let quote = c; i += 1;
+                let quote = c;
+                i += 1;
                 let mut s = String::new();
-                while i < chars.len() && chars[i] != quote { s.push(chars[i]); i += 1; }
+                while i < chars.len() && chars[i] != quote {
+                    s.push(chars[i]);
+                    i += 1;
+                }
                 i += 1;
                 out.push(Tok::Str(s));
             }
             '=' | '!' | '>' | '<' => {
-                let mut op = c.to_string(); i += 1;
-                if chars.get(i) == Some(&'=') { op.push('='); i += 1; }
+                let mut op = c.to_string();
+                i += 1;
+                if chars.get(i) == Some(&'=') {
+                    op.push('=');
+                    i += 1;
+                }
                 out.push(Tok::Op(op));
             }
             _ => {
                 let mut s = String::new();
-                while i < chars.len() && (chars[i].is_alphanumeric() || "_:.-/".contains(chars[i])) {
-                    s.push(chars[i]); i += 1;
+                while i < chars.len() && (chars[i].is_alphanumeric() || "_:.-/".contains(chars[i]))
+                {
+                    s.push(chars[i]);
+                    i += 1;
                 }
-                if s.is_empty() { return Err(anyhow!("unexpected character {c:?} in filter")); }
-                if let Ok(n) = s.parse::<i64>() { out.push(Tok::Num(n)); }
-                else if s == "contains" || s == "matches" { out.push(Tok::Op(s)); }
-                else { out.push(Tok::Word(s)); }
+                if s.is_empty() {
+                    return Err(anyhow!("unexpected character {c:?} in filter"));
+                }
+                if let Ok(n) = s.parse::<i64>() {
+                    out.push(Tok::Num(n));
+                } else if s == "contains" || s == "matches" {
+                    out.push(Tok::Op(s));
+                } else {
+                    out.push(Tok::Word(s));
+                }
             }
         }
     }
     Ok(out)
 }
 
-struct FilterParser<'a> { tokens: Vec<Tok>, pos: usize, entry: &'a HistoryEntry }
+struct FilterParser<'a> {
+    tokens: Vec<Tok>,
+    pos: usize,
+    entry: &'a HistoryEntry,
+}
 
 impl FilterParser<'_> {
-    fn peek(&self) -> Option<&Tok> { self.tokens.get(self.pos) }
+    fn peek(&self) -> Option<&Tok> {
+        self.tokens.get(self.pos)
+    }
     fn parse_or(&mut self) -> Result<bool> {
         let mut value = self.parse_and()?;
         while self.peek() == Some(&Tok::Or) {
@@ -444,27 +589,50 @@ impl FilterParser<'_> {
         if self.peek() == Some(&Tok::LParen) {
             self.pos += 1;
             let value = self.parse_or()?;
-            if self.peek() != Some(&Tok::RParen) { return Err(anyhow!("missing ) in filter")); }
+            if self.peek() != Some(&Tok::RParen) {
+                return Err(anyhow!("missing ) in filter"));
+            }
             self.pos += 1;
             return Ok(value);
         }
         let field = match self.tokens.get(self.pos) {
-            Some(Tok::Word(w)) => { let w = w.clone(); self.pos += 1; w }
+            Some(Tok::Word(w)) => {
+                let w = w.clone();
+                self.pos += 1;
+                w
+            }
             other => return Err(anyhow!("expected field in filter, got {other:?}")),
         };
         let op = match self.tokens.get(self.pos) {
-            Some(Tok::Op(o)) => { let o = o.clone(); self.pos += 1; o }
+            Some(Tok::Op(o)) => {
+                let o = o.clone();
+                self.pos += 1;
+                o
+            }
             other => return Err(anyhow!("expected operator in filter, got {other:?}")),
         };
         let (text_value, num_value) = match self.tokens.get(self.pos) {
-            Some(Tok::Str(s)) | Some(Tok::Word(s)) => { let s = s.clone(); self.pos += 1; (s, None) }
-            Some(Tok::Num(n)) => { let n = *n; self.pos += 1; (n.to_string(), Some(n)) }
+            Some(Tok::Str(s)) | Some(Tok::Word(s)) => {
+                let s = s.clone();
+                self.pos += 1;
+                (s, None)
+            }
+            Some(Tok::Num(n)) => {
+                let n = *n;
+                self.pos += 1;
+                (n.to_string(), Some(n))
+            }
             other => return Err(anyhow!("expected value in filter, got {other:?}")),
         };
         let e = self.entry;
-        let (field_text, field_num): (String, Option<i64>) = if let Some(name) = field.strip_prefix("header:") {
-            let value = crate::findings::headers_of(&e.resp_head).into_iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v).unwrap_or_default();
+        let (field_text, field_num): (String, Option<i64>) = if let Some(name) =
+            field.strip_prefix("header:")
+        {
+            let value = crate::findings::headers_of(&e.resp_head)
+                .into_iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v)
+                .unwrap_or_default();
             (value, None)
         } else {
             match field.as_str() {
@@ -482,13 +650,22 @@ impl FilterParser<'_> {
         Ok(match op.as_str() {
             "==" => field_text == text_value,
             "!=" => field_text != text_value,
-            "contains" => field_text.to_lowercase().contains(&text_value.to_lowercase()),
-            "matches" => Regex::new(&text_value).map(|re| re.is_match(&field_text)).unwrap_or(false),
+            "contains" => field_text
+                .to_lowercase()
+                .contains(&text_value.to_lowercase()),
+            "matches" => Regex::new(&text_value)
+                .map(|re| re.is_match(&field_text))
+                .unwrap_or(false),
             ">" | "<" | ">=" | "<=" => {
                 let (Some(a), Some(b)) = (field_num, num_value) else {
                     return Err(anyhow!("operator {op} needs numeric field and value"));
                 };
-                match op.as_str() { ">" => a > b, "<" => a < b, ">=" => a >= b, _ => a <= b }
+                match op.as_str() {
+                    ">" => a > b,
+                    "<" => a < b,
+                    ">=" => a >= b,
+                    _ => a <= b,
+                }
             }
             other => return Err(anyhow!("unknown filter operator {other}")),
         })
@@ -511,7 +688,13 @@ pub fn report_data(scope: Vec<String>, findings: Vec<Finding>) -> ReportData {
     for f in &findings {
         *by_severity.entry(f.severity.clone()).or_insert(0) += 1;
     }
-    ReportData { generated_at: now_secs(), scope, total: findings.len(), by_severity, findings }
+    ReportData {
+        generated_at: now_secs(),
+        scope,
+        total: findings.len(),
+        by_severity,
+        findings,
+    }
 }
 
 pub fn report_json(data: &ReportData) -> String {
@@ -526,7 +709,10 @@ pub fn report_markdown(data: &ReportData) -> String {
         data.total
     );
     for sev in ["critical", "high", "medium", "low", "info"] {
-        out.push_str(&format!("- {sev}: {}\n", data.by_severity.get(sev).unwrap_or(&0)));
+        out.push_str(&format!(
+            "- {sev}: {}\n",
+            data.by_severity.get(sev).unwrap_or(&0)
+        ));
     }
     out.push_str("\n## Findings\n");
     for f in &data.findings {
@@ -542,9 +728,15 @@ pub fn report_markdown(data: &ReportData) -> String {
 }
 
 pub fn report_html(data: &ReportData) -> String {
-    let summary: String = ["critical", "high", "medium", "low", "info"].iter().map(|sev| {
-        format!("<li>{sev}: {}</li>", data.by_severity.get(*sev).unwrap_or(&0))
-    }).collect();
+    let summary: String = ["critical", "high", "medium", "low", "info"]
+        .iter()
+        .map(|sev| {
+            format!(
+                "<li>{sev}: {}</li>",
+                data.by_severity.get(*sev).unwrap_or(&0)
+            )
+        })
+        .collect();
     let rows: String = data.findings.iter().map(|f| {
         format!(
             "<tr><td class=\"sev-{}\">{}</td><td>{}<br><small>{}</small></td><td>{}{}</td><td>{}</td><td>{}</td><td>#{}</td></tr>",
@@ -573,18 +765,30 @@ mod tests {
 
     fn entry() -> HistoryEntry {
         HistoryEntry {
-            id: 7, ts: 0, source: "test".into(), method: "POST".into(), scheme: "http".into(),
-            host: "127.0.0.1".into(), port: 8080, path: "/transfer?x=1".into(), status: Some(200),
+            id: 7,
+            ts: 0,
+            source: "test".into(),
+            method: "POST".into(),
+            scheme: "http".into(),
+            host: "127.0.0.1".into(),
+            port: 8080,
+            path: "/transfer?x=1".into(),
+            status: Some(200),
             req_head: "POST /transfer?x=1 HTTP/1.1\r\nHost: 127.0.0.1".into(),
             req_body: "amount=100&to=alice".into(),
             resp_head: "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nX-Test: yes".into(),
             resp_body: "<script>el.innerHTML = location.hash;</script> done".into(),
-            duration_ms: 12, note: String::new(),
+            duration_ms: 12,
+            note: String::new(),
         }
     }
 
     fn b64url(data: &[u8]) -> String {
-        B64.encode(data).replace('+', "-").replace('/', "_").trim_end_matches('=').to_string()
+        B64.encode(data)
+            .replace('+', "-")
+            .replace('/', "_")
+            .trim_end_matches('=')
+            .to_string()
     }
 
     #[test]
@@ -611,17 +815,30 @@ mod tests {
         assert!(dom_finding(&e).is_some());
         let checks = parse_custom_checks(
             "[[check]]\nname = \"done marker\"\nseverity = \"low\"\nmatch_regex = \"done\"\n",
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(checks.len(), 1);
         assert!(custom_passive(&checks[0], &e).is_some());
         assert!(filter_matches("status == 200 && body contains \"done\"", &e).unwrap());
         assert!(filter_matches("method == GET || header:x-test == yes", &e).unwrap());
         assert!(!filter_matches("length > 10000", &e).unwrap());
         let finding = Finding {
-            id: 1, check_id: "x".into(), title: "T <b>".into(), severity: "high".into(),
-            confidence: "firm".into(), host: "h".into(), path: "/p".into(), param: "q".into(),
-            evidence: "ev".into(), cwe: "CWE-79".into(), remediation: "fix".into(),
-            history_id: 7, source: "active".into(), first_seen: 0, last_seen: 0, count: 1,
+            id: 1,
+            check_id: "x".into(),
+            title: "T <b>".into(),
+            severity: "high".into(),
+            confidence: "firm".into(),
+            host: "h".into(),
+            path: "/p".into(),
+            param: "q".into(),
+            evidence: "ev".into(),
+            cwe: "CWE-79".into(),
+            remediation: "fix".into(),
+            history_id: 7,
+            source: "active".into(),
+            first_seen: 0,
+            last_seen: 0,
+            count: 1,
         };
         let data = report_data(vec!["h".into()], vec![finding]);
         assert!(report_html(&data).contains("T &lt;b&gt;"));

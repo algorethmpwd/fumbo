@@ -63,7 +63,11 @@ pub fn discover_plugins(dir: &Path) -> Result<Vec<(PluginManifest, PathBuf)>> {
             if manifest.exists() {
                 candidates.push(manifest);
             }
-        } else if path.file_name().map(|n| n == "plugin.json").unwrap_or(false) {
+        } else if path
+            .file_name()
+            .map(|n| n == "plugin.json")
+            .unwrap_or(false)
+        {
             candidates.push(path);
         }
     }
@@ -123,7 +127,10 @@ pub fn invoke_plugin(
             "plugin {} exited with {}: {}",
             manifest.name,
             output.status,
-            String::from_utf8_lossy(&output.stderr).chars().take(300).collect::<String>()
+            String::from_utf8_lossy(&output.stderr)
+                .chars()
+                .take(300)
+                .collect::<String>()
         ));
     }
     let text = String::from_utf8_lossy(&output.stdout);
@@ -134,8 +141,8 @@ pub fn invoke_plugin(
 #[cfg(feature = "wasm-plugins")]
 fn invoke_wasm(path: &Path, input: &serde_json::Value) -> Result<serde_json::Value> {
     use wasmi::{Engine, Linker, Module, Store, TypedFunc};
-    let bytes = std::fs::read(path)
-        .with_context(|| format!("reading wasm plugin {}", path.display()))?;
+    let bytes =
+        std::fs::read(path).with_context(|| format!("reading wasm plugin {}", path.display()))?;
     let engine = Engine::default();
     let module = Module::new(&engine, &bytes[..])
         .map_err(|e| anyhow!("invalid wasm module {}: {e}", path.display()))?;
@@ -172,8 +179,7 @@ fn invoke_wasm(path: &Path, input: &serde_json::Value) -> Result<serde_json::Val
     memory
         .read(&store, out_ptr, &mut out)
         .map_err(|e| anyhow!("reading wasm output: {e}"))?;
-    serde_json::from_slice(&out)
-        .map_err(|e| anyhow!("wasm plugin returned invalid JSON: {e}"))
+    serde_json::from_slice(&out).map_err(|e| anyhow!("wasm plugin returned invalid JSON: {e}"))
 }
 
 #[cfg(not(feature = "wasm-plugins"))]
@@ -200,9 +206,17 @@ fn findings_from_plugin(
                 ),
                 title: title.to_string(),
                 severity: item["severity"].as_str().unwrap_or("medium").to_string(),
-                confidence: item["confidence"].as_str().unwrap_or("tentative").to_string(),
+                confidence: item["confidence"]
+                    .as_str()
+                    .unwrap_or("tentative")
+                    .to_string(),
                 host: entry.host.clone(),
-                path: entry.path.split('?').next().unwrap_or(&entry.path).to_string(),
+                path: entry
+                    .path
+                    .split('?')
+                    .next()
+                    .unwrap_or(&entry.path)
+                    .to_string(),
                 param: item["param"].as_str().unwrap_or("").to_string(),
                 evidence: format!(
                     "plugin {}: {}",
@@ -229,10 +243,14 @@ pub fn run_plugin_passive(
     if !manifest.hooks.iter().any(|h| h == "passive") {
         return Err(anyhow!("plugin {} has no passive hook", manifest.name));
     }
-    let entries = state.store.lock().unwrap().history(&fumbo_core::HistoryFilter {
-        limit: Some(limit),
-        ..Default::default()
-    })?;
+    let entries = state
+        .store
+        .lock()
+        .unwrap()
+        .history(&fumbo_core::HistoryFilter {
+            limit: Some(limit),
+            ..Default::default()
+        })?;
     let mut findings = Vec::new();
     for entry in &entries {
         let input = serde_json::json!({
@@ -352,7 +370,10 @@ pub fn run_plugin_match_replace(
     text: &str,
 ) -> Result<String> {
     if !manifest.hooks.iter().any(|h| h == "match-replace") {
-        return Err(anyhow!("plugin {} has no match-replace hook", manifest.name));
+        return Err(anyhow!(
+            "plugin {} has no match-replace hook",
+            manifest.name
+        ));
     }
     let input = serde_json::json!({
         "hook": "match-replace", "target": target, "part": part, "text": text,

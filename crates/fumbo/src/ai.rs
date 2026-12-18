@@ -87,9 +87,12 @@ pub fn resolve_key(config: &AiConfig) -> Option<String> {
 }
 
 pub fn store_key_in_keyring(key_ref: &str, key: &str) -> Result<()> {
-    let entry = keyring::Entry::new("fumbo", key_ref)
-        .context("opening OS keyring (Windows Credential Manager, macOS Keychain, or Linux Secret Service)")?;
-    entry.set_password(key).context("storing key in OS keyring")?;
+    let entry = keyring::Entry::new("fumbo", key_ref).context(
+        "opening OS keyring (Windows Credential Manager, macOS Keychain, or Linux Secret Service)",
+    )?;
+    entry
+        .set_password(key)
+        .context("storing key in OS keyring")?;
     Ok(())
 }
 
@@ -106,12 +109,24 @@ pub fn key_status(config: &AiConfig) -> String {
 /// Send one chat prompt to the configured provider. The prompt must already
 /// be redacted by the caller; this function never logs it.
 pub async fn chat(config: &AiConfig, system: &str, user: &str) -> Result<String> {
+    let key = resolve_key(config);
+    chat_with_key(config, system, user, key.as_deref()).await
+}
+
+/// chat() with an explicit key, so tests can use local mock providers
+/// without touching the environment or keyring.
+pub async fn chat_with_key(
+    config: &AiConfig,
+    system: &str,
+    user: &str,
+    key: Option<&str>,
+) -> Result<String> {
     if config.model.trim().is_empty() {
         return Err(anyhow!(
             "no AI model configured. Run: fumbo ai config --provider openai-compatible --model <model>"
         ));
     }
-    let key = resolve_key(config);
+    let key = key.map(|k| k.to_string());
     let is_local = config.base_url.contains("localhost") || config.base_url.contains("127.0.0.1");
     if key.is_none() && !is_local {
         return Err(anyhow!(
@@ -175,7 +190,11 @@ pub async fn chat(config: &AiConfig, system: &str, user: &str) -> Result<String>
     for (k, v) in &headers {
         raw.push_str(&format!("{k}: {v}\r\n"));
     }
-    raw.push_str(&format!("Content-Length: {}\r\n\r\n{}", body_text.len(), body_text));
+    raw.push_str(&format!(
+        "Content-Length: {}\r\n\r\n{}",
+        body_text.len(),
+        body_text
+    ));
     let resp = client::send_raw(&scheme, &host, port, &raw, false).await?;
     let status = resp.status().unwrap_or(0);
     let text = resp.body_text();

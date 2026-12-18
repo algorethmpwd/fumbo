@@ -75,7 +75,11 @@ impl Store {
         let key = f.dedup_key();
         let existing: Option<i64> = self
             .conn
-            .query_row("SELECT id FROM findings WHERE dedup_key = ?1", params![key], |r| r.get(0))
+            .query_row(
+                "SELECT id FROM findings WHERE dedup_key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
             .ok();
         let now = now_secs();
         if let Some(id) = existing {
@@ -96,7 +100,12 @@ impl Store {
         Ok((self.conn.last_insert_rowid(), true))
     }
 
-    pub fn findings(&self, severity: Option<&str>, host: Option<&str>, limit: i64) -> Result<Vec<Finding>> {
+    pub fn findings(
+        &self,
+        severity: Option<&str>,
+        host: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Finding>> {
         let mut sql = String::from(
             "SELECT id,check_id,title,severity,confidence,host,path,param,evidence,cwe,remediation,history_id,source,first_seen,last_seen,count FROM findings WHERE 1=1",
         );
@@ -179,8 +188,7 @@ impl Store {
             .ok();
         let now = now_secs();
         if let Some((id, old_params)) = existing {
-            let mut merged: Vec<String> =
-                serde_json::from_str(&old_params).unwrap_or_default();
+            let mut merged: Vec<String> = serde_json::from_str(&old_params).unwrap_or_default();
             for p in params_list {
                 if !merged.contains(p) {
                     merged.push(p.clone());
@@ -260,7 +268,11 @@ impl Store {
                 "{}://{}{}",
                 e.scheme,
                 e.host,
-                if e.path.starts_with('/') { e.path.clone() } else { format!("/{}", e.path) }
+                if e.path.starts_with('/') {
+                    e.path.clone()
+                } else {
+                    format!("/{}", e.path)
+                }
             ))
             .map(|u| u.param_names())
             .unwrap_or_default();
@@ -402,8 +414,10 @@ impl Store {
     }
 
     pub fn organizer_remove(&self, item_id: i64) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM organizer_items WHERE id = ?1", params![item_id])?;
+        self.conn.execute(
+            "DELETE FROM organizer_items WHERE id = ?1",
+            params![item_id],
+        )?;
         Ok(())
     }
 
@@ -433,7 +447,10 @@ impl Store {
                 if let Some(d) = lower.strip_prefix("domain=") {
                     domain = d.trim_start_matches('.').to_string();
                     host_only = false;
-                } else if let Some(p) = attr.strip_prefix("path=").or_else(|| attr.strip_prefix("Path=")) {
+                } else if let Some(p) = attr
+                    .strip_prefix("path=")
+                    .or_else(|| attr.strip_prefix("Path="))
+                {
                     path = p.to_string();
                 } else if lower == "secure" {
                     secure = true;
@@ -489,7 +506,11 @@ impl Store {
             .cookies()?
             .into_iter()
             .filter(|c| {
-                let domain_ok = if c.host_only { host == c.domain } else { host == c.domain || host.ends_with(&format!(".{}", c.domain)) };
+                let domain_ok = if c.host_only {
+                    host == c.domain
+                } else {
+                    host == c.domain || host.ends_with(&format!(".{}", c.domain))
+                };
                 let path_ok = path.starts_with(&c.path);
                 let secure_ok = !c.secure || scheme.eq_ignore_ascii_case("https");
                 domain_ok && path_ok && secure_ok
@@ -619,13 +640,43 @@ mod tests {
     fn endpoints_sitemap_organizer_cookies_session() {
         let store = Store::open_memory().unwrap();
         store
-            .upsert_endpoint("http", "h.test", 80, "/a/b", "GET", &["id".into()], Some(200), true, "crawler")
+            .upsert_endpoint(
+                "http",
+                "h.test",
+                80,
+                "/a/b",
+                "GET",
+                &["id".into()],
+                Some(200),
+                true,
+                "crawler",
+            )
             .unwrap();
         store
-            .upsert_endpoint("http", "h.test", 80, "/a/b", "GET", &["q".into()], Some(200), true, "crawler")
+            .upsert_endpoint(
+                "http",
+                "h.test",
+                80,
+                "/a/b",
+                "GET",
+                &["q".into()],
+                Some(200),
+                true,
+                "crawler",
+            )
             .unwrap();
         store
-            .upsert_endpoint("http", "h.test", 80, "/a/c", "POST", &["user".into()], Some(302), true, "form")
+            .upsert_endpoint(
+                "http",
+                "h.test",
+                80,
+                "/a/c",
+                "POST",
+                &["user".into()],
+                Some(302),
+                true,
+                "form",
+            )
             .unwrap();
         let eps = store.endpoints(None).unwrap();
         assert_eq!(eps.len(), 2);
@@ -636,20 +687,42 @@ mod tests {
 
         let req = crate::parse_raw_message(b"GET /a/b HTTP/1.1\r\nHost: h.test\r\n\r\n").unwrap();
         let resp = crate::parse_raw_message(b"HTTP/1.1 200 OK\r\n\r\nok").unwrap();
-        let hid = store.add_history("proxy", "http", "h.test", 80, &req, Some(&resp), 1, "").unwrap();
-        store.organizer_add("interesting", hid, "look here", "red", "auth").unwrap();
+        let hid = store
+            .add_history("proxy", "http", "h.test", 80, &req, Some(&resp), 1, "")
+            .unwrap();
+        store
+            .organizer_add("interesting", hid, "look here", "red", "auth")
+            .unwrap();
         let items = store.organizer_items(Some("interesting")).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].note, "look here");
         assert_eq!(items[0].host, "h.test");
 
         store
-            .store_cookies("h.test", &["session=abc123; Path=/; HttpOnly".into(), "pref=dark; Domain=h.test; Secure".into()])
+            .store_cookies(
+                "h.test",
+                &[
+                    "session=abc123; Path=/; HttpOnly".into(),
+                    "pref=dark; Domain=h.test; Secure".into(),
+                ],
+            )
             .unwrap();
-        assert_eq!(store.cookie_header("http", "h.test", "/a").unwrap().unwrap(), "session=abc123");
-        let https_header = store.cookie_header("https", "sub.h.test", "/a").unwrap().unwrap();
+        assert_eq!(
+            store
+                .cookie_header("http", "h.test", "/a")
+                .unwrap()
+                .unwrap(),
+            "session=abc123"
+        );
+        let https_header = store
+            .cookie_header("https", "sub.h.test", "/a")
+            .unwrap()
+            .unwrap();
         assert!(https_header.contains("pref=dark"));
-        assert!(!https_header.contains("session="), "host-only cookie must not leak to subdomain check is domain-based: {https_header}");
+        assert!(
+            !https_header.contains("session="),
+            "host-only cookie must not leak to subdomain check is domain-based: {https_header}"
+        );
 
         let cfg = SessionConfig {
             login_history_ids: vec![hid],

@@ -8,3 +8,5 @@ ca-key.pem
 ca-cert.pem
 *.key
 .DS_Store
+
+plugins/example-wasm/target/

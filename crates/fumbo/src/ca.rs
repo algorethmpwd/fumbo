@@ -1,5 +1,8 @@
 use anyhow::{Context, Result};
-use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose, SanType};
+use rcgen::{
+    BasicConstraints, Certificate, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose,
+    SanType,
+};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,9 +47,11 @@ impl Ca {
             let key_pem = std::fs::read_to_string(&key_path)?;
             let cert_pem = std::fs::read_to_string(&cert_path)?;
             let key = KeyPair::from_pem(&key_pem).context("parsing CA key")?;
-            let params = CertificateParams::from_ca_cert_pem(&cert_pem)
-                .context("parsing CA certificate")?;
-            let cert = params.self_signed(&key).context("rebuilding CA certificate")?;
+            let params =
+                CertificateParams::from_ca_cert_pem(&cert_pem).context("parsing CA certificate")?;
+            let cert = params
+                .self_signed(&key)
+                .context("rebuilding CA certificate")?;
             (cert, key, cert_pem)
         } else {
             let key = KeyPair::generate().context("generating CA key")?;
@@ -63,7 +68,9 @@ impl Ca {
                 KeyUsagePurpose::CrlSign,
                 KeyUsagePurpose::DigitalSignature,
             ];
-            let cert = params.self_signed(&key).context("creating CA certificate")?;
+            let cert = params
+                .self_signed(&key)
+                .context("creating CA certificate")?;
             let cert_pem = cert.pem();
             std::fs::write(&cert_path, &cert_pem)?;
             std::fs::write(&key_path, key.serialize_pem())?;
@@ -95,7 +102,9 @@ impl Ca {
             params.subject_alt_names = vec![SanType::IpAddress(ip)];
         } else {
             params.subject_alt_names = vec![SanType::DnsName(
-                host.to_string().try_into().context("invalid DNS name for leaf cert")?,
+                host.to_string()
+                    .try_into()
+                    .context("invalid DNS name for leaf cert")?,
             )];
         }
         params
@@ -109,7 +118,9 @@ impl Ca {
             CertificateDer::from(self.cert.der().to_vec()),
         ];
         let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
-        let mut config = rustls::ServerConfig::builder()
+        let mut config = rustls::ServerConfig::builder_with_provider(ring_provider())
+            .with_safe_default_protocol_versions()
+            .context("TLS protocol versions")?
             .with_no_client_auth()
             .with_single_cert(certs, key_der)
             .context("building TLS server config")?;
@@ -125,6 +136,14 @@ impl Ca {
     }
 }
 
+/// The ring provider. rustls deprecated the constructor only because
+/// ring has no post-quantum groups; it remains the free, all-OS choice.
+#[allow(deprecated)]
+pub fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+#[allow(deprecated)]
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }

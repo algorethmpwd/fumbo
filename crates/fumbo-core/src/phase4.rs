@@ -42,9 +42,7 @@ pub fn token_bits(tokens: &[String]) -> Vec<u8> {
     let mut bytes: Vec<u8> = Vec::new();
     for token in tokens {
         let t = token.trim();
-        let hexish = t.len() >= 8
-            && t.len() % 2 == 0
-            && t.chars().all(|c| c.is_ascii_hexdigit());
+        let hexish = t.len() >= 8 && t.len() % 2 == 0 && t.chars().all(|c| c.is_ascii_hexdigit());
         if hexish {
             let mut i = 0;
             while i + 2 <= t.len() {
@@ -56,7 +54,8 @@ pub fn token_bits(tokens: &[String]) -> Vec<u8> {
             continue;
         }
         let b64ish = t.len() >= 12
-            && t.chars().all(|c| c.is_ascii_alphanumeric() || "+/=_-".contains(c));
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+/=_-".contains(c));
         if b64ish {
             let normalized = t.replace('-', "+").replace('_', "/");
             if let Ok(decoded) = B64.decode(&normalized) {
@@ -179,7 +178,9 @@ pub fn fips_tests(tokens: &[String]) -> Vec<FipsTest> {
             statistic: n as f64,
             p_value: 0.0,
             passed: false,
-            detail: format!("only {n} bits; collect at least 100 tokens for meaningful FIPS-style tests"),
+            detail: format!(
+                "only {n} bits; collect at least 100 tokens for meaningful FIPS-style tests"
+            ),
         }];
     }
     let ones: usize = bits.iter().map(|b| *b as usize).sum();
@@ -193,7 +194,10 @@ pub fn fips_tests(tokens: &[String]) -> Vec<FipsTest> {
         statistic: s_obs,
         p_value: p,
         passed: p >= 0.01,
-        detail: format!("{ones} ones in {n} bits ({:.1} percent)", ones as f64 * 100.0 / n as f64),
+        detail: format!(
+            "{ones} ones in {n} bits ({:.1} percent)",
+            ones as f64 * 100.0 / n as f64
+        ),
     });
 
     // Block frequency, block size 128 bits (or smaller for small samples).
@@ -223,7 +227,10 @@ pub fn fips_tests(tokens: &[String]) -> Vec<FipsTest> {
     let runs = 1 + bits.windows(2).filter(|w| w[0] != w[1]).count();
     let tau = 2.0 / (n as f64).sqrt();
     let (p, detail) = if (pi - 0.5).abs() >= tau {
-        (0.0, format!("proportion {pi:.3} too far from 0.5 for the runs test"))
+        (
+            0.0,
+            format!("proportion {pi:.3} too far from 0.5 for the runs test"),
+        )
     } else {
         let num = (runs as f64 - 2.0 * n as f64 * pi * (1.0 - pi)).abs();
         let den = 2.0 * (2.0 * n as f64).sqrt() * pi * (1.0 - pi);
@@ -403,7 +410,10 @@ pub fn burp_xml_import(text: &str) -> Result<Vec<HarExchange>> {
         let resp_raw = decode("response");
         let (scheme, host, port, req_path) = if !url_text.is_empty() {
             match crate::web::Url::parse(&url_text) {
-                Ok(u) => { let pq = u.path_and_query(); (u.scheme, u.host, u.port, pq) }
+                Ok(u) => {
+                    let pq = u.path_and_query();
+                    (u.scheme, u.host, u.port, pq)
+                }
                 Err(_) => (protocol.clone(), host.clone(), port, path.clone()),
             }
         } else {
@@ -470,22 +480,13 @@ pub fn burp_xml_export(entries: &[HistoryEntry]) -> String {
             "    <protocol>{}</protocol>\n",
             xml_escape(&e.scheme)
         ));
-        out.push_str(&format!(
-            "    <method><![CDATA[{}]]></method>\n",
-            e.method
-        ));
-        out.push_str(&format!(
-            "    <path><![CDATA[{}]]></path>\n",
-            e.path
-        ));
+        out.push_str(&format!("    <method><![CDATA[{}]]></method>\n", e.method));
+        out.push_str(&format!("    <path><![CDATA[{}]]></path>\n", e.path));
         out.push_str(&format!(
             "    <request base64=\"true\"><![CDATA[{}]]></request>\n",
             B64.encode(req_raw.as_bytes())
         ));
-        out.push_str(&format!(
-            "    <status>{}</status>\n",
-            e.status.unwrap_or(0)
-        ));
+        out.push_str(&format!("    <status>{}</status>\n", e.status.unwrap_or(0)));
         out.push_str(&format!(
             "    <response base64=\"true\"><![CDATA[{}]]></response>\n",
             B64.encode(resp_raw.as_bytes())
@@ -512,7 +513,11 @@ fn exchange_from_parts(
         headers.insert(0, ("Host".into(), url.authority()));
     }
     let req = HttpMessage {
-        start_line: format!("{} {} HTTP/1.1", method.to_uppercase(), url.path_and_query()),
+        start_line: format!(
+            "{} {} HTTP/1.1",
+            method.to_uppercase(),
+            url.path_and_query()
+        ),
         headers,
         body: body.as_bytes().to_vec(),
     };
@@ -568,7 +573,11 @@ fn exchange_from_json_entry(entry: &serde_json::Value) -> Option<HarExchange> {
                         .or_else(|| entry["raw_response"].as_str())
                         .and_then(|r| crate::parse_raw_message(r.as_bytes()).ok());
                     return Some(HarExchange {
-                        scheme: if port == 443 { "https".into() } else { "http".into() },
+                        scheme: if port == 443 {
+                            "https".into()
+                        } else {
+                            "http".into()
+                        },
                         host,
                         port,
                         req,
@@ -591,13 +600,11 @@ fn exchange_from_json_entry(entry: &serde_json::Value) -> Option<HarExchange> {
         .as_str()
         .or_else(|| entry["request"]["method"].as_str())
         .unwrap_or("GET");
-    let headers = json_headers(
-        if entry["headers"].is_null() {
-            &entry["request"]["headers"]
-        } else {
-            &entry["headers"]
-        },
-    );
+    let headers = json_headers(if entry["headers"].is_null() {
+        &entry["request"]["headers"]
+    } else {
+        &entry["headers"]
+    });
     let body = entry["body"]
         .as_str()
         .or_else(|| entry["requestBody"].as_str())
@@ -621,7 +628,9 @@ fn collect_json_entries(value: &serde_json::Value) -> Vec<serde_json::Value> {
     match value {
         serde_json::Value::Array(items) => out.extend(items.iter().cloned()),
         serde_json::Value::Object(_) => {
-            for key in ["messages", "history", "requests", "entries", "items", "alerts"] {
+            for key in [
+                "messages", "history", "requests", "entries", "items", "alerts",
+            ] {
                 if let Some(items) = value[key].as_array() {
                     out.extend(items.iter().cloned());
                 }
@@ -635,9 +644,9 @@ fn collect_json_entries(value: &serde_json::Value) -> Vec<serde_json::Value> {
                                 for instance in instances {
                                     let mut merged = instance.clone();
                                     if merged["url"].is_null() {
-                                        merged["url"] = serde_json::json!(
-                                            instance["uri"].as_str().unwrap_or("")
-                                        );
+                                        merged["url"] = serde_json::json!(instance["uri"]
+                                            .as_str()
+                                            .unwrap_or(""));
                                     }
                                     out.push(merged);
                                 }
@@ -852,9 +861,12 @@ pub fn locator_search(
     let issue_hits: Vec<serde_json::Value> = findings
         .iter()
         .filter(|f| {
-            format!("{} {} {} {} {}", f.title, f.host, f.path, f.param, f.evidence)
-                .to_lowercase()
-                .contains(&q)
+            format!(
+                "{} {} {} {} {}",
+                f.title, f.host, f.path, f.param, f.evidence
+            )
+            .to_lowercase()
+            .contains(&q)
         })
         .take(limit)
         .map(|f| {
@@ -941,9 +953,7 @@ pub fn extract_token(rule: &TokenRule, resp_head: &str, resp_body: &str) -> Opti
                     continue;
                 }
                 current = match current {
-                    serde_json::Value::Array(items) => {
-                        items.get(segment.parse::<usize>().ok()?)?
-                    }
+                    serde_json::Value::Array(items) => items.get(segment.parse::<usize>().ok()?)?,
                     _ => current.get(segment)?,
                 };
             }
@@ -979,7 +989,6 @@ pub fn cors_poc(url: &str) -> String {
 pub fn deserialization_marker(text: &str) -> Option<&'static str> {
     let checks: &[(&str, &str)] = &[
         ("rO0AB", "Java serialized object (base64)"),
-        
         ("O:", "PHP serialized object"),
         ("a:", "PHP serialized array"),
         ("AAEAAAD", ".NET BinaryFormatter (base64)"),
@@ -988,10 +997,11 @@ pub fn deserialization_marker(text: &str) -> Option<&'static str> {
         ("\\x80\\x04\\x95", "Python pickle"),
         ("BAh", "Ruby Marshal (base64)"),
     ];
+    // PHP markers need the O:<len>:"Class" shape to avoid noise.
+    let php_re = Regex::new(r#"^[Oa]:\d+:"#).unwrap();
     for (needle, label) in checks {
         if *needle == "O:" || *needle == "a:" {
-            // PHP markers need the O:<len>:"Class" shape to avoid noise.
-            let re = Regex::new(r#"^[Oa]:\d+:"#).unwrap();
+            let re = &php_re;
             if re.is_match(text.trim()) {
                 return Some(label);
             }
@@ -1305,12 +1315,20 @@ mod tests {
             .map(|_| format!("{:016x}{:016x}", next(), next()))
             .collect();
         let tests = fips_tests(&good);
-        assert!(tests.iter().any(|t| t.name == "monobit-frequency" && t.passed),
-            "monobit should pass for pseudo-random tokens: {tests:?}");
+        assert!(
+            tests
+                .iter()
+                .any(|t| t.name == "monobit-frequency" && t.passed),
+            "monobit should pass for pseudo-random tokens: {tests:?}"
+        );
         let bad: Vec<String> = (0..200).map(|i| format!("00000000000000{i:02x}")).collect();
         let tests = fips_tests(&bad);
-        assert!(tests.iter().any(|t| !t.passed), "biased tokens must fail: {tests:?}");
-        let verdict = token_predictability(&["1001".into(), "1002".into(), "1003".into(), "1004".into()]);
+        assert!(
+            tests.iter().any(|t| !t.passed),
+            "biased tokens must fail: {tests:?}"
+        );
+        let verdict =
+            token_predictability(&["1001".into(), "1002".into(), "1003".into(), "1004".into()]);
         assert_eq!(verdict["sequential_numbers"], true);
     }
 
@@ -1348,16 +1366,22 @@ mod tests {
         assert_eq!(view["query_params"][0]["name"], "next");
         assert_eq!(view["body_params"][0]["name"], "user");
         assert_eq!(view["cookies"][0]["name"], "session");
-        assert!(view["security_headers"].as_array().unwrap().iter()
+        assert!(view["security_headers"]
+            .as_array()
+            .unwrap()
+            .iter()
             .any(|h| h["name"] == "x-content-type-options" && h["present"] == true));
-        let hits = locator_search("admin panel", &[e.clone()], &[], &[], 10);
+        let hits = locator_search("admin panel", std::slice::from_ref(&e), &[], &[], 10);
         assert_eq!(hits["history"].as_array().unwrap().len(), 1);
         let rule = TokenRule::default();
         assert_eq!(
             extract_token(&rule, "", "{\"access_token\":\"abc123\"}").as_deref(),
             Some("abc123")
         );
-        let nested = TokenRule { pattern: "data.token".into(), ..TokenRule::default() };
+        let nested = TokenRule {
+            pattern: "data.token".into(),
+            ..TokenRule::default()
+        };
         assert_eq!(
             extract_token(&nested, "", "{\"data\":{\"token\":\"t2\"}}").as_deref(),
             Some("t2")
@@ -1372,7 +1396,10 @@ mod tests {
             Some("tok9")
         );
         let (name, value) = apply_token_template(&rule, "abc123");
-        assert_eq!((name.as_str(), value.as_str()), ("Authorization", "Bearer abc123"));
+        assert_eq!(
+            (name.as_str(), value.as_str()),
+            ("Authorization", "Bearer abc123")
+        );
     }
 
     #[test]
@@ -1402,7 +1429,11 @@ mod tests {
 
     #[test]
     fn cdp_helpers() {
-        let req = cdp_request(3, "Page.navigate", serde_json::json!({"url": "https://t.test/"}));
+        let req = cdp_request(
+            3,
+            "Page.navigate",
+            serde_json::json!({"url": "https://t.test/"}),
+        );
         assert!(req.contains("\"id\":3"));
         let resp = r#"{"id":3,"result":{"frameId":"F1"}}"#;
         assert_eq!(cdp_result(resp, 3).unwrap()["frameId"], "F1");

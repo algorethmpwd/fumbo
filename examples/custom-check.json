@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "confidence": "firm",
+      "cwe": "CWE-215",
+      "location": "response",
+      "match_regex": "(?i)(stack trace|traceback \\(most recent call last\\)|debug mode (is )?(on|enabled)|internal server error - debug)",
+      "name": "debug output in response",
+      "payload": "",
+      "remediation": "Turn off debug output in production and return generic error pages. Log details server-side only.",
+      "severity": "low"
+    },
+    {
+      "confidence": "tentative",
+      "cwe": "CWE-200",
+      "location": "headers",
+      "match_regex": "(?i)(x-internal-|x-backend-|\\.internal\\b|\\.corp\\b|\\.lan\\b)",
+      "name": "internal hostname in headers",
+      "payload": "",
+      "remediation": "Remove internal hostnames and backend routing headers from responses sent to clients.",
+      "severity": "info"
+    },
+    {
+      "confidence": "firm",
+      "cwe": "CWE-1336",
+      "location": "response",
+      "match_regex": "\\b1787569\\b",
+      "name": "template expression canary",
+      "payload": "{{1337*1337}}",
+      "remediation": "Never render user input as a template. Pass user data as a template variable with auto-escaping, and sandbox template evaluation.",
+      "severity": "high"
+    }
+  ]
+}

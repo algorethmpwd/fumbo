@@ -1,0 +1,12 @@
+{
+  "author": "Fumbo examples",
+  "description": "Sandboxed WASM example: passive canary/debug markers, active expression-injection probe, match-replace debug flag flip.",
+  "hooks": [
+    "passive",
+    "active",
+    "match-replace"
+  ],
+  "name": "example-wasm",
+  "version": "1.0.0",
+  "wasm": "plugin.wasm"
+}

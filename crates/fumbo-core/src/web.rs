@@ -86,7 +86,11 @@ impl Url {
     }
 
     pub fn default_port(&self) -> u16 {
-        if self.scheme == "https" { 443 } else { 80 }
+        if self.scheme == "https" {
+            443
+        } else {
+            80
+        }
     }
     pub fn authority(&self) -> String {
         let host = if self.host.contains(':') {
@@ -291,7 +295,10 @@ pub fn extract_html(html: &str, base: &Url) -> Extracted {
             let ftag = field.get(0).unwrap().as_str();
             if let Some(name) = attr(ftag, "name") {
                 let lname = name.to_lowercase();
-                if lname.contains("csrf") || lname.contains("_token") || lname.contains("authenticity") {
+                if lname.contains("csrf")
+                    || lname.contains("_token")
+                    || lname.contains("authenticity")
+                {
                     has_csrf = true;
                 }
                 if !fields.contains(&name) {
@@ -339,9 +346,11 @@ pub fn extract_js_endpoints(js: &str, base: &Url) -> Vec<Url> {
                 continue;
             }
             let lower = raw.to_lowercase();
-            if [".png", ".jpg", ".jpeg", ".gif", ".svg", ".css", ".woff", ".woff2", ".ico", ".map"]
-                .iter()
-                .any(|ext| lower.split('?').next().unwrap_or("").ends_with(ext))
+            if [
+                ".png", ".jpg", ".jpeg", ".gif", ".svg", ".css", ".woff", ".woff2", ".ico", ".map",
+            ]
+            .iter()
+            .any(|ext| lower.split('?').next().unwrap_or("").ends_with(ext))
             {
                 continue;
             }
@@ -439,7 +448,10 @@ mod tests {
         let a = Url::parse("http://h/p?b=2&a=1").unwrap();
         let b = Url::parse("http://h/p?a=1&b=2").unwrap();
         assert_eq!(a.normalized_key(), b.normalized_key());
-        assert!(a.with_query_param("a", "9").query_params().contains(&("a".to_string(), "9".to_string())));
+        assert!(a
+            .with_query_param("a", "9")
+            .query_params()
+            .contains(&("a".to_string(), "9".to_string())));
         assert_eq!(normalize_path("/a/./b/../c/"), "/a/c/");
     }
 
@@ -470,7 +482,8 @@ mod tests {
     #[test]
     fn js_and_robots_and_sitemap() {
         let base = Url::parse("https://h.test/").unwrap();
-        let js = r#"const u="/api/v1/users"; fetch(`https://h.test/api/x`); var s="/static/app.css";"#;
+        let js =
+            r#"const u="/api/v1/users"; fetch(`https://h.test/api/x`); var s="/static/app.css";"#;
         let eps = extract_js_endpoints(js, &base);
         let paths: Vec<&str> = eps.iter().map(|u| u.path.as_str()).collect();
         assert!(paths.contains(&"/api/v1/users"));
@@ -486,6 +499,9 @@ mod tests {
         let locs = parse_sitemap("<urlset><url><loc>https://h.test/a</loc></url><url><loc>https://h.test/b?x=1&amp;y=2</loc></url></urlset>");
         assert_eq!(locs.len(), 2);
         assert!(locs[1].contains("x=1&y=2"));
-        assert_eq!(title_of("<title> Hello   World </title>").unwrap(), "Hello World");
+        assert_eq!(
+            title_of("<title> Hello   World </title>").unwrap(),
+            "Hello World"
+        );
     }
 }

@@ -75,7 +75,12 @@ impl Store {
             params![goal, budget, now_secs()],
         )?;
         let id = self.conn().last_insert_rowid();
-        self.audit(id, "human", "hunt_start", &format!("goal={goal} budget={budget}"))?;
+        self.audit(
+            id,
+            "human",
+            "hunt_start",
+            &format!("goal={goal} budget={budget}"),
+        )?;
         Ok(id)
     }
 
@@ -135,14 +140,15 @@ impl Store {
             "UPDATE hunts SET spent = spent + ?1 WHERE id = ?2",
             params![requests, id],
         )?;
-        let spent: i64 = self.conn().query_row(
-            "SELECT spent FROM hunts WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )?;
+        let spent: i64 =
+            self.conn()
+                .query_row("SELECT spent FROM hunts WHERE id = ?1", params![id], |r| {
+                    r.get(0)
+                })?;
         Ok(spent)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn hunt_propose(
         &self,
         hunt_id: i64,
@@ -177,7 +183,10 @@ impl Store {
             hunt_id,
             actor,
             "proposal_add",
-            &format!("proposal {id}: {title} {url} checks={} budget={budget}", checks.join(",")),
+            &format!(
+                "proposal {id}: {title} {url} checks={} budget={budget}",
+                checks.join(",")
+            ),
         )?;
         Ok(id)
     }
@@ -251,7 +260,10 @@ impl Store {
             proposal.hunt_id,
             actor,
             &format!("proposal_{status}"),
-            &format!("proposal {proposal_id}: {}", result.chars().take(300).collect::<String>()),
+            &format!(
+                "proposal {proposal_id}: {}",
+                result.chars().take(300).collect::<String>()
+            ),
         )?;
         Ok(())
     }

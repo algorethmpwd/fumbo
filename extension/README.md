@@ -3,13 +3,17 @@
 Manifest V3, plain JS, no build step. Load unpacked in Chrome or Edge
 (developer mode) or as a temporary add-on in Firefox.
 
-It hooks DOM sinks (innerHTML, outerHTML, document.write,
-insertAdjacentHTML) in the page world and reports to the local Fumbo
-API at http://127.0.0.1:8090/api/dom-report, which only accepts
-in-scope hosts. Flows where location.hash, location.search or
-document.referrer data reaches a sink become high severity findings.
+It hooks DOM sinks in the page world: innerHTML, outerHTML,
+document.write/writeln, insertAdjacentHTML, eval, Function, string
+setTimeout/setInterval, location.assign/replace, jQuery.html, and
+postMessage listeners whose handler never checks event.origin. Sources
+tracked: location.hash, location.search, document.referrer,
+document.URL, window.name and postMessage data. Reports go to the local
+Fumbo API at http://127.0.0.1:8090/api/dom-report, which only accepts
+in-scope hosts. Tainted flows become high severity findings.
 
-Honest limits: hooks cover the sinks above only, taint tracking is
-substring based, and it has not been tested in a real browser by the
-build pipeline. The same code is available as an injectable snippet:
-fumbo dom snippet
+Honest limits: taint tracking is substring based. The same code as an
+injectable snippet (`fumbo dom snippet`) is proven live in headless
+Chrome, hash and postMessage flows included. Loading this MV3 extension
+itself is not yet proven in a real browser, because the headless shell
+used in the sandbox ignores extensions.

@@ -119,7 +119,10 @@ impl CdpClient {
             if let Some(pos) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
                 let head = String::from_utf8_lossy(&buffer[..pos]).into_owned();
                 if !head.contains("101") {
-                    return Err(anyhow!("CDP websocket upgrade failed: {}", head.lines().next().unwrap_or("")));
+                    return Err(anyhow!(
+                        "CDP websocket upgrade failed: {}",
+                        head.lines().next().unwrap_or("")
+                    ));
                 }
                 buffer.drain(..pos + 4);
                 break;
@@ -180,9 +183,8 @@ impl CdpClient {
 
 async fn http_get_json(host: &str, port: u16, path: &str) -> Result<serde_json::Value> {
     let mut stream = TcpStream::connect((host, port)).await?;
-    let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n"
-    );
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await?;
     let mut raw: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 8192];
@@ -272,9 +274,9 @@ async fn browser_crawl_inner(
     let ws_url = targets
         .as_array()
         .and_then(|items| {
-            items.iter().find_map(|t| {
-                t["webSocketDebuggerUrl"].as_str().map(|s| s.to_string())
-            })
+            items
+                .iter()
+                .find_map(|t| t["webSocketDebuggerUrl"].as_str().map(|s| s.to_string()))
         })
         .ok_or_else(|| anyhow!("no debuggable page target from Chrome"))?;
     let mut cdp = CdpClient::connect(&ws_url).await?;
@@ -309,7 +311,9 @@ async fn browser_crawl_inner(
             )
             .await;
         if let Err(e) = nav {
-            outcome.errors.push(format!("{}: {e:#}", url.to_url_string()));
+            outcome
+                .errors
+                .push(format!("{}: {e:#}", url.to_url_string()));
             continue;
         }
         tokio::time::sleep(Duration::from_millis(options.wait_ms.max(100))).await;
@@ -325,7 +329,9 @@ async fn browser_crawl_inner(
         let rendered = match evaluated {
             Ok(result) => result["result"]["value"].as_str().unwrap_or("").to_string(),
             Err(e) => {
-                outcome.errors.push(format!("{}: {e:#}", url.to_url_string()));
+                outcome
+                    .errors
+                    .push(format!("{}: {e:#}", url.to_url_string()));
                 continue;
             }
         };

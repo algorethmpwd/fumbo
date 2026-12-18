@@ -57,7 +57,13 @@ impl Store {
         Ok(())
     }
 
-    pub fn oast_record(&self, token: &str, protocol: &str, source_ip: &str, detail: &str) -> Result<i64> {
+    pub fn oast_record(
+        &self,
+        token: &str,
+        protocol: &str,
+        source_ip: &str,
+        detail: &str,
+    ) -> Result<i64> {
         self.conn().execute(
             "INSERT INTO oast_interactions (ts,token,protocol,source_ip,detail) VALUES (?1,?2,?3,?4,?5)",
             params![now_secs(), token, protocol, source_ip, detail.chars().take(1000).collect::<String>()],
@@ -65,19 +71,29 @@ impl Store {
         Ok(self.conn().last_insert_rowid())
     }
 
-    pub fn oast_interactions(&self, token: Option<&str>, limit: i64) -> Result<Vec<OastInteraction>> {
+    pub fn oast_interactions(
+        &self,
+        token: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<OastInteraction>> {
         let mut stmt = self.conn().prepare(
             "SELECT id,ts,token,protocol,source_ip,detail FROM oast_interactions
              WHERE (?1 IS NULL OR token = ?1) ORDER BY id DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![token, limit.clamp(1, 1000)], |row| {
             Ok(OastInteraction {
-                id: row.get(0)?, ts: row.get(1)?, token: row.get(2)?,
-                protocol: row.get(3)?, source_ip: row.get(4)?, detail: row.get(5)?,
+                id: row.get(0)?,
+                ts: row.get(1)?,
+                token: row.get(2)?,
+                protocol: row.get(3)?,
+                source_ip: row.get(4)?,
+                detail: row.get(5)?,
             })
         })?;
         let mut out = Vec::new();
-        for row in rows { out.push(row?); }
+        for row in rows {
+            out.push(row?);
+        }
         Ok(out)
     }
 
@@ -90,8 +106,17 @@ impl Store {
         Ok(count > 0)
     }
 
-    pub fn ws_add_frame(&self, history_id: i64, direction: &str, opcode: i64, payload: &[u8]) -> Result<i64> {
-        let text = String::from_utf8_lossy(payload).chars().take(4000).collect::<String>();
+    pub fn ws_add_frame(
+        &self,
+        history_id: i64,
+        direction: &str,
+        opcode: i64,
+        payload: &[u8],
+    ) -> Result<i64> {
+        let text = String::from_utf8_lossy(payload)
+            .chars()
+            .take(4000)
+            .collect::<String>();
         self.conn().execute(
             "INSERT INTO ws_frames (ts,history_id,direction,opcode,payload,length) VALUES (?1,?2,?3,?4,?5,?6)",
             params![now_secs(), history_id, direction, opcode, text, payload.len() as i64],
@@ -106,19 +131,38 @@ impl Store {
         )?;
         let rows = stmt.query_map(params![history_id, limit.clamp(1, 1000)], |row| {
             Ok(WsFrame {
-                id: row.get(0)?, ts: row.get(1)?, history_id: row.get(2)?,
-                direction: row.get(3)?, opcode: row.get(4)?, payload: row.get(5)?, length: row.get(6)?,
+                id: row.get(0)?,
+                ts: row.get(1)?,
+                history_id: row.get(2)?,
+                direction: row.get(3)?,
+                opcode: row.get(4)?,
+                payload: row.get(5)?,
+                length: row.get(6)?,
             })
         })?;
         let mut out = Vec::new();
-        for row in rows { out.push(row?); }
+        for row in rows {
+            out.push(row?);
+        }
         Ok(out)
     }
 
-    pub fn dom_add_report(&self, page_url: &str, sink: &str, source: &str, detail: &str) -> Result<i64> {
+    pub fn dom_add_report(
+        &self,
+        page_url: &str,
+        sink: &str,
+        source: &str,
+        detail: &str,
+    ) -> Result<i64> {
         self.conn().execute(
             "INSERT INTO dom_reports (ts,page_url,sink,source,detail) VALUES (?1,?2,?3,?4,?5)",
-            params![now_secs(), page_url, sink, source, detail.chars().take(1000).collect::<String>()],
+            params![
+                now_secs(),
+                page_url,
+                sink,
+                source,
+                detail.chars().take(1000).collect::<String>()
+            ],
         )?;
         Ok(self.conn().last_insert_rowid())
     }
@@ -129,12 +173,18 @@ impl Store {
         )?;
         let rows = stmt.query_map(params![limit.clamp(1, 1000)], |row| {
             Ok(DomReport {
-                id: row.get(0)?, ts: row.get(1)?, page_url: row.get(2)?,
-                sink: row.get(3)?, source: row.get(4)?, detail: row.get(5)?,
+                id: row.get(0)?,
+                ts: row.get(1)?,
+                page_url: row.get(2)?,
+                sink: row.get(3)?,
+                source: row.get(4)?,
+                detail: row.get(5)?,
             })
         })?;
         let mut out = Vec::new();
-        for row in rows { out.push(row?); }
+        for row in rows {
+            out.push(row?);
+        }
         Ok(out)
     }
 }

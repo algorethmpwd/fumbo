@@ -92,7 +92,16 @@ pub async fn run_intruder(
             match (outcome, req) {
                 (Ok(resp), Some(req)) => {
                     let history_id = store
-                        .add_history("intruder", &scheme, &host, port, &req, Some(&resp), duration_ms, &attack_id)
+                        .add_history(
+                            "intruder",
+                            &scheme,
+                            &host,
+                            port,
+                            &req,
+                            Some(&resp),
+                            duration_ms,
+                            &attack_id,
+                        )
                         .unwrap_or(0);
                     let length = resp.body.len() as i64;
                     let _ = store.add_intruder_result(
@@ -106,9 +115,25 @@ pub async fn run_intruder(
                 }
                 (Err(e), Some(req)) => {
                     let history_id = store
-                        .add_history("intruder", &scheme, &host, port, &req, None, duration_ms, &format!("{attack_id} error: {e}"))
+                        .add_history(
+                            "intruder",
+                            &scheme,
+                            &host,
+                            port,
+                            &req,
+                            None,
+                            duration_ms,
+                            &format!("{attack_id} error: {e}"),
+                        )
                         .unwrap_or(0);
-                    let _ = store.add_intruder_result(&attack_id, &values, None, 0, duration_ms, history_id);
+                    let _ = store.add_intruder_result(
+                        &attack_id,
+                        &values,
+                        None,
+                        0,
+                        duration_ms,
+                        history_id,
+                    );
                 }
                 _ => {}
             }

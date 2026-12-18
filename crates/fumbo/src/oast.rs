@@ -49,7 +49,8 @@ pub async fn serve_http(listener: TcpListener, state: Arc<AppState>) -> Result<(
             let method = parts.next().unwrap_or("GET").to_string();
             let path = parts.next().unwrap_or("/").to_string();
             // Host header may carry <token>.<domain> for SSRF-by-host.
-            let host = text.lines()
+            let host = text
+                .lines()
                 .find(|l| l.to_lowercase().starts_with("host:"))
                 .map(|l| l[5..].trim().to_string())
                 .unwrap_or_default();
@@ -65,8 +66,12 @@ pub async fn serve_http(listener: TcpListener, state: Arc<AppState>) -> Result<(
                     "{method} {path} host={host} from {addr}\n{}",
                     text.lines().take(12).collect::<Vec<_>>().join("\n")
                 );
-                let _ = state.store.lock().unwrap()
-                    .oast_record(&token, "http", &addr.ip().to_string(), &detail);
+                let _ = state.store.lock().unwrap().oast_record(
+                    &token,
+                    "http",
+                    &addr.ip().to_string(),
+                    &detail,
+                );
             }
             let body = "fumbo oast\n";
             let resp = format!(
@@ -114,6 +119,21 @@ pub fn dns_response(query: &[u8]) -> Option<(String, Vec<u8>)> {
     Some((qname, resp))
 }
 
+/// Build a DNS A query for qname (used by tests and self-checks).
+pub fn dns_query(id: u16, qname: &str) -> Vec<u8> {
+    let mut q = Vec::new();
+    q.extend_from_slice(&id.to_be_bytes());
+    q.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
+    for label in qname.trim_end_matches('.').split('.') {
+        let label = &label.as_bytes()[..label.len().min(63)];
+        q.push(label.len() as u8);
+        q.extend_from_slice(label);
+    }
+    q.push(0);
+    q.extend_from_slice(&[0, 1, 0, 1]); // A, IN
+    q
+}
+
 pub async fn serve_dns(socket: UdpSocket, state: Arc<AppState>) -> Result<()> {
     let mut buf = vec![0u8; 2048];
     loop {
@@ -122,7 +142,9 @@ pub async fn serve_dns(socket: UdpSocket, state: Arc<AppState>) -> Result<()> {
             let token = token_from_qname(&qname);
             if !token.is_empty() {
                 let _ = state.store.lock().unwrap().oast_record(
-                    &token, "dns", &addr.ip().to_string(),
+                    &token,
+                    "dns",
+                    &addr.ip().to_string(),
                     &format!("DNS query {qname} from {addr}"),
                 );
             }
@@ -130,7 +152,6 @@ pub async fn serve_dns(socket: UdpSocket, state: Arc<AppState>) -> Result<()> {
         }
     }
 }
-
 
 /// Basic SMTP OAST listener: greets, accepts one message, records the
 /// token from the recipient address (<token>@domain) plus subject/body
@@ -154,16 +175,15 @@ async fn smtp_session(
     use tokio::io::AsyncBufReadExt;
     let (read_half, mut write_half) = stream.split();
     let mut lines = tokio::io::BufReader::new(read_half).lines();
-    write_half.write_all(b"220 fumbo oast smtp ready\r\n").await?;
+    write_half
+        .write_all(b"220 fumbo oast smtp ready\r\n")
+        .await?;
     let mut token = String::new();
     let mut detail = String::new();
     let mut in_data = false;
     loop {
-        let line = match tokio::time::timeout(
-            std::time::Duration::from_secs(30),
-            lines.next_line(),
-        )
-        .await
+        let line = match tokio::time::timeout(std::time::Duration::from_secs(30), lines.next_line())
+            .await
         {
             Ok(Ok(Some(line))) => line,
             _ => break,
@@ -248,5 +268,65 @@ mod tests {
         assert_eq!(token_from_qname(&qname), "abc123token");
         assert_eq!(&resp[resp.len() - 4..], &[127, 0, 0, 1]);
         assert_eq!(token_from_path("/deadbeefcafe/ssrf?x=1"), "deadbeefcafe");
+    }
+
+    #[test]
+    fn dns_query_roundtrip_and_malformed() {
+        let q = dns_query(0x4242, "tok123456.oast.example.com");
+        let (qname, resp) = dns_response(&q).unwrap();
+        assert_eq!(qname, "tok123456.oast.example.com");
+        assert_eq!(&resp[0..2], &[0x42, 0x42]);
+        assert_eq!(resp[2], 0x81);
+        // Malformed packets are refused, never panic.
+        assert!(dns_response(&[]).is_none());
+        assert!(dns_response(&[0u8; 11]).is_none());
+        assert!(dns_response(&q[..16]).is_none());
+        let mut bad = q.clone();
+        bad[12] = 250; // label longer than packet
+        assert!(dns_response(&bad).is_none());
+    }
+
+    /// Live UDP loopback. Some sandboxes block UDP sends with EPERM, so
+    /// this is ignored by default. Run on a real machine with:
+    /// cargo test -- --ignored dns_live_loopback
+    #[tokio::test]
+    #[ignore = "needs UDP loopback; sandbox may block with EPERM"]
+    async fn dns_live_loopback() {
+        use crate::state::{AppState, OutOfScope};
+        let dir = std::env::temp_dir().join(format!("fumbo-dns-ca-{}", std::process::id()));
+        crate::ca::install_crypto_provider();
+        let ca = crate::ca::Ca::load_or_create(&dir).unwrap();
+        let state = AppState::new(
+            fumbo_core::Store::open_memory().unwrap(),
+            ca,
+            OutOfScope::Refuse,
+            false,
+        )
+        .unwrap();
+        let token = new_token(&state, "dns-live-test").unwrap();
+        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = socket.local_addr().unwrap();
+        tokio::spawn(serve_dns(socket, state.clone()));
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client
+            .send_to(&dns_query(7, &format!("{token}.oast.test")), addr)
+            .await
+            .unwrap();
+        let mut buf = [0u8; 512];
+        let (n, _) = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            client.recv_from(&mut buf),
+        )
+        .await
+        .expect("dns reply timeout")
+        .unwrap();
+        assert!(n > 12);
+        let hits = state
+            .store
+            .lock()
+            .unwrap()
+            .oast_interactions(None, 10)
+            .unwrap();
+        assert!(hits.iter().any(|h| h.protocol == "dns" && h.token == token));
     }
 }

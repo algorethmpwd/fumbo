@@ -106,7 +106,8 @@ async fn hunt_approve_inner(
     if hunt.status != "running" {
         return Err(anyhow!(
             "hunt {} is {} (kill switch or done); proposal not run",
-            hunt.id, hunt.status
+            hunt.id,
+            hunt.status
         ));
     }
     let remaining = hunt.budget - hunt.spent;
@@ -193,11 +194,12 @@ async fn hunt_approve_inner(
 }
 
 pub fn hunt_reject(state: &Arc<AppState>, proposal_id: i64, actor: &str) -> Result<()> {
-    state
-        .store
-        .lock()
-        .unwrap()
-        .hunt_proposal_set(proposal_id, "rejected", "rejected by human", actor)
+    state.store.lock().unwrap().hunt_proposal_set(
+        proposal_id,
+        "rejected",
+        "rejected by human",
+        actor,
+    )
 }
 
 pub fn hunt_kill(state: &Arc<AppState>, hunt_id: i64, actor: &str) -> Result<()> {

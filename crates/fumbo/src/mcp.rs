@@ -23,7 +23,10 @@ pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
         };
         let id = request.get("id").cloned();
         let method = request["method"].as_str().unwrap_or("");
-        let params = request.get("params").cloned().unwrap_or(serde_json::json!({}));
+        let params = request
+            .get("params")
+            .cloned()
+            .unwrap_or(serde_json::json!({}));
         let response = match method {
             "initialize" => Some(serde_json::json!({
                 "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2024-11-05"),
@@ -34,7 +37,10 @@ pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
             "tools/list" => Some(serde_json::json!({"tools": tool_definitions()})),
             "tools/call" => {
                 let name = params["name"].as_str().unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or(serde_json::json!({}));
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or(serde_json::json!({}));
                 match call_tool(&state, name, &args).await {
                     Ok(text) => Some(serde_json::json!({
                         "content": [{"type": "text", "text": text}],
@@ -194,9 +200,12 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         "send_repeater" => {
             let scheme = args["scheme"].as_str().unwrap_or("https");
             let host = args["host"].as_str().unwrap_or("");
-            let port = args["port"].as_u64().unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
+            let port = args["port"]
+                .as_u64()
+                .unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
             let raw = args["raw"].as_str().unwrap_or("");
-            let outcome = tools::send_repeater(state, scheme, host, port, raw, "mcp-repeater").await?;
+            let outcome =
+                tools::send_repeater(state, scheme, host, port, raw, "mcp-repeater").await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "run_intruder" => {
@@ -211,22 +220,38 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                     sets.iter()
                         .map(|set| {
                             set.as_array()
-                                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                        .collect()
+                                })
                                 .unwrap_or_default()
                         })
                         .collect()
                 })
                 .unwrap_or_default();
             let concurrency = args["concurrency"].as_u64().unwrap_or(10) as usize;
-            let outcome =
-                tools::run_intruder(state, &scheme, &host, port, &raw, mode, payload_sets, concurrency)
-                    .await?;
+            let outcome = tools::run_intruder(
+                state,
+                &scheme,
+                &host,
+                port,
+                &raw,
+                mode,
+                payload_sets,
+                concurrency,
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "set_scope" => {
             let patterns: Vec<String> = args["scope"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             state.set_scope(Scope::new(patterns))?;
             Ok(format!("scope set to {:?}", state.scope().patterns))
@@ -237,8 +262,13 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         )?),
 
         "crawl" => {
-            let seeds: Vec<String> = args["seeds"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let seeds: Vec<String> = args["seeds"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let options = scanner::CrawlOptions {
                 seeds,
@@ -250,33 +280,58 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             };
             let outcome = scanner::crawl(state, &options).await?;
             let passive = scanner::run_passive(state, 5000).ok();
-            Ok(serde_json::to_string_pretty(&serde_json::json!({"crawl": outcome, "passive": passive}))?)
+            Ok(serde_json::to_string_pretty(
+                &serde_json::json!({"crawl": outcome, "passive": passive}),
+            )?)
         }
         "scan_passive" => {
             let outcome = scanner::run_passive(state, args["limit"].as_i64().unwrap_or(5000))?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "scan_active" => {
-            let budget = args["budget"].as_u64()
+            let budget = args["budget"]
+                .as_u64()
                 .ok_or_else(|| anyhow::anyhow!("budget is required for active scanning"))?;
-            let urls: Vec<String> = args["urls"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let urls: Vec<String> = args["urls"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
-            let checks: Vec<String> = args["checks"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let checks: Vec<String> = args["checks"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
-            let outcome = scanner::run_active(state, &scanner::ActiveOptions {
-                urls, checks, budget: budget as usize,
-                delay_ms: args["delay_ms"].as_u64().unwrap_or(0),
-                param: args["param"].as_str().map(|s| s.to_string()),
-                oast_base: args["oast_base"].as_str().map(|s| s.to_string()),
-            }).await?;
+            let outcome = scanner::run_active(
+                state,
+                &scanner::ActiveOptions {
+                    urls,
+                    checks,
+                    budget: budget as usize,
+                    delay_ms: args["delay_ms"].as_u64().unwrap_or(0),
+                    param: args["param"].as_str().map(|s| s.to_string()),
+                    oast_base: args["oast_base"].as_str().map(|s| s.to_string()),
+                },
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "discover" => {
             let words: Vec<String> = match args["words"].as_array() {
-                Some(a) if !a.is_empty() => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
-                _ => scanner::BUILTIN_WORDLIST.iter().map(|w| w.to_string()).collect(),
+                Some(a) if !a.is_empty() => a
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect(),
+                _ => scanner::BUILTIN_WORDLIST
+                    .iter()
+                    .map(|w| w.to_string())
+                    .collect(),
             };
             let outcome = scanner::discover(
                 state,
@@ -284,17 +339,24 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 &words,
                 args["concurrency"].as_u64().unwrap_or(10) as usize,
                 args["delay_ms"].as_u64().unwrap_or(0),
-            ).await?;
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "list_issues" => {
             let findings = state.store.lock().unwrap().findings(
-                args["severity"].as_str(), args["host"].as_str(),
-                args["limit"].as_i64().unwrap_or(200))?;
+                args["severity"].as_str(),
+                args["host"].as_str(),
+                args["limit"].as_i64().unwrap_or(200),
+            )?;
             Ok(serde_json::to_string_pretty(&findings)?)
         }
         "sitemap" => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             let tree = state.store.lock().unwrap().sitemap_tree()?;
             Ok(serde_json::to_string_pretty(&tree)?)
         }
@@ -304,7 +366,8 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 args["history_id"].as_i64().unwrap_or(0),
                 args["note"].as_str().unwrap_or(""),
                 args["color"].as_str().unwrap_or(""),
-                args["tags"].as_str().unwrap_or(""))?;
+                args["tags"].as_str().unwrap_or(""),
+            )?;
             Ok(format!("organizer item #{id} saved"))
         }
         "organizer_list" => {
@@ -317,22 +380,42 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         }
         "ai_triage" => {
             let id = args["issue_id"].as_i64().unwrap_or(0);
-            let finding = state.store.lock().unwrap().finding_one(id)?
+            let finding = state
+                .store
+                .lock()
+                .unwrap()
+                .finding_one(id)?
                 .ok_or_else(|| anyhow::anyhow!("issue {id} not found"))?;
-            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::triage_prompt(&finding)).await
+            ai::chat(
+                &ai::load_config(),
+                ai::SYSTEM_PROMPT,
+                &ai::triage_prompt(&finding),
+            )
+            .await
         }
         "ai_suggest_sitemap" => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             let tree = state.store.lock().unwrap().sitemap_tree()?;
-            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::sitemap_prompt(&tree.to_string())).await
+            ai::chat(
+                &ai::load_config(),
+                ai::SYSTEM_PROMPT,
+                &ai::sitemap_prompt(&tree.to_string()),
+            )
+            .await
         }
         "oast_token" => {
             let token = crate::oast::new_token(state, args["note"].as_str().unwrap_or("mcp"))?;
             Ok(token)
         }
         "oast_interactions" => {
-            let items = state.store.lock().unwrap()
-                .oast_interactions(args["token"].as_str(), args["limit"].as_i64().unwrap_or(100))?;
+            let items = state.store.lock().unwrap().oast_interactions(
+                args["token"].as_str(),
+                args["limit"].as_i64().unwrap_or(100),
+            )?;
             Ok(serde_json::to_string_pretty(&items)?)
         }
         "report" => {
@@ -349,39 +432,62 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             let requests = fumbo_core::apispec::parse_api_spec(
                 args["text"].as_str().unwrap_or(""),
                 args["kind"].as_str().unwrap_or("auto"),
-                args["base"].as_str())?;
+                args["base"].as_str(),
+            )?;
             let outcome = crate::scanner3::import_api(
-                state, requests,
+                state,
+                requests,
                 args["send"].as_bool().unwrap_or(false),
-                args["budget"].as_u64().unwrap_or(100) as usize).await?;
+                args["budget"].as_u64().unwrap_or(100) as usize,
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "graphql_check" => {
             let budget = args["budget"].as_u64().unwrap_or(0) as usize;
-            if budget == 0 { return Err(anyhow::anyhow!("budget is required")); }
-            let outcome = crate::scanner3::graphql_check(
-                state, args["url"].as_str().unwrap_or(""), budget).await?;
+            if budget == 0 {
+                return Err(anyhow::anyhow!("budget is required"));
+            }
+            let outcome =
+                crate::scanner3::graphql_check(state, args["url"].as_str().unwrap_or(""), budget)
+                    .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "param_mine" => {
             let budget = args["budget"].as_u64().unwrap_or(0) as usize;
-            if budget == 0 { return Err(anyhow::anyhow!("budget is required")); }
+            if budget == 0 {
+                return Err(anyhow::anyhow!("budget is required"));
+            }
             let outcome = crate::scanner3::param_mine(
-                state, args["url"].as_str().unwrap_or(""), budget,
-                args["delay_ms"].as_u64().unwrap_or(0)).await?;
+                state,
+                args["url"].as_str().unwrap_or(""),
+                budget,
+                args["delay_ms"].as_u64().unwrap_or(0),
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "ws_frames" => {
-            let frames = state.store.lock().unwrap()
-                .ws_frames(args["history_id"].as_i64(), args["limit"].as_i64().unwrap_or(100))?;
+            let frames = state.store.lock().unwrap().ws_frames(
+                args["history_id"].as_i64(),
+                args["limit"].as_i64().unwrap_or(100),
+            )?;
             Ok(serde_json::to_string_pretty(&frames)?)
         }
         "ai_hunt_suggest" => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             let issues = state.store.lock().unwrap().findings(None, None, 200)?;
             let tree = state.store.lock().unwrap().sitemap_tree()?;
-            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT,
-                &ai::hunt_prompt(&serde_json::to_string(&issues)?, &tree.to_string())).await
+            ai::chat(
+                &ai::load_config(),
+                ai::SYSTEM_PROMPT,
+                &ai::hunt_prompt(&serde_json::to_string(&issues)?, &tree.to_string()),
+            )
+            .await
         }
         "ai_explain" => {
             let id = args["id"].as_i64().unwrap_or(0);
@@ -391,7 +497,12 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 .unwrap()
                 .history_one(id)?
                 .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
-            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::explain_prompt(&entry)).await
+            ai::chat(
+                &ai::load_config(),
+                ai::SYSTEM_PROMPT,
+                &ai::explain_prompt(&entry),
+            )
+            .await
         }
         "hunt_start" => {
             let id = state.store.lock().unwrap().hunt_create(
@@ -401,8 +512,13 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             Ok(format!("hunt {id} started; proposals need human approval"))
         }
         "hunt_propose" => {
-            let checks: Vec<String> = args["checks"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let checks: Vec<String> = args["checks"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let id = state.store.lock().unwrap().hunt_propose(
                 args["hunt_id"].as_i64().unwrap_or(0),
@@ -413,14 +529,18 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 args["rationale"].as_str().unwrap_or(""),
                 "agent",
             )?;
-            Ok(format!("proposal {id} pending human approval; nothing sent"))
+            Ok(format!(
+                "proposal {id} pending human approval; nothing sent"
+            ))
         }
         "hunt_status" => {
             let status = hunt::hunt_status(state, args["hunt_id"].as_i64().unwrap_or(0))?;
             Ok(serde_json::to_string_pretty(&status)?)
         }
         "hunt_approve" => {
-            let result = hunt::hunt_approve(state, args["proposal_id"].as_i64().unwrap_or(0), "agent").await?;
+            let result =
+                hunt::hunt_approve(state, args["proposal_id"].as_i64().unwrap_or(0), "agent")
+                    .await?;
             Ok(serde_json::to_string_pretty(&result)?)
         }
         "hunt_kill" => {
@@ -431,7 +551,10 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             let store = state.store.lock().unwrap();
             let hits = fumbo_core::phase4::locator_search(
                 args["query"].as_str().unwrap_or(""),
-                &store.history(&HistoryFilter { limit: Some(5000), ..Default::default() })?,
+                &store.history(&HistoryFilter {
+                    limit: Some(5000),
+                    ..Default::default()
+                })?,
                 &store.findings(None, None, 10000)?,
                 &store.endpoints(None)?,
                 args["limit"].as_u64().unwrap_or(20) as usize,
@@ -440,41 +563,62 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         }
         "inspect" => {
             let id = args["id"].as_i64().unwrap_or(0);
-            let entry = state.store.lock().unwrap().history_one(id)?
+            let entry = state
+                .store
+                .lock()
+                .unwrap()
+                .history_one(id)?
                 .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
-            Ok(serde_json::to_string_pretty(&fumbo_core::phase4::inspect_entry(&entry))?)
+            Ok(serde_json::to_string_pretty(
+                &fumbo_core::phase4::inspect_entry(&entry),
+            )?)
         }
         "logger" => {
             let entries = state.store.lock().unwrap().history(&HistoryFilter {
-                limit: Some(args["limit"].as_i64().unwrap_or(100)), ..Default::default()
+                limit: Some(args["limit"].as_i64().unwrap_or(100)),
+                ..Default::default()
             })?;
             let source = args["source"].as_str();
-            let rows: Vec<_> = entries.iter()
+            let rows: Vec<_> = entries
+                .iter()
                 .filter(|e| source.map(|s| e.source == s).unwrap_or(true))
-                .map(|e| serde_json::json!({
-                    "id": e.id, "ts": e.ts, "source": e.source, "method": e.method,
-                    "host": e.host, "path": e.path, "status": e.status,
-                    "duration_ms": e.duration_ms,
-                })).collect();
+                .map(|e| {
+                    serde_json::json!({
+                        "id": e.id, "ts": e.ts, "source": e.source, "method": e.method,
+                        "host": e.host, "path": e.path, "status": e.status,
+                        "duration_ms": e.duration_ms,
+                    })
+                })
+                .collect();
             Ok(serde_json::to_string_pretty(&rows)?)
         }
         "browser_crawl" => {
-            let seeds: Vec<String> = args["seeds"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let seeds: Vec<String> = args["seeds"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
-            let outcome = cdp::browser_crawl(state, &cdp::BrowserCrawlOptions {
-                seeds,
-                max_pages: args["max_pages"].as_u64().unwrap_or(50) as usize,
-                wait_ms: args["wait_ms"].as_u64().unwrap_or(800),
-            }).await?;
+            let outcome = cdp::browser_crawl(
+                state,
+                &cdp::BrowserCrawlOptions {
+                    seeds,
+                    max_pages: args["max_pages"].as_u64().unwrap_or(50) as usize,
+                    wait_ms: args["wait_ms"].as_u64().unwrap_or(800),
+                },
+            )
+            .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
         "authz_matrix" => {
-            let budget = args["budget"].as_u64()
+            let budget = args["budget"]
+                .as_u64()
                 .ok_or_else(|| anyhow::anyhow!("budget is required"))?;
-            let outcome = scanner4::authz_matrix(
-                state, args["url"].as_str().unwrap_or(""), budget as usize,
-            ).await?;
+            let outcome =
+                scanner4::authz_matrix(state, args["url"].as_str().unwrap_or(""), budget as usize)
+                    .await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
 

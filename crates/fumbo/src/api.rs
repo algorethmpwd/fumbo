@@ -21,7 +21,9 @@ pub async fn serve_api(listener: TcpListener, state: Arc<AppState>) -> Result<()
                 // for that one endpoint only, never the whole localhost API.
                 let cors = if req.target().starts_with("/api/dom-report") {
                     "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n"
-                } else { "" };
+                } else {
+                    ""
+                };
                 let resp = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{cors}Connection: close\r\n\r\n{}",
                     body.len(),
@@ -34,7 +36,11 @@ pub async fn serve_api(listener: TcpListener, state: Arc<AppState>) -> Result<()
 }
 
 fn json(value: serde_json::Value) -> (String, String, String) {
-    ("200 OK".to_string(), "application/json".to_string(), value.to_string())
+    (
+        "200 OK".to_string(),
+        "application/json".to_string(),
+        value.to_string(),
+    )
 }
 fn err_json(message: String) -> (String, String, String) {
     (
@@ -104,7 +110,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("POST", "/api/scope") => {
             let patterns: Vec<String> = body_json["scope"]
                 .as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             match state.set_scope(Scope::new(patterns)) {
                 Ok(()) => json(serde_json::json!({"scope": state.scope().patterns})),
@@ -114,7 +124,10 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("POST", "/api/repeater") => {
             let scheme = body_json["scheme"].as_str().unwrap_or("https");
             let host = body_json["host"].as_str().unwrap_or("");
-            let port = body_json["port"].as_u64().unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
+            let port =
+                body_json["port"]
+                    .as_u64()
+                    .unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
             let raw = body_json["raw"].as_str().unwrap_or("");
             match tools::send_repeater(state, scheme, host, port, raw, "repeater").await {
                 Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
@@ -133,7 +146,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                     sets.iter()
                         .map(|set| {
                             set.as_array()
-                                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                        .collect()
+                                })
                                 .unwrap_or_default()
                         })
                         .collect()
@@ -142,7 +159,18 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let concurrency = body_json["concurrency"].as_u64().unwrap_or(10) as usize;
             match mode {
                 Ok(mode) => {
-                    match tools::run_intruder(state, &scheme, &host, port, &raw, mode, payload_sets, concurrency).await {
+                    match tools::run_intruder(
+                        state,
+                        &scheme,
+                        &host,
+                        port,
+                        &raw,
+                        mode,
+                        payload_sets,
+                        concurrency,
+                    )
+                    .await
+                    {
                         Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
                         Err(e) => err_json(format!("{e:#}")),
                     }
@@ -167,7 +195,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let part = body_json["part"].as_str().unwrap_or("all");
             let pattern = body_json["pattern"].as_str().unwrap_or("");
             let replacement = body_json["replacement"].as_str().unwrap_or("");
-            let added = state.store.lock().unwrap().add_rule(target, part, pattern, replacement);
+            let added = state
+                .store
+                .lock()
+                .unwrap()
+                .add_rule(target, part, pattern, replacement);
             match added {
                 Ok(id) => {
                     let _ = state.refresh_rules();
@@ -193,8 +225,13 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         }
 
         ("POST", "/api/crawl") => {
-            let seeds: Vec<String> = body_json["seeds"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let seeds: Vec<String> = body_json["seeds"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let options = scanner::CrawlOptions {
                 seeds,
@@ -223,14 +260,26 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let Some(budget) = body_json["budget"].as_u64() else {
                 return err_json("budget is required for active scanning".to_string());
             };
-            let urls: Vec<String> = body_json["urls"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let urls: Vec<String> = body_json["urls"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
-            let checks: Vec<String> = body_json["checks"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let checks: Vec<String> = body_json["checks"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let options = scanner::ActiveOptions {
-                urls, checks, budget: budget as usize,
+                urls,
+                checks,
+                budget: budget as usize,
                 delay_ms: body_json["delay_ms"].as_u64().unwrap_or(0),
                 param: body_json["param"].as_str().map(|s| s.to_string()),
                 oast_base: body_json["oast_base"].as_str().map(|s| s.to_string()),
@@ -243,8 +292,14 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("POST", "/api/discover") => {
             let base = body_json["base_url"].as_str().unwrap_or("");
             let words: Vec<String> = match body_json["words"].as_array() {
-                Some(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
-                None => scanner::BUILTIN_WORDLIST.iter().map(|w| w.to_string()).collect(),
+                Some(a) => a
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect(),
+                None => scanner::BUILTIN_WORDLIST
+                    .iter()
+                    .map(|w| w.to_string())
+                    .collect(),
             };
             let concurrency = body_json["concurrency"].as_u64().unwrap_or(10) as usize;
             let delay_ms = body_json["delay_ms"].as_u64().unwrap_or(0);
@@ -256,14 +311,25 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("GET", "/api/issues") => {
             let severity = query_param(&full_path, "severity");
             let host = query_param(&full_path, "host");
-            let limit = query_param(&full_path, "limit").and_then(|s| s.parse().ok()).unwrap_or(200);
-            match state.store.lock().unwrap().findings(severity.as_deref(), host.as_deref(), limit) {
+            let limit = query_param(&full_path, "limit")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(200);
+            match state
+                .store
+                .lock()
+                .unwrap()
+                .findings(severity.as_deref(), host.as_deref(), limit)
+            {
                 Ok(findings) => json(serde_json::to_value(findings).unwrap()),
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
         ("GET", "/api/sitemap") => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             match state.store.lock().unwrap().sitemap_tree() {
                 Ok(tree) => json(tree),
                 Err(e) => err_json(format!("{e:#}")),
@@ -272,8 +338,13 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("GET", "/api/organizer") => {
             let collection = query_param(&full_path, "collection");
             let store = state.store.lock().unwrap();
-            match (store.organizer_collections(), store.organizer_items(collection.as_deref())) {
-                (Ok(collections), Ok(items)) => json(serde_json::json!({"collections": collections, "items": items})),
+            match (
+                store.organizer_collections(),
+                store.organizer_items(collection.as_deref()),
+            ) {
+                (Ok(collections), Ok(items)) => {
+                    json(serde_json::json!({"collections": collections, "items": items}))
+                }
                 (Err(e), _) | (_, Err(e)) => err_json(format!("{e:#}")),
             }
         }
@@ -283,7 +354,12 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let note = body_json["note"].as_str().unwrap_or("");
             let color = body_json["color"].as_str().unwrap_or("");
             let tags = body_json["tags"].as_str().unwrap_or("");
-            match state.store.lock().unwrap().organizer_add(collection, history_id, note, color, tags) {
+            match state
+                .store
+                .lock()
+                .unwrap()
+                .organizer_add(collection, history_id, note, color, tags)
+            {
                 Ok(id) => json(serde_json::json!({"id": id})),
                 Err(e) => err_json(format!("{e:#}")),
             }
@@ -291,18 +367,24 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("GET", "/api/session") => {
             let store = state.store.lock().unwrap();
             match (store.session_config(), store.cookies()) {
-                (Ok(config), Ok(cookies)) => json(serde_json::json!({"config": config, "cookies": cookies})),
+                (Ok(config), Ok(cookies)) => {
+                    json(serde_json::json!({"config": config, "cookies": cookies}))
+                }
                 (Err(e), _) | (_, Err(e)) => err_json(format!("{e:#}")),
             }
         }
         ("POST", "/api/session") => {
-            let ids: Vec<i64> = body_json["login_history_ids"].as_array()
+            let ids: Vec<i64> = body_json["login_history_ids"]
+                .as_array()
                 .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
                 .unwrap_or_default();
             let config = fumbo_core::store2::SessionConfig {
                 login_history_ids: ids,
                 check_url: body_json["check_url"].as_str().unwrap_or("").to_string(),
-                expected_text: body_json["expected_text"].as_str().unwrap_or("").to_string(),
+                expected_text: body_json["expected_text"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
             };
             match state.store.lock().unwrap().set_session_config(&config) {
                 Ok(()) => json(serde_json::json!({"ok": true})),
@@ -318,8 +400,13 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             Err(e) => err_json(format!("{e:#}")),
         },
         ("GET", "/api/har") => {
-            let limit = query_param(&full_path, "limit").and_then(|s| s.parse().ok()).unwrap_or(5000);
-            match state.store.lock().unwrap().history(&HistoryFilter { limit: Some(limit), ..Default::default() }) {
+            let limit = query_param(&full_path, "limit")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(5000);
+            match state.store.lock().unwrap().history(&HistoryFilter {
+                limit: Some(limit),
+                ..Default::default()
+            }) {
                 Ok(mut entries) => {
                     entries.reverse();
                     json(fumbo_core::findings::har_export(&entries))
@@ -327,25 +414,40 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        ("POST", "/api/har") => {
-            match fumbo_core::findings::har_import(&body_json) {
-                Ok(exchanges) => {
-                    let store = state.store.lock().unwrap();
-                    let mut count = 0;
-                    for ex in &exchanges {
-                        if store.add_history("har-import", &ex.scheme, &ex.host, ex.port, &ex.req, ex.resp.as_ref(), ex.duration_ms, "").is_ok() {
-                            count += 1;
-                        }
+        ("POST", "/api/har") => match fumbo_core::findings::har_import(&body_json) {
+            Ok(exchanges) => {
+                let store = state.store.lock().unwrap();
+                let mut count = 0;
+                for ex in &exchanges {
+                    if store
+                        .add_history(
+                            "har-import",
+                            &ex.scheme,
+                            &ex.host,
+                            ex.port,
+                            &ex.req,
+                            ex.resp.as_ref(),
+                            ex.duration_ms,
+                            "",
+                        )
+                        .is_ok()
+                    {
+                        count += 1;
                     }
-                    json(serde_json::json!({"imported": count}))
                 }
-                Err(e) => err_json(format!("{e:#}")),
+                json(serde_json::json!({"imported": count}))
             }
-        }
+            Err(e) => err_json(format!("{e:#}")),
+        },
 
         ("GET", "/api/oast") => {
             let token = query_param(&full_path, "token");
-            match state.store.lock().unwrap().oast_interactions(token.as_deref(), 200) {
+            match state
+                .store
+                .lock()
+                .unwrap()
+                .oast_interactions(token.as_deref(), 200)
+            {
                 Ok(items) => json(serde_json::json!({"interactions": items})),
                 Err(e) => err_json(format!("{e:#}")),
             }
@@ -365,12 +467,22 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                     let scope = store.scope().map(|s| s.patterns).unwrap_or_default();
                     let data = fumbo_core::phase3::report_data(scope, findings);
                     match format.as_str() {
-                        "json" => json(serde_json::from_str::<serde_json::Value>(
-                            &fumbo_core::phase3::report_json(&data)).unwrap_or_default()),
-                        "markdown" | "md" => ("200 OK".to_string(), "text/markdown".to_string(),
-                            fumbo_core::phase3::report_markdown(&data)),
-                        _ => ("200 OK".to_string(), "text/html; charset=utf-8".to_string(),
-                            fumbo_core::phase3::report_html(&data)),
+                        "json" => json(
+                            serde_json::from_str::<serde_json::Value>(
+                                &fumbo_core::phase3::report_json(&data),
+                            )
+                            .unwrap_or_default(),
+                        ),
+                        "markdown" | "md" => (
+                            "200 OK".to_string(),
+                            "text/markdown".to_string(),
+                            fumbo_core::phase3::report_markdown(&data),
+                        ),
+                        _ => (
+                            "200 OK".to_string(),
+                            "text/html; charset=utf-8".to_string(),
+                            fumbo_core::phase3::report_html(&data),
+                        ),
                     }
                 }
                 Err(e) => err_json(format!("{e:#}")),
@@ -407,7 +519,14 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             if budget == 0 {
                 return err_json("budget is required".to_string());
             }
-            match scanner3::param_mine(state, url, budget, body_json["delay_ms"].as_u64().unwrap_or(0)).await {
+            match scanner3::param_mine(
+                state,
+                url,
+                budget,
+                body_json["delay_ms"].as_u64().unwrap_or(0),
+            )
+            .await
+            {
                 Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
                 Err(e) => err_json(format!("{e:#}")),
             }
@@ -419,12 +538,10 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        ("GET", "/api/dom") => {
-            match state.store.lock().unwrap().dom_reports(200) {
-                Ok(reports) => json(serde_json::json!({"reports": reports})),
-                Err(e) => err_json(format!("{e:#}")),
-            }
-        }
+        ("GET", "/api/dom") => match state.store.lock().unwrap().dom_reports(200) {
+            Ok(reports) => json(serde_json::json!({"reports": reports})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("OPTIONS", "/api/dom-report") => json(serde_json::json!({"ok": true})),
         ("POST", "/api/dom-report") => {
             let page_url = body_json["page_url"].as_str().unwrap_or("");
@@ -432,7 +549,9 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let source = body_json["source"].as_str().unwrap_or("");
             let detail = body_json["detail"].as_str().unwrap_or("");
             // Only accept reports for in-scope hosts (or empty scope learning mode).
-            let host = fumbo_core::web::Url::parse(page_url).map(|u| u.host).unwrap_or_default();
+            let host = fumbo_core::web::Url::parse(page_url)
+                .map(|u| u.host)
+                .unwrap_or_default();
             if !state.proxy_in_scope(&host) {
                 return err_json(format!("page host {host} is out of scope"));
             }
@@ -460,8 +579,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("POST", "/api/poc/csrf") => {
             let id = body_json["history_id"].as_i64().unwrap_or(0);
             match state.store.lock().unwrap().history_one(id) {
-                Ok(Some(entry)) => ("200 OK".to_string(), "text/html; charset=utf-8".to_string(),
-                    fumbo_core::phase3::csrf_poc(&entry)),
+                Ok(Some(entry)) => (
+                    "200 OK".to_string(),
+                    "text/html; charset=utf-8".to_string(),
+                    fumbo_core::phase3::csrf_poc(&entry),
+                ),
                 Ok(None) => err_json(format!("history id {id} not found")),
                 Err(e) => err_json(format!("{e:#}")),
             }
@@ -470,19 +592,24 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         ("GET", "/api/search") => {
             let query = query_param(&full_path, "q").unwrap_or_default();
             let store = state.store.lock().unwrap();
-            match (store.history(&HistoryFilter { limit: Some(5000), ..Default::default() }),
-                   store.findings(None, None, 10000), store.endpoints(None)) {
+            match (
+                store.history(&HistoryFilter {
+                    limit: Some(5000),
+                    ..Default::default()
+                }),
+                store.findings(None, None, 10000),
+                store.endpoints(None),
+            ) {
                 (Ok(history), Ok(findings), Ok(endpoints)) => json(
-                    fumbo_core::phase4::locator_search(&query, &history, &findings, &endpoints, 50)),
+                    fumbo_core::phase4::locator_search(&query, &history, &findings, &endpoints, 50),
+                ),
                 _ => err_json("search failed".to_string()),
             }
         }
-        ("GET", "/api/searches") => {
-            match state.store.lock().unwrap().saved_searches() {
-                Ok(searches) => json(serde_json::to_value(searches).unwrap()),
-                Err(e) => err_json(format!("{e:#}")),
-            }
-        }
+        ("GET", "/api/searches") => match state.store.lock().unwrap().saved_searches() {
+            Ok(searches) => json(serde_json::to_value(searches).unwrap()),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("POST", "/api/searches") => {
             let name = body_json["name"].as_str().unwrap_or("");
             let query = body_json["query"].as_str().unwrap_or("");
@@ -493,27 +620,34 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         }
         ("GET", "/api/logger") => {
             let source = query_param(&full_path, "source");
-            let limit: i64 = query_param(&full_path, "limit").and_then(|v| v.parse().ok()).unwrap_or(200);
-            match state.store.lock().unwrap().history(&HistoryFilter { limit: Some(limit), ..Default::default() }) {
+            let limit: i64 = query_param(&full_path, "limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(200);
+            match state.store.lock().unwrap().history(&HistoryFilter {
+                limit: Some(limit),
+                ..Default::default()
+            }) {
                 Ok(entries) => {
-                    let rows: Vec<serde_json::Value> = entries.iter()
+                    let rows: Vec<serde_json::Value> = entries
+                        .iter()
                         .filter(|e| source.as_deref().map(|s| e.source == s).unwrap_or(true))
-                        .map(|e| serde_json::json!({
-                            "id": e.id, "ts": e.ts, "source": e.source, "method": e.method,
-                            "scheme": e.scheme, "host": e.host, "port": e.port, "path": e.path,
-                            "status": e.status, "duration_ms": e.duration_ms,
-                        })).collect();
+                        .map(|e| {
+                            serde_json::json!({
+                                "id": e.id, "ts": e.ts, "source": e.source, "method": e.method,
+                                "scheme": e.scheme, "host": e.host, "port": e.port, "path": e.path,
+                                "status": e.status, "duration_ms": e.duration_ms,
+                            })
+                        })
+                        .collect();
                     json(serde_json::to_value(rows).unwrap())
                 }
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        ("GET", "/api/hunt") => {
-            match state.store.lock().unwrap().hunts(50) {
-                Ok(hunts) => json(serde_json::to_value(hunts).unwrap()),
-                Err(e) => err_json(format!("{e:#}")),
-            }
-        }
+        ("GET", "/api/hunt") => match state.store.lock().unwrap().hunts(50) {
+            Ok(hunts) => json(serde_json::to_value(hunts).unwrap()),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("POST", "/api/hunt") => {
             let goal = body_json["goal"].as_str().unwrap_or("");
             let budget = body_json["budget"].as_i64().unwrap_or(0);
@@ -524,8 +658,13 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         }
         ("POST", "/api/hunt/propose") => {
             let hunt_id = body_json["hunt_id"].as_i64().unwrap_or(0);
-            let checks: Vec<String> = body_json["checks"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let checks: Vec<String> = body_json["checks"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             match state.store.lock().unwrap().hunt_propose(
                 hunt_id,
@@ -536,7 +675,9 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 body_json["rationale"].as_str().unwrap_or(""),
                 body_json["actor"].as_str().unwrap_or("agent"),
             ) {
-                Ok(id) => json(serde_json::json!({"ok": true, "proposal_id": id, "status": "pending"})),
+                Ok(id) => {
+                    json(serde_json::json!({"ok": true, "proposal_id": id, "status": "pending"}))
+                }
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
@@ -592,7 +733,19 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                     let store = state.store.lock().unwrap();
                     let mut count = 0;
                     for ex in &exchanges {
-                        if store.add_history(&format!("{kind}-import"), &ex.scheme, &ex.host, ex.port, &ex.req, ex.resp.as_ref(), ex.duration_ms, "").is_ok() {
+                        if store
+                            .add_history(
+                                &format!("{kind}-import"),
+                                &ex.scheme,
+                                &ex.host,
+                                ex.port,
+                                &ex.req,
+                                ex.resp.as_ref(),
+                                ex.duration_ms,
+                                "",
+                            )
+                            .is_ok()
+                        {
                             count += 1;
                         }
                     }
@@ -602,18 +755,29 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             }
         }
         ("GET", "/api/export/burp-xml") => {
-            match state.store.lock().unwrap().history(&HistoryFilter { limit: Some(5000), ..Default::default() }) {
+            match state.store.lock().unwrap().history(&HistoryFilter {
+                limit: Some(5000),
+                ..Default::default()
+            }) {
                 Ok(mut entries) => {
                     entries.reverse();
-                    ("200 OK".to_string(), "application/xml".to_string(),
-                     fumbo_core::phase4::burp_xml_export(&entries))
+                    (
+                        "200 OK".to_string(),
+                        "application/xml".to_string(),
+                        fumbo_core::phase4::burp_xml_export(&entries),
+                    )
                 }
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
         ("POST", "/api/browser-crawl") => {
-            let seeds: Vec<String> = body_json["seeds"].as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            let seeds: Vec<String> = body_json["seeds"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
                 .unwrap_or_default();
             let options = cdp::BrowserCrawlOptions {
                 seeds,
@@ -633,12 +797,10 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        ("GET", "/api/session/users") => {
-            match state.store.lock().unwrap().session_users() {
-                Ok(users) => json(serde_json::to_value(users).unwrap()),
-                Err(e) => err_json(format!("{e:#}")),
-            }
-        }
+        ("GET", "/api/session/users") => match state.store.lock().unwrap().session_users() {
+            Ok(users) => json(serde_json::to_value(users).unwrap()),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("POST", "/api/session/users") => {
             match state.store.lock().unwrap().session_user_add(
                 body_json["name"].as_str().unwrap_or(""),
@@ -649,19 +811,26 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        ("GET", "/api/session/token-rules") => {
-            match state.store.lock().unwrap().token_rules() {
-                Ok(rules) => json(serde_json::to_value(rules).unwrap()),
-                Err(e) => err_json(format!("{e:#}")),
-            }
-        }
+        ("GET", "/api/session/token-rules") => match state.store.lock().unwrap().token_rules() {
+            Ok(rules) => json(serde_json::to_value(rules).unwrap()),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("POST", "/api/session/token-rules") => {
             let rule = fumbo_core::phase4::TokenRule {
                 name: body_json["name"].as_str().unwrap_or("token").to_string(),
                 kind: body_json["kind"].as_str().unwrap_or("jsonpath").to_string(),
-                pattern: body_json["pattern"].as_str().unwrap_or("access_token").to_string(),
-                header_name: body_json["header_name"].as_str().unwrap_or("Authorization").to_string(),
-                header_template: body_json["header_template"].as_str().unwrap_or("Bearer {token}").to_string(),
+                pattern: body_json["pattern"]
+                    .as_str()
+                    .unwrap_or("access_token")
+                    .to_string(),
+                header_name: body_json["header_name"]
+                    .as_str()
+                    .unwrap_or("Authorization")
+                    .to_string(),
+                header_template: body_json["header_template"]
+                    .as_str()
+                    .unwrap_or("Bearer {token}")
+                    .to_string(),
             };
             match state.store.lock().unwrap().token_rule_add(&rule) {
                 Ok(id) => json(serde_json::json!({"ok": true, "id": id})),
@@ -670,19 +839,30 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         }
         ("POST", "/api/poc/cors") => {
             let url = body_json["url"].as_str().unwrap_or("");
-            ("200 OK".to_string(), "text/html; charset=utf-8".to_string(),
-             fumbo_core::phase4::cors_poc(url))
+            (
+                "200 OK".to_string(),
+                "text/html; charset=utf-8".to_string(),
+                fumbo_core::phase4::cors_poc(url),
+            )
         }
         ("POST", "/api/ai/hunt-suggest") => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             let issues = state.store.lock().unwrap().findings(None, None, 200);
             let tree = state.store.lock().unwrap().sitemap_tree();
             match (issues, tree) {
                 (Ok(issues), Ok(tree)) => {
                     let prompt = ai::hunt_prompt(
-                        &serde_json::to_string(&issues).unwrap_or_default(), &tree.to_string());
+                        &serde_json::to_string(&issues).unwrap_or_default(),
+                        &tree.to_string(),
+                    );
                     match ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await {
-                        Ok(result) => json(serde_json::json!({"result": result, "note": "suggestions only, nothing sent to targets"})),
+                        Ok(result) => json(
+                            serde_json::json!({"result": result, "note": "suggestions only, nothing sent to targets"}),
+                        ),
                         Err(e) => err_json(format!("{e:#}")),
                     }
                 }
@@ -705,7 +885,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             }
         }
         ("POST", "/api/ai/suggest-sitemap") => {
-            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let _ = state
+                .store
+                .lock()
+                .unwrap()
+                .sync_endpoints_from_history(&state.scope());
             let tree_result = state.store.lock().unwrap().sitemap_tree();
             match tree_result {
                 Ok(tree) => {

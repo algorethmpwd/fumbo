@@ -31,8 +31,15 @@ fn qparam(path: &str, name: &str) -> String {
 
 fn header(head: &str, name: &str) -> String {
     head.lines()
-        .find(|l| l.to_lowercase().starts_with(&format!("{}:", name.to_lowercase())))
-        .map(|l| l.split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default())
+        .find(|l| {
+            l.to_lowercase()
+                .starts_with(&format!("{}:", name.to_lowercase()))
+        })
+        .map(|l| {
+            l.split_once(':')
+                .map(|(_, v)| v.trim().to_string())
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
 }
 
@@ -50,7 +57,8 @@ async fn server_fetch(url: &str) {
         return;
     };
     if let Ok(mut stream) = TcpStream::connect((host.as_str(), port)).await {
-        let req = format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+        let req =
+            format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
         let _ = stream.write_all(req.as_bytes()).await;
         let mut buf = [0u8; 2048];
         let _ = stream.read(&mut buf).await;
@@ -106,9 +114,9 @@ async fn start_vuln() -> u16 {
                     let te = header(&head, "transfer-encoding").to_lowercase();
                     let cl: usize = header(&head, "content-length").parse().unwrap_or(0);
                     let chunked_complete = body.contains("\r\n0\r\n") || body.starts_with("0\r\n");
-                    if te.contains("chunked") && !chunked_complete && cl > 0 {
-                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                    } else if te.contains("chunked") && chunked_complete && cl > body.len() {
+                    let smuggle_wait = te.contains("chunked")
+                        && ((!chunked_complete && cl > 0) || (chunked_complete && cl > body.len()));
+                    if smuggle_wait {
                         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                     }
                     let response = respond("200 OK", "text/plain", "", "smuggle ok");
@@ -124,7 +132,12 @@ async fn start_vuln() -> u16 {
                             state.comments.push(text);
                         }
                         let all = state.comments.join("\n");
-                        respond("200 OK", "text/html", "", &format!("<html>comments:\n{all}</html>"))
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "",
+                            &format!("<html>comments:\n{all}</html>"),
+                        )
                     }
                     ("POST", "/comment") => {
                         let text = body
@@ -166,7 +179,12 @@ async fn start_vuln() -> u16 {
                                 "<html>admin dashboard secret settings users billing audit logs configuration panel</html>",
                             )
                         } else {
-                            respond("403 Forbidden", "text/html", "", "<html>please log in</html>")
+                            respond(
+                                "403 Forbidden",
+                                "text/html",
+                                "",
+                                "<html>please log in</html>",
+                            )
                         }
                     }
                     ("GET", "/api/config") => {
@@ -210,7 +228,12 @@ async fn start_vuln() -> u16 {
                     }
                     ("GET", "/echo") => {
                         let values = qparams(&path, "q").join(" ");
-                        respond("200 OK", "text/html", "", &format!("<html>echo {values}</html>"))
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "",
+                            &format!("<html>echo {values}</html>"),
+                        )
                     }
                     ("POST", "/deser") => {
                         if body.contains("rO0AB") {
@@ -219,8 +242,8 @@ async fn start_vuln() -> u16 {
                                     .chars()
                                     .take_while(|c| !c.is_whitespace() && *c != '&' && *c != '"')
                                     .collect();
-                                let decoded = fumbo_core::decoder("url-decode", &url)
-                                    .unwrap_or(url);
+                                let decoded =
+                                    fumbo_core::decoder("url-decode", &url).unwrap_or(url);
                                 server_fetch(&decoded).await;
                             }
                             respond(
@@ -245,7 +268,12 @@ async fn start_vuln() -> u16 {
                         if !name.is_empty() {
                             shared.lock().unwrap().profile_name = name.clone();
                         }
-                        respond("200 OK", "text/html", "", &format!("<html>profile {name}</html>"))
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "",
+                            &format!("<html>profile {name}</html>"),
+                        )
                     }
                     ("GET", "/other") => {
                         let name = shared.lock().unwrap().profile_name.clone();
@@ -270,7 +298,8 @@ async fn start_vuln() -> u16 {
                         }
                     }
                     ("POST", "/login") => {
-                        if body.contains("username=admin") && body.contains("password=admin")
+                        if body.contains("username=admin")
+                            && body.contains("password=admin")
                             && !body.contains("fumbo-wrong")
                         {
                             respond(
@@ -280,7 +309,12 @@ async fn start_vuln() -> u16 {
                                 "<html>welcome dashboard logout</html>",
                             )
                         } else {
-                            respond("200 OK", "text/html", "", "<html>login failed, try again</html>")
+                            respond(
+                                "200 OK",
+                                "text/html",
+                                "",
+                                "<html>login failed, try again</html>",
+                            )
                         }
                     }
                     ("GET", "/reset") => {
@@ -305,7 +339,12 @@ async fn start_vuln() -> u16 {
                         if auth == "Bearer tok-fumbo-123" {
                             respond("200 OK", "application/json", "", "{\"me\":\"sam\"}")
                         } else {
-                            respond("401 Unauthorized", "application/json", "", "{\"error\":\"unauthorized\"}")
+                            respond(
+                                "401 Unauthorized",
+                                "application/json",
+                                "",
+                                "{\"error\":\"unauthorized\"}",
+                            )
                         }
                     }
                     ("GET", "/page") => respond(
@@ -332,7 +371,8 @@ fn test_state() -> Arc<AppState> {
     fumbo::ca::install_crypto_provider();
     let dir = std::env::temp_dir().join(format!("fumbo-test-ca4-{}", std::process::id()));
     let ca = Ca::load_or_create(&dir).unwrap();
-    let state = AppState::new(Store::open_memory().unwrap(), ca, OutOfScope::Refuse, false).unwrap();
+    let state =
+        AppState::new(Store::open_memory().unwrap(), ca, OutOfScope::Refuse, false).unwrap();
     state
         .set_scope(Scope::new(vec!["127.0.0.1".to_string()]))
         .unwrap();
@@ -405,7 +445,11 @@ async fn phase4_active_checks() {
     )
     .await
     .unwrap();
-    let ids: Vec<&str> = outcome.findings.iter().map(|f| f.check_id.as_str()).collect();
+    let ids: Vec<&str> = outcome
+        .findings
+        .iter()
+        .map(|f| f.check_id.as_str())
+        .collect();
     for expected in [
         "stored-xss",
         "race-condition",
@@ -497,7 +541,12 @@ async fn phase4_matrix_creds_tokens_plugins_hunt_smtp() {
     let me = scanner::fetch(&state, "GET", &me_url, None, None, "scanner-active", 0)
         .await
         .unwrap();
-    assert_eq!(me.status, Some(200), "extracted token was not applied: {}", me.body);
+    assert_eq!(
+        me.status,
+        Some(200),
+        "extracted token was not applied: {}",
+        me.body
+    );
     // Plugins: example passive over a fetched page, active payload
     // proposal, match-replace transform.
     let page_url = fumbo_core::web::Url::parse(&format!("{base}/page")).unwrap();
@@ -509,15 +558,22 @@ async fn phase4_matrix_creds_tokens_plugins_hunt_smtp() {
     let (manifest, dir) = plugins::load_manifest(&manifest_path).unwrap();
     let findings = plugins::run_plugin_passive(&state, &manifest, &dir, 50).unwrap();
     assert!(
-        findings.iter().any(|f| f.check_id.contains("internal-hostname")),
+        findings
+            .iter()
+            .any(|f| f.check_id.contains("internal-hostname")),
         "plugin passive findings {findings:?}"
     );
     let active_manifest_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../plugins/example-active/plugin.json");
     let (active_manifest, active_dir) = plugins::load_manifest(&active_manifest_path).unwrap();
-    let changed =
-        plugins::run_plugin_match_replace(&active_manifest, &active_dir, "request", "body", "debug=false")
-            .unwrap();
+    let changed = plugins::run_plugin_match_replace(
+        &active_manifest,
+        &active_dir,
+        "request",
+        "body",
+        "debug=false",
+    )
+    .unwrap();
     assert_eq!(changed, "debug=true");
 }
 
@@ -552,12 +608,19 @@ async fn phase4_hunt_smtp_browser() {
     let status = hunt::hunt_status(&state, hunt_id).unwrap();
     assert_eq!(status.proposals[0].status, "pending");
     assert_eq!(status.hunt.spent, 0);
-    let result = hunt::hunt_approve(&state, proposal_id, "human").await.unwrap();
+    let result = hunt::hunt_approve(&state, proposal_id, "human")
+        .await
+        .unwrap();
     assert_eq!(result["requests_sent"], 3);
     let status = hunt::hunt_status(&state, hunt_id).unwrap();
     assert_eq!(status.hunt.spent, 3);
     assert_eq!(status.proposals[0].status, "done");
-    let audit = state.store.lock().unwrap().audit_log(Some(hunt_id), 50).unwrap();
+    let audit = state
+        .store
+        .lock()
+        .unwrap()
+        .audit_log(Some(hunt_id), 50)
+        .unwrap();
     assert!(audit.iter().any(|a| a.action == "proposal_approve"));
     // Kill switch: a second proposal cannot run.
     let proposal2 = state
@@ -575,7 +638,9 @@ async fn phase4_hunt_smtp_browser() {
         )
         .unwrap();
     hunt::hunt_kill(&state, hunt_id, "human").unwrap();
-    assert!(hunt::hunt_approve(&state, proposal2, "human").await.is_err());
+    assert!(hunt::hunt_approve(&state, proposal2, "human")
+        .await
+        .is_err());
     // SMTP OAST: speak SMTP, token from recipient is recorded.
     let smtp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let smtp_port = smtp_listener.local_addr().unwrap().port();
@@ -600,10 +665,20 @@ async fn phase4_hunt_smtp_browser() {
         }
     }
     assert!(
-        state.store.lock().unwrap().oast_has_interaction(&token).unwrap(),
+        state
+            .store
+            .lock()
+            .unwrap()
+            .oast_has_interaction(&token)
+            .unwrap(),
         "SMTP OAST interaction not recorded"
     );
-    let interactions = state.store.lock().unwrap().oast_interactions(Some(&token), 10).unwrap();
+    let interactions = state
+        .store
+        .lock()
+        .unwrap()
+        .oast_interactions(Some(&token), 10)
+        .unwrap();
     assert!(interactions.iter().any(|i| i.protocol == "smtp"));
     // Browser crawl: graceful error when no Chrome is installed.
     if cdp::find_chrome().is_none() {
@@ -649,7 +724,10 @@ async fn phase4_hunt_mock_ai_proposes_nothing_sent() {
             });
         }
     });
-    std::env::set_var("FUMBO_AI_BASE_URL", format!("http://127.0.0.1:{ai_port}/v1"));
+    std::env::set_var(
+        "FUMBO_AI_BASE_URL",
+        format!("http://127.0.0.1:{ai_port}/v1"),
+    );
     std::env::set_var("FUMBO_AI_MODEL", "mock-model");
     std::env::set_var("FUMBO_AI_PROVIDER", "openai-compatible");
 
@@ -667,10 +745,25 @@ async fn phase4_hunt_mock_ai_proposes_nothing_sent() {
     assert_eq!(status.proposals[0].title, "mock ai hpp");
     // AI proposed only: no target traffic, no budget spent.
     assert_eq!(status.hunt.spent, 0);
-    let history = state.store.lock().unwrap().history(&fumbo_core::HistoryFilter{limit:Some(10),..Default::default()}).unwrap();
+    let history = state
+        .store
+        .lock()
+        .unwrap()
+        .history(&fumbo_core::HistoryFilter {
+            limit: Some(10),
+            ..Default::default()
+        })
+        .unwrap();
     assert!(history.is_empty(), "AI proposal sent traffic: {history:?}");
-    let audit = state.store.lock().unwrap().audit_log(Some(hunt_id), 20).unwrap();
-    assert!(audit.iter().any(|a| a.actor == "ai" && a.action == "proposal_add"));
+    let audit = state
+        .store
+        .lock()
+        .unwrap()
+        .audit_log(Some(hunt_id), 20)
+        .unwrap();
+    assert!(audit
+        .iter()
+        .any(|a| a.actor == "ai" && a.action == "proposal_add"));
 
     std::env::remove_var("FUMBO_AI_BASE_URL");
     std::env::remove_var("FUMBO_AI_MODEL");

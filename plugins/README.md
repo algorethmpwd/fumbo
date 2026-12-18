@@ -36,8 +36,9 @@ Build Fumbo with `--features wasm-plugins` for the sandboxed wasmi
 host. The module must export `memory`, `alloc(len) -> ptr` and
 `fumbo_hook(ptr, len) -> i64` returning packed `(ptr << 32) | len` of
 a JSON response in the same protocol. No host imports are provided:
-no disk, no network, no environment. See `example-wasm/` for a Rust
-skeleton.
+no disk, no network, no environment. See `example-wasm/` for a real
+Rust example with a shipped compiled plugin.wasm, proven end to end
+by feature-gated tests.
 
 ## Registry
 

@@ -80,8 +80,7 @@ async fn start_vuln_origin() -> u16 {
                         "200 OK",
                         "text/html",
                         "Set-Cookie: session=abc123; Path=/\r\n",
-                        &format!(
-                            "<html><head><title>Vuln Shop</title><script src=\"/app.js\"></script></head><body>\
+                        "<html><head><title>Vuln Shop</title><script src=\"/app.js\"></script></head><body>\
                              <a href=\"/search?q=hello\">Search</a>\
                              <a href=\"/item?id=1\">Item</a>\
                              <a href=\"/go?next=/home\">Go</a>\
@@ -90,8 +89,7 @@ async fn start_vuln_origin() -> u16 {
                              <a href=\"/private\">Private</a>\
                              <form method=\"post\" action=\"/login\"><input name=\"user\">\
                              <input type=\"password\" name=\"pass\"></form>\
-                             </body></html>"
-                        ),
+                             </body></html>",
                     ),
                     ("GET", "/robots.txt") => respond(
                         "200 OK",
@@ -270,7 +268,12 @@ async fn crawl_passive_active_discovery_end_to_end() {
     )
     .await
     .unwrap();
-    assert!(crawl.fetched >= 8, "fetched {} urls {:?}", crawl.fetched, crawl.urls);
+    assert!(
+        crawl.fetched >= 8,
+        "fetched {} urls {:?}",
+        crawl.fetched,
+        crawl.urls
+    );
     assert!(
         crawl.urls.iter().any(|u| u.contains("/search")),
         "search not crawled: {:?}",
@@ -289,7 +292,10 @@ async fn crawl_passive_active_discovery_end_to_end() {
 
     // Site map has endpoints with params.
     let endpoints = state.store.lock().unwrap().endpoints(None).unwrap();
-    let search = endpoints.iter().find(|e| e.path == "/search").expect("search endpoint");
+    let search = endpoints
+        .iter()
+        .find(|e| e.path == "/search")
+        .expect("search endpoint");
     assert!(search.params.contains(&"q".to_string()));
     let tree = state.store.lock().unwrap().sitemap_tree().unwrap();
     assert_eq!(tree["hosts"][0]["host"], "127.0.0.1");
@@ -298,10 +304,23 @@ async fn crawl_passive_active_discovery_end_to_end() {
     let passive = scanner::run_passive(&state, 5000).unwrap();
     assert!(passive.scanned >= 8);
     assert!(passive.new_findings > 0);
-    let findings = state.store.lock().unwrap().findings(None, None, 200).unwrap();
+    let findings = state
+        .store
+        .lock()
+        .unwrap()
+        .findings(None, None, 200)
+        .unwrap();
     let ids: Vec<&str> = findings.iter().map(|f| f.check_id.as_str()).collect();
-    for expected in ["missing-csp", "cookie-no-httponly", "version-disclosure", "password-over-http"] {
-        assert!(ids.contains(&expected), "passive missing {expected}: {ids:?}");
+    for expected in [
+        "missing-csp",
+        "cookie-no-httponly",
+        "version-disclosure",
+        "password-over-http",
+    ] {
+        assert!(
+            ids.contains(&expected),
+            "passive missing {expected}: {ids:?}"
+        );
     }
     // Dedup: second passive run creates no new findings.
     let passive2 = scanner::run_passive(&state, 5000).unwrap();
@@ -327,8 +346,17 @@ async fn crawl_passive_active_discovery_end_to_end() {
     .await
     .unwrap();
     assert!(active.requests_sent <= 60);
-    let active_ids: Vec<&str> = active.findings.iter().map(|f| f.check_id.as_str()).collect();
-    for expected in ["reflected-xss", "sqli-error", "open-redirect", "path-traversal"] {
+    let active_ids: Vec<&str> = active
+        .findings
+        .iter()
+        .map(|f| f.check_id.as_str())
+        .collect();
+    for expected in [
+        "reflected-xss",
+        "sqli-error",
+        "open-redirect",
+        "path-traversal",
+    ] {
         assert!(
             active_ids.contains(&expected),
             "active missing {expected}: {active_ids:?} tested {:?} skipped {:?}",
@@ -337,7 +365,10 @@ async fn crawl_passive_active_discovery_end_to_end() {
         );
     }
     assert!(active.findings.iter().all(|f| f.source == "active"));
-    assert!(active.findings.iter().all(|f| f.evidence.contains("history #")));
+    assert!(active
+        .findings
+        .iter()
+        .all(|f| f.evidence.contains("history #")));
 
     // Budget is a hard cap.
     let capped = scanner::run_active(
@@ -370,8 +401,14 @@ async fn crawl_passive_active_discovery_end_to_end() {
     .await
     .unwrap();
     let found: Vec<&str> = discovery.found.iter().map(|d| d.url.as_str()).collect();
-    assert!(found.iter().any(|u| u.ends_with("/admin")), "admin not found: {found:?}");
-    assert!(found.iter().any(|u| u.ends_with("/login")), "login not found: {found:?}");
+    assert!(
+        found.iter().any(|u| u.ends_with("/admin")),
+        "admin not found: {found:?}"
+    );
+    assert!(
+        found.iter().any(|u| u.ends_with("/login")),
+        "login not found: {found:?}"
+    );
     assert!(
         !found.iter().any(|u| u.contains("definitely-not-here")),
         "soft-404 reported as found: {found:?}"
@@ -391,7 +428,12 @@ async fn crawl_passive_active_discovery_end_to_end() {
         .unwrap()
         .organizer_add("interesting", history[0].id, "check this", "red", "auth")
         .unwrap();
-    let items = state.store.lock().unwrap().organizer_items(Some("interesting")).unwrap();
+    let items = state
+        .store
+        .lock()
+        .unwrap()
+        .organizer_items(Some("interesting"))
+        .unwrap();
     assert_eq!(items.len(), 1);
     let har = fumbo_core::findings::har_export(&history);
     let imported = fumbo_core::findings::har_import(&har).unwrap();
@@ -431,7 +473,10 @@ async fn session_login_macro_and_relogin() {
     assert!(cookies.iter().any(|c| c.name == "auth"));
     // Cookie values never serialize.
     let json = serde_json::to_string(&cookies).unwrap();
-    assert!(!json.contains("tok123"), "cookie value leaked in JSON: {json}");
+    assert!(
+        !json.contains("tok123"),
+        "cookie value leaked in JSON: {json}"
+    );
 
     // Authenticated crawl reaches /me with the session cookie.
     let crawl = scanner::crawl(
@@ -485,9 +530,11 @@ async fn scanner_scope_refusal() {
     )
     .await
     .is_err());
-    assert!(scanner::discover(&wrong_scope, &format!("{base}/"), &["admin".into()], 1, 0)
-        .await
-        .is_err());
+    assert!(
+        scanner::discover(&wrong_scope, &format!("{base}/"), &["admin".into()], 1, 0)
+            .await
+            .is_err()
+    );
 
     let empty_scope = test_state(vec![]);
     assert!(scanner::run_active(

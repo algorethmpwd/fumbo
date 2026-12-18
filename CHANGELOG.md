@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased - polish pass (repo still private)
+
+- WASM plugin end to end: real example source plus shipped 38 KB
+  plugin.wasm, passive/active/match-replace proven by feature-gated
+  tests, findings land in the store.
+- DOM reporter expanded sinks (eval, Function, string timers,
+  location.assign/replace, jQuery.html, postMessage listeners) and
+  sources (postMessage, document.URL, window.name); snippet proven
+  live in headless Chrome, extension load still unproven.
+- Anthropic and Gemini providers verified against local mocks:
+  request shape, auth headers, redaction, response parsing.
+- HTTP robustness: head/body/chunk caps with plain errors, malformed
+  start line and chunk size refused, truncated body is an error,
+  configurable read timeout. 50-parallel proxy and 10k-row history
+  search tests.
+- UI: header logo, loading and empty states, busy buttons, intercept
+  forward/drop keys (f/d), issue evidence history link.
+- Docs: quickstart, SECURITY, CONTRIBUTING, issue templates in docs/,
+  examples (custom check, hunt, plugin).
+- clippy clean, cargo fmt clean. DNS OAST live loopback still blocked
+  by sandbox UDP (EPERM); ignored live test ready for a real machine.
+
 ## 0.4.0 - Phase 4 final parity
 
 - Active checks: deserialization hints (marker plus OAST canary),

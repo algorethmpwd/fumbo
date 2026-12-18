@@ -4,7 +4,6 @@ use anyhow::Result;
 use fumbo_core::HttpMessage;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio_rustls::TlsAcceptor;
@@ -72,15 +71,14 @@ async fn handle_client(stream: TcpStream, state: Arc<AppState>) -> Result<()> {
         // Plain HTTP: absolute-form target, or origin-form with Host header.
         let mut current = Some(first);
         while let Some(req) = current.take() {
-            let (scheme, host, port, path) =
-                match fumbo_core::parse_absolute_target(req.target()) {
-                    Some(v) => v,
-                    None => {
-                        let host_header = req.header("host").unwrap_or("").to_string();
-                        let (host, port) = fumbo_core::split_authority(&host_header, 80);
-                        ("http".to_string(), host, port, req.target().to_string())
-                    }
-                };
+            let (scheme, host, port, path) = match fumbo_core::parse_absolute_target(req.target()) {
+                Some(v) => v,
+                None => {
+                    let host_header = req.header("host").unwrap_or("").to_string();
+                    let (host, port) = fumbo_core::split_authority(&host_header, 80);
+                    ("http".to_string(), host, port, req.target().to_string())
+                }
+            };
             if host.eq_ignore_ascii_case("fumbo.local") {
                 serve_ca_page(&mut conn, &state).await?;
                 return Ok(());
@@ -185,7 +183,8 @@ pub async fn exchange(
         fumbo_core::apply_rules(&mut req, &rules, "request");
     }
     if req.header("host").is_none() {
-        req.headers.insert(0, ("Host".to_string(), host.to_string()));
+        req.headers
+            .insert(0, ("Host".to_string(), host.to_string()));
     }
     let is_upgrade = req
         .header("upgrade")
@@ -228,7 +227,13 @@ pub async fn exchange(
         Err(e) => {
             if in_scope {
                 let _ = state.store.lock().unwrap().add_history(
-                    "proxy", scheme, host, port, &req, None, duration_ms,
+                    "proxy",
+                    scheme,
+                    host,
+                    port,
+                    &req,
+                    None,
+                    duration_ms,
                     &format!("upstream error: {e:#}"),
                 );
             }
@@ -246,9 +251,21 @@ pub async fn exchange(
         let rules = state.rules();
         fumbo_core::apply_rules(&mut resp, &rules, "response");
         let note = if is_upgrade { "websocket upgrade" } else { "" };
-        history_id = state.store.lock().unwrap().add_history(
-            "proxy", scheme, host, port, &req, Some(&resp), duration_ms, note,
-        ).unwrap_or(0);
+        history_id = state
+            .store
+            .lock()
+            .unwrap()
+            .add_history(
+                "proxy",
+                scheme,
+                host,
+                port,
+                &req,
+                Some(&resp),
+                duration_ms,
+                note,
+            )
+            .unwrap_or(0);
     }
     Ok(Exchange {
         response: resp,
@@ -323,10 +340,7 @@ where
                 headers.push(("Host".to_string(), authority.as_str().to_string()));
             }
             for (name, value) in parts.headers.iter() {
-                headers.push((
-                    name.to_string(),
-                    value.to_str().unwrap_or("").to_string(),
-                ));
+                headers.push((name.to_string(), value.to_str().unwrap_or("").to_string()));
             }
             let req = HttpMessage {
                 start_line: format!("{} {} HTTP/2", parts.method, path),
@@ -341,8 +355,13 @@ where
             let mut builder = http::Response::builder().status(status);
             for (name, value) in &response.headers {
                 let lower = name.to_lowercase();
-                if ["connection", "content-length", "transfer-encoding", "keep-alive"]
-                    .contains(&lower.as_str())
+                if [
+                    "connection",
+                    "content-length",
+                    "transfer-encoding",
+                    "keep-alive",
+                ]
+                .contains(&lower.as_str())
                 {
                     continue;
                 }
@@ -352,8 +371,7 @@ where
                 let has_body = !response.body.is_empty();
                 if let Ok(mut send_stream) = respond.send_response(http_response, !has_body) {
                     if has_body {
-                        let _ = send_stream
-                            .send_data(bytes::Bytes::from(response.body), true);
+                        let _ = send_stream.send_data(bytes::Bytes::from(response.body), true);
                     }
                 }
             }
@@ -401,7 +419,6 @@ async fn tunnel(a: Conn, b: Conn) {
     let _ = tokio::io::copy_bidirectional(&mut a_stream, &mut b_stream).await;
 }
 
-
 async fn serve_ca_page(conn: &mut Conn, state: &Arc<AppState>) -> Result<()> {
     let body = format!(
         "Fumbo CA certificate\n\nInstall this certificate as a trusted root CA in your browser or OS,\nthen set your browser proxy to this Fumbo instance.\n\n{}\n",
@@ -429,11 +446,15 @@ pub fn parse_ws_frame(buf: &[u8]) -> Option<(bool, u8, Vec<u8>, usize)> {
     let mut len = (buf[1] & 0x7f) as usize;
     let mut pos = 2;
     if len == 126 {
-        if buf.len() < pos + 2 { return None; }
+        if buf.len() < pos + 2 {
+            return None;
+        }
         len = u16::from_be_bytes([buf[pos], buf[pos + 1]]) as usize;
         pos += 2;
     } else if len == 127 {
-        if buf.len() < pos + 8 { return None; }
+        if buf.len() < pos + 8 {
+            return None;
+        }
         len = u64::from_be_bytes(buf[pos..pos + 8].try_into().ok()?) as usize;
         pos += 8;
     }
@@ -441,7 +462,9 @@ pub fn parse_ws_frame(buf: &[u8]) -> Option<(bool, u8, Vec<u8>, usize)> {
         return None;
     }
     let mask = if masked {
-        if buf.len() < pos + 4 { return None; }
+        if buf.len() < pos + 4 {
+            return None;
+        }
         let m = [buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]];
         pos += 4;
         Some(m)
@@ -500,15 +523,25 @@ async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, 
                 // Websocket match/replace rules edit client text frames.
                 if opcode == 1 {
                     let mut text = String::from_utf8_lossy(&payload).into_owned();
-                    for rule in state.rules().iter().filter(|r| r.enabled && r.target == "websocket") {
+                    for rule in state
+                        .rules()
+                        .iter()
+                        .filter(|r| r.enabled && r.target == "websocket")
+                    {
                         if let Ok(re) = regex::Regex::new(&rule.pattern) {
-                            text = re.replace_all(&text, rule.replacement.as_str()).into_owned();
+                            text = re
+                                .replace_all(&text, rule.replacement.as_str())
+                                .into_owned();
                         }
                     }
                     final_payload = text.into_bytes();
                 }
-                let _ = state.store.lock().unwrap()
-                    .ws_add_frame(history_id, "client", opcode as i64, &final_payload);
+                let _ = state.store.lock().unwrap().ws_add_frame(
+                    history_id,
+                    "client",
+                    opcode as i64,
+                    &final_payload,
+                );
                 let frame = encode_ws_frame(opcode, &final_payload, true);
                 if upstream.stream.write_all(&frame).await.is_err() {
                     return;
@@ -517,8 +550,12 @@ async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, 
             if let Some((_fin, opcode, payload, consumed)) = parse_ws_frame(&upstream_buf) {
                 upstream_buf.drain(..consumed);
                 progressed = true;
-                let _ = state.store.lock().unwrap()
-                    .ws_add_frame(history_id, "server", opcode as i64, &payload);
+                let _ = state.store.lock().unwrap().ws_add_frame(
+                    history_id,
+                    "server",
+                    opcode as i64,
+                    &payload,
+                );
                 let frame = encode_ws_frame(opcode, &payload, false);
                 if client.stream.write_all(&frame).await.is_err() {
                     return;

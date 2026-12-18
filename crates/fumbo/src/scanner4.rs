@@ -137,7 +137,10 @@ pub async fn run_phase4_check(
     _original: &str,
     options: &ActiveOptions,
 ) -> Result<(usize, Option<NewFinding>)> {
-    Box::pin(run_phase4_check_inner(state, check, url, param, _original, options)).await
+    Box::pin(run_phase4_check_inner(
+        state, check, url, param, _original, options,
+    ))
+    .await
 }
 
 async fn run_phase4_check_inner(
@@ -248,17 +251,35 @@ async fn run_phase4_check_inner(
         "graphql-batch" => {
             let single = "{\"query\":\"{ __typename }\"}".to_string();
             let baseline = fetch(
-                state, "POST", url, Some(&single), Some("application/json"), "scanner-active", 0,
+                state,
+                "POST",
+                url,
+                Some(&single),
+                Some("application/json"),
+                "scanner-active",
+                0,
             )
             .await?;
             let control_body = "{\"query\":\"{ fumboNoSuchField }\"}".to_string();
             let control = fetch(
-                state, "POST", url, Some(&control_body), Some("application/json"), "scanner-active", 0,
+                state,
+                "POST",
+                url,
+                Some(&control_body),
+                Some("application/json"),
+                "scanner-active",
+                0,
             )
             .await?;
             let batch = "[{\"query\":\"{ __typename }\"},{\"query\":\"{ __typename }\"},{\"query\":\"{ __typename }\"}]".to_string();
             let probe = fetch(
-                state, "POST", url, Some(&batch), Some("application/json"), "scanner-active", 0,
+                state,
+                "POST",
+                url,
+                Some(&batch),
+                Some("application/json"),
+                "scanner-active",
+                0,
             )
             .await?;
             let mut depth_query = String::from("{ a");
@@ -270,7 +291,13 @@ async fn run_phase4_check_inner(
             }
             let depth_body = serde_json::json!({"query": depth_query}).to_string();
             let depth = fetch(
-                state, "POST", url, Some(&depth_body), Some("application/json"), "scanner-active", 0,
+                state,
+                "POST",
+                url,
+                Some(&depth_body),
+                Some("application/json"),
+                "scanner-active",
+                0,
             )
             .await?;
             let batch_accepted = probe.body.trim_start().starts_with('[')
@@ -306,7 +333,11 @@ async fn run_phase4_check_inner(
                 state,
                 "POST",
                 url,
-                Some(&format!("{}={}", param, fumbo_core::percent_encode(&control_value))),
+                Some(&format!(
+                    "{}={}",
+                    param,
+                    fumbo_core::percent_encode(&control_value)
+                )),
                 Some("application/x-www-form-urlencoded"),
                 "scanner-active",
                 0,
@@ -314,7 +345,10 @@ async fn run_phase4_check_inner(
             .await?;
             let (oast_token, callback) = if let Some(base) = &options.oast_base {
                 let t = oast::new_token(state, "deserialization")?;
-                (Some(t.clone()), format!("{}/{t}/deser", base.trim_end_matches('/')))
+                (
+                    Some(t.clone()),
+                    format!("{}/{t}/deser", base.trim_end_matches('/')),
+                )
             } else {
                 (None, String::new())
             };
@@ -326,18 +360,29 @@ async fn run_phase4_check_inner(
                 state,
                 "POST",
                 url,
-                Some(&format!("{}={}", param, fumbo_core::percent_encode(&java_marker))),
+                Some(&format!(
+                    "{}={}",
+                    param,
+                    fumbo_core::percent_encode(&java_marker)
+                )),
                 Some("application/x-www-form-urlencoded"),
                 "scanner-active",
                 0,
             )
             .await?;
-            let php_marker = format!("O:8:\"stdClass\":1:{{s:5:\"fumbo\";s:{}:\"{token}\";}}", token.len());
+            let php_marker = format!(
+                "O:8:\"stdClass\":1:{{s:5:\"fumbo\";s:{}:\"{token}\";}}",
+                token.len()
+            );
             let probe2 = fetch(
                 state,
                 "POST",
                 url,
-                Some(&format!("{}={}", param, fumbo_core::percent_encode(&php_marker))),
+                Some(&format!(
+                    "{}={}",
+                    param,
+                    fumbo_core::percent_encode(&php_marker)
+                )),
                 Some("application/x-www-form-urlencoded"),
                 "scanner-active",
                 0,
@@ -379,24 +424,36 @@ async fn run_phase4_check_inner(
         "auth-bypass" => {
             let baseline = get(state, url).await?;
             let anon = vec![("Cookie".to_string(), "fumbo-anon=1".to_string())];
-            let control = fetch_custom(
-                state, "GET", url, None, None, "scanner-active", 0, &anon,
-            )
-            .await?;
+            let control =
+                fetch_custom(state, "GET", url, None, None, "scanner-active", 0, &anon).await?;
             let mut bypass_headers = anon.clone();
             bypass_headers.push(("X-Original-URL".into(), url.path.clone()));
             bypass_headers.push(("X-Rewrite-URL".into(), url.path.clone()));
             bypass_headers.push(("X-Forwarded-For".into(), "127.0.0.1".into()));
             bypass_headers.push(("X-Custom-IP-Authorization".into(), "127.0.0.1".into()));
             let probe = fetch_custom(
-                state, "GET", url, None, None, "scanner-active", 0, &bypass_headers,
+                state,
+                "GET",
+                url,
+                None,
+                None,
+                "scanner-active",
+                0,
+                &bypass_headers,
             )
             .await?;
             // Path variant: trailing slash / semicolon tricks.
             let mut variant = url.clone();
             variant.path = format!("{}/", url.path.trim_end_matches('/'));
             let probe2 = fetch_custom(
-                state, "GET", &variant, None, None, "scanner-active", 0, &anon,
+                state,
+                "GET",
+                &variant,
+                None,
+                None,
+                "scanner-active",
+                0,
+                &anon,
             )
             .await?;
             let control_denied = denied(&control) || !similar(&baseline, &control);
@@ -437,8 +494,8 @@ async fn run_phase4_check_inner(
             let _plant_probe = get(state, &url.with_query_param(param, &payload)).await?;
             let mut after_probe = get(state, &stripped).await?;
             let mut sent = 5;
-            let mut confirmed = after_probe.body.contains(&payload)
-                && !baseline.body.contains(&payload);
+            let mut confirmed =
+                after_probe.body.contains(&payload) && !baseline.body.contains(&payload);
             if !confirmed {
                 // Many stored-XSS sinks take a POST form field instead.
                 let body = format!(
@@ -459,8 +516,8 @@ async fn run_phase4_check_inner(
                 sent += 1;
                 after_probe = get(state, &stripped).await?;
                 sent += 1;
-                confirmed = after_probe.body.contains(&payload)
-                    && !baseline.body.contains(&payload);
+                confirmed =
+                    after_probe.body.contains(&payload) && !baseline.body.contains(&payload);
             }
             let control_stored_plain = after_control.body.contains(&control_marker)
                 && !after_control.body.contains("<svg onload=");
@@ -487,17 +544,25 @@ async fn run_phase4_check_inner(
         }
         "second-order" => {
             // Other in-scope pages from history, same host, distinct paths.
-            let entries = state.store.lock().unwrap().history(&fumbo_core::HistoryFilter {
-                host: Some(url.host.clone()),
-                limit: Some(200),
-                ..Default::default()
-            })?;
+            let entries = state
+                .store
+                .lock()
+                .unwrap()
+                .history(&fumbo_core::HistoryFilter {
+                    host: Some(url.host.clone()),
+                    limit: Some(200),
+                    ..Default::default()
+                })?;
             let mut others: Vec<Url> = Vec::new();
             // Prefer crawled pages: they are the app's real navigation
             // surface, where second-order rendering shows up.
             let mut entries = entries;
             entries.sort_by_key(|e| {
-                if e.source == "crawler" || e.source == "browser-crawl" { 0 } else { 1 }
+                if e.source == "crawler" || e.source == "browser-crawl" {
+                    0
+                } else {
+                    1
+                }
             });
             for entry in entries {
                 if entry.path.split('?').next() == Some(url.path.as_str()) {
@@ -573,15 +638,22 @@ async fn run_phase4_check_inner(
         "race" => {
             let baseline = get(state, url).await?;
             let success = |r: &FetchResult| {
-                matches!(r.status, Some(200..=299))
-                    && {
-                        let lower = r.body.to_lowercase();
-                        ["success", "redeemed", "applied", "accepted", "claimed", "\"ok\":true", "ok:true"]
-                            .iter()
-                            .any(|w| lower.contains(w))
-                            && !lower.contains("fail")
-                            && !lower.contains("already")
-                    }
+                matches!(r.status, Some(200..=299)) && {
+                    let lower = r.body.to_lowercase();
+                    [
+                        "success",
+                        "redeemed",
+                        "applied",
+                        "accepted",
+                        "claimed",
+                        "\"ok\":true",
+                        "ok:true",
+                    ]
+                    .iter()
+                    .any(|w| lower.contains(w))
+                        && !lower.contains("fail")
+                        && !lower.contains("already")
+                }
             };
             // Control: sequential repeats of one code. A correct app
             // lets exactly one succeed.
@@ -643,8 +715,13 @@ async fn run_phase4_check_inner(
         }
         "smuggling" => {
             let baseline = fetch(
-                state, "POST", url, Some("fumbo=1"), Some("application/x-www-form-urlencoded"),
-                "scanner-active", 0,
+                state,
+                "POST",
+                url,
+                Some("fumbo=1"),
+                Some("application/x-www-form-urlencoded"),
+                "scanner-active",
+                0,
             )
             .await?;
             let control = raw_probe(state, url, "control", &token).await?;
@@ -696,12 +773,7 @@ struct RawProbe {
 /// crafted so a server honouring the wrong length header waits for
 /// bytes that never come; a 1.8s read timeout is the signal. Nothing
 /// is left queued for other users: the connection is closed after.
-async fn raw_probe(
-    state: &Arc<AppState>,
-    url: &Url,
-    kind: &str,
-    token: &str,
-) -> Result<RawProbe> {
+async fn raw_probe(state: &Arc<AppState>, url: &Url, kind: &str, token: &str) -> Result<RawProbe> {
     state.scope().check_active(&url.host)?;
     let path = url.path_and_query();
     let host = url.authority();
@@ -720,7 +792,8 @@ async fn raw_probe(
         ),
     };
     let started = Instant::now();
-    let mut conn = client::connect(&url.scheme, &url.host, url.port, state.insecure_upstream).await?;
+    let mut conn =
+        client::connect(&url.scheme, &url.host, url.port, state.insecure_upstream).await?;
     conn.write_all(raw.as_bytes()).await?;
     let mut buf = vec![0u8; 4096];
     let read = tokio::time::timeout(Duration::from_millis(1800), conn.stream.read(&mut buf)).await;
@@ -798,7 +871,8 @@ pub async fn authz_matrix(
     let mut sent = 0;
     for user in &users {
         let headers = vec![("Cookie".to_string(), user.cookie.clone())];
-        let result = fetch_custom(state, "GET", &url, None, None, "authz-matrix", 0, &headers).await?;
+        let result =
+            fetch_custom(state, "GET", &url, None, None, "authz-matrix", 0, &headers).await?;
         sent += 1;
         let similar_to_first = match &first {
             None => true,
@@ -816,7 +890,17 @@ pub async fn authz_matrix(
         });
     }
     let anon_headers = vec![("Cookie".to_string(), "fumbo-anon=1".to_string())];
-    let anon = fetch_custom(state, "GET", &url, None, None, "authz-matrix", 0, &anon_headers).await?;
+    let anon = fetch_custom(
+        state,
+        "GET",
+        &url,
+        None,
+        None,
+        "authz-matrix",
+        0,
+        &anon_headers,
+    )
+    .await?;
     sent += 1;
     let anon_similar = first
         .as_ref()
@@ -912,7 +996,9 @@ pub async fn default_creds_check(
     let url = Url::parse(url_text)?;
     state.scope().check_active(&url.host)?;
     if budget < 2 {
-        return Err(anyhow!("budget must cover at least control plus one attempt"));
+        return Err(anyhow!(
+            "budget must cover at least control plus one attempt"
+        ));
     }
     let post_login = |user: &str, pass: &str| {
         let state = state.clone();
@@ -950,13 +1036,13 @@ pub async fn default_creds_check(
         sent += 1;
         tried.push(format!("{user}/***"));
         let lower = result.body.to_lowercase();
-        let success_hint = matches!(result.status, Some(301 | 302 | 303))
+        let success_hint = matches!(result.status, Some(301..=303))
             || lower.contains("logout")
             || lower.contains("dashboard")
             || lower.contains("welcome");
         let control_hint = {
             let lower = control.body.to_lowercase();
-            matches!(control.status, Some(301 | 302 | 303))
+            matches!(control.status, Some(301..=303))
                 || lower.contains("logout")
                 || lower.contains("dashboard")
         };
@@ -1008,10 +1094,11 @@ pub async fn reset_token_sample(
     let url = Url::parse(url_text)?;
     state.scope().check_active(&url.host)?;
     if samples == 0 || samples > budget {
-        return Err(anyhow!("samples must be between 1 and the budget ({budget})"));
+        return Err(anyhow!(
+            "samples must be between 1 and the budget ({budget})"
+        ));
     }
-    let re = regex::Regex::new(token_regex)
-        .map_err(|e| anyhow!("invalid token regex: {e}"))?;
+    let re = regex::Regex::new(token_regex).map_err(|e| anyhow!("invalid token regex: {e}"))?;
     let mut tokens = Vec::new();
     for _ in 0..samples {
         let result = get(state, &url).await?;
@@ -1028,12 +1115,10 @@ pub async fn reset_token_sample(
     }
     let mut verdict = fumbo_core::phase4::token_predictability(&tokens);
     verdict["samples_collected"] = serde_json::json!(tokens.len());
-    verdict["token_preview"] = serde_json::json!(
-        tokens
-            .iter()
-            .take(3)
-            .map(|t| format!("{}...", t.chars().take(8).collect::<String>()))
-            .collect::<Vec<_>>()
-    );
+    verdict["token_preview"] = serde_json::json!(tokens
+        .iter()
+        .take(3)
+        .map(|t| format!("{}...", t.chars().take(8).collect::<String>()))
+        .collect::<Vec<_>>());
     Ok(verdict)
 }

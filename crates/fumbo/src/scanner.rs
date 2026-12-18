@@ -7,7 +7,9 @@ use crate::client;
 use crate::state::AppState;
 use anyhow::{anyhow, Result};
 use fumbo_core::findings::{is_soft404, passive_checks, soft404_signature, Finding, NewFinding};
-use fumbo_core::web::{extract_html, extract_js_endpoints, parse_robots, parse_sitemap, title_of, Robots, Url};
+use fumbo_core::web::{
+    extract_html, extract_js_endpoints, parse_robots, parse_sitemap, title_of, Robots, Url,
+};
 use fumbo_core::HistoryFilter;
 use serde::Serialize;
 use std::collections::{HashSet, VecDeque};
@@ -46,7 +48,17 @@ pub async fn fetch(
     source: &str,
     follow_redirects: usize,
 ) -> Result<FetchResult> {
-    fetch_custom(state, method, url, body, content_type, source, follow_redirects, &[]).await
+    fetch_custom(
+        state,
+        method,
+        url,
+        body,
+        content_type,
+        source,
+        follow_redirects,
+        &[],
+    )
+    .await
 }
 
 /// Fetch with extra/overriding headers (Host, Origin, Cookie, ...).
@@ -67,12 +79,13 @@ pub async fn fetch_custom(
     let mut current_body = body.map(|b| b.to_string());
     for hop in 0..=follow_redirects {
         state.scope().check_active(&current.host)?;
-        let cookie = state
-            .store
-            .lock()
-            .unwrap()
-            .cookie_header(&current.scheme, &current.host, &current.path)?;
-        let host_override = extra_headers.iter()
+        let cookie = state.store.lock().unwrap().cookie_header(
+            &current.scheme,
+            &current.host,
+            &current.path,
+        )?;
+        let host_override = extra_headers
+            .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("host"))
             .map(|(_, v)| v.clone());
         let mut raw = format!(
@@ -81,14 +94,18 @@ pub async fn fetch_custom(
             current.path_and_query(),
             host_override.unwrap_or_else(|| current.authority())
         );
-        let cookie_override = extra_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
+        let cookie_override = extra_headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
         if let Some(cookie) = cookie {
             if !cookie_override {
                 raw.push_str(&format!("Cookie: {cookie}\r\n"));
             }
         }
         for (k, v) in extra_headers {
-            if k.eq_ignore_ascii_case("host") { continue; }
+            if k.eq_ignore_ascii_case("host") {
+                continue;
+            }
             raw.push_str(&format!("{k}: {v}\r\n"));
         }
         // Session token rules: apply extracted tokens (for example a
@@ -98,7 +115,10 @@ pub async fn fetch_custom(
             let store = state.store.lock().unwrap();
             if let Ok(rules) = store.token_rules() {
                 for rule in rules {
-                    if extra_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(&rule.header_name)) {
+                    if extra_headers
+                        .iter()
+                        .any(|(k, _)| k.eq_ignore_ascii_case(&rule.header_name))
+                    {
                         continue;
                     }
                     if let Ok(Some(value)) = store.token_value(&rule.name) {
@@ -166,15 +186,15 @@ pub async fn fetch_custom(
             // soft-404 guesses do not pollute the site map.
             if source != "discovery" {
                 let _ = store.upsert_endpoint(
-                &current.scheme,
-                &current.host,
-                current.port,
-                &current.path,
-                &current_method,
-                &current.param_names(),
-                resp.status(),
-                true,
-                source,
+                    &current.scheme,
+                    &current.host,
+                    current.port,
+                    &current.path,
+                    &current_method,
+                    &current.param_names(),
+                    resp.status(),
+                    true,
+                    source,
                 );
             }
             id
@@ -193,7 +213,7 @@ pub async fn fetch_custom(
         if is_redirect && hop < follow_redirects {
             if let Some(location) = location {
                 if let Some(next) = current.resolve(&location) {
-                    if matches!(status, Some(301 | 302 | 303)) {
+                    if matches!(status, Some(301..=303)) {
                         current_method = "GET".to_string();
                         current_body = None;
                     }
@@ -231,11 +251,12 @@ pub async fn session_login(state: &Arc<AppState>) -> Result<usize> {
             format!("{}\n{}", entry.req_head, entry.req_body).as_bytes(),
         )?;
         // Refresh cookies from the jar so multi-step logins chain correctly.
-        if let Some(cookie) = state
-            .store
-            .lock()
-            .unwrap()
-            .cookie_header(&entry.scheme, &entry.host, &entry.path)?
+        if let Some(cookie) =
+            state
+                .store
+                .lock()
+                .unwrap()
+                .cookie_header(&entry.scheme, &entry.host, &entry.path)?
         {
             req.set_header("Cookie", &cookie);
         }
@@ -358,7 +379,10 @@ pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<Craw
     let mut robots_by_origin: std::collections::HashMap<String, Robots> =
         std::collections::HashMap::new();
 
-    let enqueue = |url: Url, depth: usize, queue: &mut VecDeque<(Url, usize)>, queued: &mut HashSet<String>| {
+    let enqueue = |url: Url,
+                   depth: usize,
+                   queue: &mut VecDeque<(Url, usize)>,
+                   queued: &mut HashSet<String>| {
         if queued.insert(url.normalized_key()) {
             queue.push_back((url, depth));
         }
@@ -448,16 +472,15 @@ pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<Craw
             let result = match result {
                 Ok(r) => r,
                 Err(e) => {
-                    outcome.errors.push(format!("{}: {e:#}", url.to_url_string()));
+                    outcome
+                        .errors
+                        .push(format!("{}: {e:#}", url.to_url_string()));
                     continue;
                 }
             };
             outcome.urls.push(result.final_url.clone());
             let final_url = Url::parse(&result.final_url).unwrap_or_else(|_| url.clone());
-            let content_type = result
-                .header("content-type")
-                .unwrap_or("")
-                .to_lowercase();
+            let content_type = result.header("content-type").unwrap_or("").to_lowercase();
             let is_sitemap = final_url.path.ends_with("sitemap.xml")
                 || result.body.contains("<urlset")
                 || result.body.contains("<sitemapindex");
@@ -468,11 +491,12 @@ pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<Craw
                         discovered_urls.push(u);
                     }
                 }
-            } else if content_type.contains("javascript")
-                || final_url.path.ends_with(".js")
-            {
+            } else if content_type.contains("javascript") || final_url.path.ends_with(".js") {
                 discovered_urls.extend(extract_js_endpoints(&result.body, &final_url));
-            } else if content_type.contains("html") || result.body.contains("<html") || result.body.contains("<a ") {
+            } else if content_type.contains("html")
+                || result.body.contains("<html")
+                || result.body.contains("<a ")
+            {
                 let extracted = extract_html(&result.body, &final_url);
                 discovered_urls.extend(extracted.links);
                 discovered_urls.extend(extracted.scripts);
@@ -550,7 +574,10 @@ pub fn run_passive(state: &Arc<AppState>, limit: i64) -> Result<PassiveOutcome> 
         if let Some(f) = fumbo_core::phase3::dom_finding(entry) {
             entry_findings.push(f);
         }
-        for token in fumbo_core::phase3::find_jwts(&format!("{}\n{}\n{}", entry.req_head, entry.req_body, entry.resp_body)) {
+        for token in fumbo_core::phase3::find_jwts(&format!(
+            "{}\n{}\n{}",
+            entry.req_head, entry.req_body, entry.resp_body
+        )) {
             if let Ok(issues) = fumbo_core::phase3::jwt_checks(&token, &[]) {
                 for issue in issues {
                     entry_findings.push(NewFinding {
@@ -563,7 +590,9 @@ pub fn run_passive(state: &Arc<AppState>, limit: i64) -> Result<PassiveOutcome> 
                         param: String::new(),
                         evidence: issue.evidence,
                         cwe: "CWE-347".into(),
-                        remediation: "Use strong random signing keys, short expiry, and reject alg none.".into(),
+                        remediation:
+                            "Use strong random signing keys, short expiry, and reject alg none."
+                                .into(),
                         history_id: entry.id,
                         source: "passive".into(),
                     });
@@ -720,8 +749,18 @@ fn collect_targets(state: &Arc<AppState>, options: &ActiveOptions) -> Result<Vec
 }
 
 const REDIRECT_PARAMS: &[&str] = &[
-    "redirect", "url", "next", "return", "returnurl", "callback", "dest", "destination", "goto",
-    "target", "continue", "redir",
+    "redirect",
+    "url",
+    "next",
+    "return",
+    "returnurl",
+    "callback",
+    "dest",
+    "destination",
+    "goto",
+    "target",
+    "continue",
+    "redir",
 ];
 const FILE_PARAMS: &[&str] = &[
     "file", "filename", "path", "page", "template", "include", "doc", "document", "name", "load",
@@ -746,13 +785,31 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     }
     let checks: Vec<String> = if options.checks.is_empty() {
         vec![
-            "xss".into(), "sqli".into(), "redirect".into(), "traversal".into(),
-            "sqli-bool".into(), "sqli-time".into(), "ssti".into(), "cmdi".into(),
-            "ldap".into(), "xpath".into(), "crlf".into(), "cors".into(),
-            "host-header".into(), "cache".into(), "ssrf".into(), "xxe".into(),
-            "deserialization".into(), "smuggling".into(), "race".into(),
-            "stored-xss".into(), "auth-bypass".into(), "prototype-pollution".into(),
-            "graphql-batch".into(), "hpp".into(), "second-order".into(),
+            "xss".into(),
+            "sqli".into(),
+            "redirect".into(),
+            "traversal".into(),
+            "sqli-bool".into(),
+            "sqli-time".into(),
+            "ssti".into(),
+            "cmdi".into(),
+            "ldap".into(),
+            "xpath".into(),
+            "crlf".into(),
+            "cors".into(),
+            "host-header".into(),
+            "cache".into(),
+            "ssrf".into(),
+            "xxe".into(),
+            "deserialization".into(),
+            "smuggling".into(),
+            "race".into(),
+            "stored-xss".into(),
+            "auth-bypass".into(),
+            "prototype-pollution".into(),
+            "graphql-batch".into(),
+            "hpp".into(),
+            "second-order".into(),
         ]
     } else {
         options.checks.iter().map(|c| c.to_lowercase()).collect()
@@ -761,9 +818,9 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     let targets = collect_targets(state, options)?;
     let mut outcome = ActiveOutcome::default();
     if targets.is_empty() {
-        outcome
-            .skipped
-            .push("no in-scope URLs with query parameters. Crawl first or pass explicit URLs".into());
+        outcome.skipped.push(
+            "no in-scope URLs with query parameters. Crawl first or pass explicit URLs".into(),
+        );
         return Ok(outcome);
     }
 
@@ -778,22 +835,74 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
             if options.param.is_none() {
                 let lpath = target.url.path.to_lowercase();
                 let relevant = match check.as_str() {
-                    "ssrf" => ["url", "uri", "fetch", "redirect", "next", "callback", "webhook", "target", "dest", "image", "img", "link", "src"]
+                    "ssrf" => [
+                        "url", "uri", "fetch", "redirect", "next", "callback", "webhook", "target",
+                        "dest", "image", "img", "link", "src",
+                    ]
+                    .contains(&lparam.as_str()),
+                    "xxe" => {
+                        lpath.contains("xml") || lpath.contains("soap") || lpath.contains("api")
+                    }
+                    "upload" => {
+                        lpath.contains("upload")
+                            || ["file", "upload", "image", "avatar", "attachment"]
+                                .contains(&lparam.as_str())
+                    }
+                    "ldap" => ["user", "username", "name", "login", "uid", "search", "q"]
                         .contains(&lparam.as_str()),
-                    "xxe" => lpath.contains("xml") || lpath.contains("soap") || lpath.contains("api"),
-                    "upload" => lpath.contains("upload") || ["file", "upload", "image", "avatar", "attachment"].contains(&lparam.as_str()),
-                    "ldap" => ["user", "username", "name", "login", "uid", "search", "q"].contains(&lparam.as_str()),
-                    "race" => ["redeem", "coupon", "vote", "like", "transfer", "withdraw", "claim", "reward"].iter().any(|w| lpath.contains(w))
-                        || ["code", "coupon", "voucher"].contains(&lparam.as_str()),
-                    "stored-xss" => ["comment", "review", "post", "message", "guestbook", "feedback"].iter().any(|w| lpath.contains(w))
-                        || ["text", "comment", "name", "message", "body", "content"].contains(&lparam.as_str()),
-                    "auth-bypass" => ["admin", "account", "profile", "dashboard", "settings", "private"].iter().any(|w| lpath.contains(w)),
-                    "prototype-pollution" => lpath.contains("api") || lpath.contains("json")
-                        || ["json", "data", "config", "settings"].contains(&lparam.as_str()),
+                    "race" => {
+                        [
+                            "redeem", "coupon", "vote", "like", "transfer", "withdraw", "claim",
+                            "reward",
+                        ]
+                        .iter()
+                        .any(|w| lpath.contains(w))
+                            || ["code", "coupon", "voucher"].contains(&lparam.as_str())
+                    }
+                    "stored-xss" => {
+                        [
+                            "comment",
+                            "review",
+                            "post",
+                            "message",
+                            "guestbook",
+                            "feedback",
+                        ]
+                        .iter()
+                        .any(|w| lpath.contains(w))
+                            || ["text", "comment", "name", "message", "body", "content"]
+                                .contains(&lparam.as_str())
+                    }
+                    "auth-bypass" => [
+                        "admin",
+                        "account",
+                        "profile",
+                        "dashboard",
+                        "settings",
+                        "private",
+                    ]
+                    .iter()
+                    .any(|w| lpath.contains(w)),
+                    "prototype-pollution" => {
+                        lpath.contains("api")
+                            || lpath.contains("json")
+                            || ["json", "data", "config", "settings"].contains(&lparam.as_str())
+                    }
                     "graphql-batch" => lpath.contains("graphql"),
-                    "deserialization" => ["data", "object", "viewstate", "serialized", "state", "token"].contains(&lparam.as_str())
-                        || lpath.contains("api"),
-                    "second-order" => ["name", "text", "comment", "search", "q", "message"].contains(&lparam.as_str()),
+                    "deserialization" => {
+                        [
+                            "data",
+                            "object",
+                            "viewstate",
+                            "serialized",
+                            "state",
+                            "token",
+                        ]
+                        .contains(&lparam.as_str())
+                            || lpath.contains("api")
+                    }
+                    "second-order" => ["name", "text", "comment", "search", "q", "message"]
+                        .contains(&lparam.as_str()),
                     _ => true,
                 };
                 if !relevant {
@@ -803,16 +912,28 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
             if crate::scanner4::is_phase4_check(check) {
                 let cost = crate::scanner4::check_cost(check);
                 if outcome.requests_sent + cost > options.budget {
-                    outcome.skipped.push(format!("budget of {} requests reached", options.budget));
+                    outcome
+                        .skipped
+                        .push(format!("budget of {} requests reached", options.budget));
                     return Ok(outcome);
                 }
                 match Box::pin(crate::scanner4::run_phase4_check(
-                    state, check, &target.url, &target.param, &target.original, options,
-                )).await {
+                    state,
+                    check,
+                    &target.url,
+                    &target.param,
+                    &target.original,
+                    options,
+                ))
+                .await
+                {
                     Ok((sent, finding)) => {
                         outcome.requests_sent += sent;
                         outcome.tested.push(format!(
-                            "{} {} param {}", check, target.url.to_url_string(), target.param
+                            "{} {} param {}",
+                            check,
+                            target.url.to_url_string(),
+                            target.param
                         ));
                         if let Some(finding) = finding {
                             let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
@@ -821,22 +942,36 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                             }
                         }
                     }
-                    Err(e) => outcome.skipped.push(format!("{check} on {}: {e:#}", target.url.path)),
+                    Err(e) => outcome
+                        .skipped
+                        .push(format!("{check} on {}: {e:#}", target.url.path)),
                 }
                 continue;
             }
             if crate::scanner3::is_phase3_check(check) {
                 if outcome.requests_sent + 3 > options.budget {
-                    outcome.skipped.push(format!("budget of {} requests reached", options.budget));
+                    outcome
+                        .skipped
+                        .push(format!("budget of {} requests reached", options.budget));
                     return Ok(outcome);
                 }
                 match Box::pin(crate::scanner3::run_phase3_check(
-                    state, check, &target.url, &target.param, &target.original, options,
-                )).await {
+                    state,
+                    check,
+                    &target.url,
+                    &target.param,
+                    &target.original,
+                    options,
+                ))
+                .await
+                {
                     Ok((sent, finding)) => {
                         outcome.requests_sent += sent;
                         outcome.tested.push(format!(
-                            "{} {} param {}", check, target.url.to_url_string(), target.param
+                            "{} {} param {}",
+                            check,
+                            target.url.to_url_string(),
+                            target.param
                         ));
                         if let Some(finding) = finding {
                             let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
@@ -845,7 +980,9 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                             }
                         }
                     }
-                    Err(e) => outcome.skipped.push(format!("{check} on {}: {e:#}", target.url.path)),
+                    Err(e) => outcome
+                        .skipped
+                        .push(format!("{check} on {}: {e:#}", target.url.path)),
                 }
                 continue;
             }
@@ -862,10 +999,9 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                 continue;
             }
             if outcome.requests_sent + 3 > options.budget {
-                outcome.skipped.push(format!(
-                    "budget of {} requests reached",
-                    options.budget
-                ));
+                outcome
+                    .skipped
+                    .push(format!("budget of {} requests reached", options.budget));
                 return Ok(outcome);
             }
             let token = marker();
@@ -874,7 +1010,10 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                     format!("fumbo{token}control"),
                     format!("fumbo{token}\"><svg onload=alert({token})>"),
                 ),
-                "sqli" => (format!("{}''", target.original), format!("{}'", target.original)),
+                "sqli" => (
+                    format!("{}''", target.original),
+                    format!("{}'", target.original),
+                ),
                 "redirect" => (
                     format!("/fumbo-control-{token}"),
                     format!("https://fumbo.invalid/{token}"),
@@ -978,8 +1117,7 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                 "redirect" => {
                     let probe_loc = probe.header("location").unwrap_or("").to_string();
                     let control_loc = control.header("location").unwrap_or("").to_string();
-                    if probe_loc.contains("fumbo.invalid")
-                        && !control_loc.contains("fumbo.invalid")
+                    if probe_loc.contains("fumbo.invalid") && !control_loc.contains("fumbo.invalid")
                     {
                         Some(NewFinding {
                             check_id: "open-redirect".into(),
@@ -1003,8 +1141,8 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                     }
                 }
                 "traversal" => {
-                    let probe_hit = probe.body.contains("root:x:0:0:")
-                        || probe.body.contains("[extensions]");
+                    let probe_hit =
+                        probe.body.contains("root:x:0:0:") || probe.body.contains("[extensions]");
                     let control_hit = control.body.contains("root:x:0:0:");
                     let baseline_hit = baseline.body.contains("root:x:0:0:");
                     if probe_hit && !control_hit && !baseline_hit {
@@ -1045,19 +1183,102 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
 // ---------------------------------------------------------------- discovery
 
 pub const BUILTIN_WORDLIST: &[&str] = &[
-    "admin", "administrator", "login", "logout", "register", "signup", "dashboard", "panel",
-    "wp-admin", "wp-login.php", "phpmyadmin", "adminer.php", ".env", ".git/config", ".git/HEAD",
-    ".svn/entries", "backup", "backup.zip", "backup.sql", "db.sql", "database.sql", "dump.sql",
-    "config", "config.php", "config.json", "settings", "api", "api/docs", "swagger", "swagger-ui",
-    "openapi.json", "graphql", "graphiql", "robots.txt", "sitemap.xml", "security.txt",
-    ".well-known/security.txt", "server-status", "server-info", "phpinfo.php", "info.php",
-    "test", "testing", "dev", "staging", "debug", "console", "actuator", "actuator/env",
-    "actuator/health", "metrics", "health", "status", "private", "internal", "uploads", "files",
-    "download", "downloads", "assets", "static", "js", "css", "images", "img", "media",
-    "user", "users", "account", "profile", "settings.php", "admin.php", "login.php", "index.php",
-    "home", "about", "contact", "search", "cart", "checkout", "orders", "invoice", "report",
-    "reports", "export", "import", "web.config", ".htaccess", "composer.json", "package.json",
-    "yarn.lock", "Dockerfile", "docker-compose.yml", ".DS_Store", "trace.axd", "elmah.axd",
+    "admin",
+    "administrator",
+    "login",
+    "logout",
+    "register",
+    "signup",
+    "dashboard",
+    "panel",
+    "wp-admin",
+    "wp-login.php",
+    "phpmyadmin",
+    "adminer.php",
+    ".env",
+    ".git/config",
+    ".git/HEAD",
+    ".svn/entries",
+    "backup",
+    "backup.zip",
+    "backup.sql",
+    "db.sql",
+    "database.sql",
+    "dump.sql",
+    "config",
+    "config.php",
+    "config.json",
+    "settings",
+    "api",
+    "api/docs",
+    "swagger",
+    "swagger-ui",
+    "openapi.json",
+    "graphql",
+    "graphiql",
+    "robots.txt",
+    "sitemap.xml",
+    "security.txt",
+    ".well-known/security.txt",
+    "server-status",
+    "server-info",
+    "phpinfo.php",
+    "info.php",
+    "test",
+    "testing",
+    "dev",
+    "staging",
+    "debug",
+    "console",
+    "actuator",
+    "actuator/env",
+    "actuator/health",
+    "metrics",
+    "health",
+    "status",
+    "private",
+    "internal",
+    "uploads",
+    "files",
+    "download",
+    "downloads",
+    "assets",
+    "static",
+    "js",
+    "css",
+    "images",
+    "img",
+    "media",
+    "user",
+    "users",
+    "account",
+    "profile",
+    "settings.php",
+    "admin.php",
+    "login.php",
+    "index.php",
+    "home",
+    "about",
+    "contact",
+    "search",
+    "cart",
+    "checkout",
+    "orders",
+    "invoice",
+    "report",
+    "reports",
+    "export",
+    "import",
+    "web.config",
+    ".htaccess",
+    "composer.json",
+    "package.json",
+    "yarn.lock",
+    "Dockerfile",
+    "docker-compose.yml",
+    ".DS_Store",
+    "trace.axd",
+    "elmah.axd",
 ];
 
 #[derive(Clone, Debug, Serialize)]
@@ -1158,7 +1379,9 @@ pub async fn discover(
                         });
                     }
                 }
-                Err(e) => outcome.errors.push(format!("{}: {e:#}", url.to_url_string())),
+                Err(e) => outcome
+                    .errors
+                    .push(format!("{}: {e:#}", url.to_url_string())),
             }
         }
     }

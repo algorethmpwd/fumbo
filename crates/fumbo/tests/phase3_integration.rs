@@ -27,16 +27,26 @@ fn qparam(path: &str, name: &str) -> String {
 
 fn header(head: &str, name: &str) -> String {
     head.lines()
-        .find(|l| l.to_lowercase().starts_with(&format!("{}:", name.to_lowercase())))
-        .map(|l| l.split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default())
+        .find(|l| {
+            l.to_lowercase()
+                .starts_with(&format!("{}:", name.to_lowercase()))
+        })
+        .map(|l| {
+            l.split_once(':')
+                .map(|(_, v)| v.trim().to_string())
+                .unwrap_or_default()
+        })
         .unwrap_or_default()
 }
 
 /// Fixture server-side fetch for SSRF/XXE: plain HTTP GET, no redirect.
 async fn server_fetch(url: &str) {
-    let Some((_, host, port, path)) = fumbo_core::parse_absolute_target(url) else { return };
+    let Some((_, host, port, path)) = fumbo_core::parse_absolute_target(url) else {
+        return;
+    };
     if let Ok(mut stream) = TcpStream::connect((host.as_str(), port)).await {
-        let req = format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+        let req =
+            format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
         let _ = stream.write_all(req.as_bytes()).await;
         let mut buf = [0u8; 2048];
         let _ = stream.read(&mut buf).await;
@@ -87,8 +97,11 @@ async fn start_vuln() -> u16 {
                         {
                             ws_buf.drain(..consumed);
                             let echo = format!("echo:{}", String::from_utf8_lossy(&payload));
-                            let frame = fumbo::proxy::encode_ws_frame(opcode, echo.as_bytes(), false);
-                            if stream.write_all(&frame).await.is_err() { return; }
+                            let frame =
+                                fumbo::proxy::encode_ws_frame(opcode, echo.as_bytes(), false);
+                            if stream.write_all(&frame).await.is_err() {
+                                return;
+                            }
                             continue;
                         }
                         match stream.read(&mut chunk).await {
@@ -107,8 +120,12 @@ async fn start_vuln() -> u16 {
                         } else if id.contains("AND 1=2") {
                             respond("200 OK", "text/html", "", "<html>No items found.</html>")
                         } else if id.contains('\'') && !id.contains("''") {
-                            respond("500 Internal Server Error", "text/html", "",
-                                "<html>You have an error in your SQL syntax</html>")
+                            respond(
+                                "500 Internal Server Error",
+                                "text/html",
+                                "",
+                                "<html>You have an error in your SQL syntax</html>",
+                            )
                         } else {
                             respond("200 OK", "text/html", "", "<html>Item 1 details, price 100, in stock, free delivery in Nairobi, warranty included, seller rating five stars</html>")
                         }
@@ -116,7 +133,12 @@ async fn start_vuln() -> u16 {
                     ("GET", "/tpl") => {
                         let name = qparam(&path, "name");
                         let rendered = name.replace("{{731*719}}", "525589");
-                        respond("200 OK", "text/html", "", &format!("<html>Hello {rendered}</html>"))
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "",
+                            &format!("<html>Hello {rendered}</html>"),
+                        )
                     }
                     ("GET", "/ping") => {
                         let host = qparam(&path, "host");
@@ -140,7 +162,12 @@ async fn start_vuln() -> u16 {
                     }
                     ("POST", "/xml") => {
                         if body.contains("file:///etc/passwd") {
-                            respond("200 OK", "text/xml", "", "<root>root:x:0:0:root:/root:/bin/bash</root>")
+                            respond(
+                                "200 OK",
+                                "text/xml",
+                                "",
+                                "<root>root:x:0:0:root:/root:/bin/bash</root>",
+                            )
                         } else if let Some(start) = body.find("SYSTEM \"") {
                             let rest = &body[start + 8..];
                             let url = rest.split('"').next().unwrap_or("").to_string();
@@ -153,25 +180,48 @@ async fn start_vuln() -> u16 {
                     ("GET", "/ldap") => {
                         let user = qparam(&path, "user");
                         if user.contains(")(") {
-                            respond("500 Internal Server Error", "text/html", "",
-                                "<html>LDAP error: bad search filter</html>")
+                            respond(
+                                "500 Internal Server Error",
+                                "text/html",
+                                "",
+                                "<html>LDAP error: bad search filter</html>",
+                            )
                         } else {
-                            respond("200 OK", "text/html", "", &format!("<html>user {user}</html>"))
+                            respond(
+                                "200 OK",
+                                "text/html",
+                                "",
+                                &format!("<html>user {user}</html>"),
+                            )
                         }
                     }
                     ("GET", "/xpath") => {
                         let q = qparam(&path, "q");
                         if q.contains("' or '") {
-                            respond("500 Internal Server Error", "text/html", "",
-                                "<html>XPath error: invalid expression</html>")
+                            respond(
+                                "500 Internal Server Error",
+                                "text/html",
+                                "",
+                                "<html>XPath error: invalid expression</html>",
+                            )
                         } else {
-                            respond("200 OK", "text/html", "", &format!("<html>results {q}</html>"))
+                            respond(
+                                "200 OK",
+                                "text/html",
+                                "",
+                                &format!("<html>results {q}</html>"),
+                            )
                         }
                     }
                     ("GET", "/crlf") => {
                         let x = qparam(&path, "x");
                         // Vulnerable: reflect decoded value into a header raw.
-                        respond("200 OK", "text/html", &format!("X-Reflected: {x}\r\n"), "<html>ok</html>")
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            &format!("X-Reflected: {x}\r\n"),
+                            "<html>ok</html>",
+                        )
                     }
                     ("GET", "/cors") => {
                         let origin = header(&head, "origin");
@@ -185,20 +235,35 @@ async fn start_vuln() -> u16 {
                     ("GET", "/hostpage") => {
                         let host = header(&head, "host");
                         let xfh = header(&head, "x-forwarded-host");
-                        respond("200 OK", "text/html", "Cache-Control: public, max-age=60\r\n",
-                            &format!("<html>canonical host {host} forwarded {xfh}</html>"))
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "Cache-Control: public, max-age=60\r\n",
+                            &format!("<html>canonical host {host} forwarded {xfh}</html>"),
+                        )
                     }
                     ("POST", "/upload") => {
-                        let filename = body.split("filename=\"").nth(1)
-                            .and_then(|s| s.split('"').next()).unwrap_or("").to_string();
-                        respond("200 OK", "text/html", "",
-                            &format!("<html>upload complete: {filename}</html>"))
+                        let filename = body
+                            .split("filename=\"")
+                            .nth(1)
+                            .and_then(|s| s.split('"').next())
+                            .unwrap_or("")
+                            .to_string();
+                        respond(
+                            "200 OK",
+                            "text/html",
+                            "",
+                            &format!("<html>upload complete: {filename}</html>"),
+                        )
                     }
                     ("GET", "/hidden") => {
                         let debug = qparam(&path, "debug");
                         let x_debug = header(&head, "x-debug");
                         let cookie = header(&head, "cookie");
-                        if debug == "fumbo1" || x_debug == "fumbo1" || cookie.contains("admin=fumbo1") {
+                        if debug == "fumbo1"
+                            || x_debug == "fumbo1"
+                            || cookie.contains("admin=fumbo1")
+                        {
                             respond("200 OK", "text/html", "",
                                 "<html>DEBUG PANEL with internal settings, feature flags, build info and admin tools enabled here</html>")
                         } else {
@@ -225,11 +290,18 @@ async fn start_vuln() -> u16 {
                             respond("200 OK", "text/html", "", "<html>please log in</html>")
                         }
                     }
-                    ("GET", "/api/users") => {
-                        respond("200 OK", "application/json", "", "[{\"id\":1,\"name\":\"alice\"}]")
-                    }
-                    _ => respond("200 OK", "text/html", "",
-                        "<html><title>Not Found</title>Sorry, that page is missing.</html>"),
+                    ("GET", "/api/users") => respond(
+                        "200 OK",
+                        "application/json",
+                        "",
+                        "[{\"id\":1,\"name\":\"alice\"}]",
+                    ),
+                    _ => respond(
+                        "200 OK",
+                        "text/html",
+                        "",
+                        "<html><title>Not Found</title>Sorry, that page is missing.</html>",
+                    ),
                 };
                 let _ = stream.write_all(response.as_bytes()).await;
             });
@@ -242,8 +314,11 @@ fn test_state() -> Arc<AppState> {
     fumbo::ca::install_crypto_provider();
     let dir = std::env::temp_dir().join(format!("fumbo-test-ca-{}", std::process::id()));
     let ca = Ca::load_or_create(&dir).unwrap();
-    let state = AppState::new(Store::open_memory().unwrap(), ca, OutOfScope::Refuse, false).unwrap();
-    state.set_scope(Scope::new(vec!["127.0.0.1".to_string()])).unwrap();
+    let state =
+        AppState::new(Store::open_memory().unwrap(), ca, OutOfScope::Refuse, false).unwrap();
+    state
+        .set_scope(Scope::new(vec!["127.0.0.1".to_string()]))
+        .unwrap();
     state
 }
 
@@ -257,11 +332,15 @@ async fn phase3_active_checks_and_oast() {
     let oast_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let oast_port = oast_listener.local_addr().unwrap().port();
     let oast_state = state.clone();
-    tokio::spawn(async move { let _ = oast::serve_http(oast_listener, oast_state).await; });
+    tokio::spawn(async move {
+        let _ = oast::serve_http(oast_listener, oast_state).await;
+    });
     let dns_socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let dns_port = dns_socket.local_addr().unwrap().port();
     let dns_state = state.clone();
-    tokio::spawn(async move { let _ = oast::serve_dns(dns_socket, dns_state).await; });
+    tokio::spawn(async move {
+        let _ = oast::serve_dns(dns_socket, dns_state).await;
+    });
 
     // DNS interaction recorded.
     let token = oast::new_token(&state, "test-dns").unwrap();
@@ -278,9 +357,20 @@ async fn phase3_active_checks_and_oast() {
     match client.send_to(&query, ("127.0.0.1", dns_port)).await {
         Ok(_) => {
             let mut buf = [0u8; 512];
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), client.recv_from(&mut buf)).await;
-            assert!(state.store.lock().unwrap().oast_has_interaction(&token).unwrap(),
-                "DNS OAST interaction not recorded");
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                client.recv_from(&mut buf),
+            )
+            .await;
+            assert!(
+                state
+                    .store
+                    .lock()
+                    .unwrap()
+                    .oast_has_interaction(&token)
+                    .unwrap(),
+                "DNS OAST interaction not recorded"
+            );
         }
         Err(e) => eprintln!("UDP send blocked in this environment ({e}); DNS live check skipped"),
     }
@@ -300,27 +390,75 @@ async fn phase3_active_checks_and_oast() {
         format!("{base}/upload?file=test"),
     ];
     let checks: Vec<String> = [
-        "sqli-bool", "sqli-time", "ssti", "cmdi", "cmdi-time", "ssrf", "xxe",
-        "ldap", "xpath", "crlf", "cors", "host-header", "cache", "upload",
-    ].iter().map(|s| s.to_string()).collect();
-    let outcome = scanner::run_active(&state, &scanner::ActiveOptions {
-        urls, checks, budget: 600, delay_ms: 0, param: None,
-        oast_base: Some(oast_base),
-    }).await.unwrap();
-    let ids: Vec<&str> = outcome.findings.iter().map(|f| f.check_id.as_str()).collect();
+        "sqli-bool",
+        "sqli-time",
+        "ssti",
+        "cmdi",
+        "cmdi-time",
+        "ssrf",
+        "xxe",
+        "ldap",
+        "xpath",
+        "crlf",
+        "cors",
+        "host-header",
+        "cache",
+        "upload",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let outcome = scanner::run_active(
+        &state,
+        &scanner::ActiveOptions {
+            urls,
+            checks,
+            budget: 600,
+            delay_ms: 0,
+            param: None,
+            oast_base: Some(oast_base),
+        },
+    )
+    .await
+    .unwrap();
+    let ids: Vec<&str> = outcome
+        .findings
+        .iter()
+        .map(|f| f.check_id.as_str())
+        .collect();
     for expected in [
-        "sqli-boolean", "sqli-time", "ssti", "cmdi", "cmdi-time", "ssrf-oast", "xxe",
-        "ldap-injection-hint", "xpath-injection-hint", "crlf-header-injection",
-        "cors-reflected-origin", "host-header-injection", "cache-poisoning-hint",
+        "sqli-boolean",
+        "sqli-time",
+        "ssti",
+        "cmdi",
+        "cmdi-time",
+        "ssrf-oast",
+        "xxe",
+        "ldap-injection-hint",
+        "xpath-injection-hint",
+        "crlf-header-injection",
+        "cors-reflected-origin",
+        "host-header-injection",
+        "cache-poisoning-hint",
         "file-upload-hint",
     ] {
-        assert!(ids.contains(&expected),
-            "missing {expected}; got {ids:?} skipped {:?}", outcome.skipped);
+        assert!(
+            ids.contains(&expected),
+            "missing {expected}; got {ids:?} skipped {:?}",
+            outcome.skipped
+        );
     }
     // OAST interactions exist for ssrf and xxe callbacks.
-    let interactions = state.store.lock().unwrap().oast_interactions(None, 100).unwrap();
-    assert!(interactions.iter().filter(|i| i.protocol == "http").count() >= 2,
-        "expected http OAST callbacks, got {interactions:?}");
+    let interactions = state
+        .store
+        .lock()
+        .unwrap()
+        .oast_interactions(None, 100)
+        .unwrap();
+    assert!(
+        interactions.iter().filter(|i| i.protocol == "http").count() >= 2,
+        "expected http OAST callbacks, got {interactions:?}"
+    );
 }
 
 #[tokio::test]
@@ -329,19 +467,42 @@ async fn phase3_param_mine_graphql_idor_api_import() {
     let state = test_state();
     let base = format!("http://127.0.0.1:{port}");
 
-    let mined = scanner3::param_mine(&state, &format!("{base}/hidden"), 120, 0).await.unwrap();
-    let names: Vec<String> = mined.found.iter().map(|f| format!("{}:{}", f.kind, f.name)).collect();
-    assert!(names.contains(&"query:debug".to_string()), "mined {names:?}");
-    assert!(names.contains(&"header:X-Debug".to_string()), "mined {names:?}");
-    assert!(names.contains(&"cookie:admin".to_string()), "mined {names:?}");
+    let mined = scanner3::param_mine(&state, &format!("{base}/hidden"), 120, 0)
+        .await
+        .unwrap();
+    let names: Vec<String> = mined
+        .found
+        .iter()
+        .map(|f| format!("{}:{}", f.kind, f.name))
+        .collect();
+    assert!(
+        names.contains(&"query:debug".to_string()),
+        "mined {names:?}"
+    );
+    assert!(
+        names.contains(&"header:X-Debug".to_string()),
+        "mined {names:?}"
+    );
+    assert!(
+        names.contains(&"cookie:admin".to_string()),
+        "mined {names:?}"
+    );
 
-    let gql = scanner3::graphql_check(&state, &format!("{base}/graphql"), 10).await.unwrap();
+    let gql = scanner3::graphql_check(&state, &format!("{base}/graphql"), 10)
+        .await
+        .unwrap();
     assert!(gql.introspection && gql.suggestions);
     assert!(gql.types.contains(&"User".to_string()));
 
     let idor = scanner3::idor_compare(
-        &state, &format!("{base}/account?id=1"), "user=alice", "user=bob", 10,
-    ).await.unwrap();
+        &state,
+        &format!("{base}/account?id=1"),
+        "user=alice",
+        "user=bob",
+        10,
+    )
+    .await
+    .unwrap();
     assert!(idor.similar && idor.finding.is_some());
 
     let spec = format!(
@@ -349,12 +510,18 @@ async fn phase3_param_mine_graphql_idor_api_import() {
     );
     let requests = fumbo_core::apispec::parse_api_spec(&spec, "auto", None).unwrap();
     assert_eq!(requests.len(), 1);
-    let imported = scanner3::import_api(&state, requests, true, 10).await.unwrap();
+    let imported = scanner3::import_api(&state, requests, true, 10)
+        .await
+        .unwrap();
     assert_eq!(imported.imported, 1);
     assert_eq!(imported.sent, 1);
     let endpoints = state.store.lock().unwrap().endpoints(None).unwrap();
-    assert!(endpoints.iter().any(|e| e.path == "/api/users" && e.source == "api-import"),
-        "endpoints {endpoints:?}");
+    assert!(
+        endpoints
+            .iter()
+            .any(|e| e.path == "/api/users" && e.source == "api-import"),
+        "endpoints {endpoints:?}"
+    );
 }
 
 #[tokio::test]
@@ -362,14 +529,20 @@ async fn phase3_websocket_frame_capture_and_edit() {
     let port = start_vuln().await;
     let state = test_state();
     // Rule edits client text frames: hello -> jambo.
-    state.store.lock().unwrap()
-        .add_rule("websocket", "all", "hello", "jambo").unwrap();
+    state
+        .store
+        .lock()
+        .unwrap()
+        .add_rule("websocket", "all", "hello", "jambo")
+        .unwrap();
     state.refresh_rules().unwrap();
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let proxy_port = listener.local_addr().unwrap().port();
     let serve_state = state.clone();
-    tokio::spawn(async move { let _ = fumbo::proxy::serve_proxy(listener, serve_state).await; });
+    tokio::spawn(async move {
+        let _ = fumbo::proxy::serve_proxy(listener, serve_state).await;
+    });
 
     let mut client = TcpStream::connect(("127.0.0.1", proxy_port)).await.unwrap();
     let handshake = format!(
@@ -380,7 +553,9 @@ async fn phase3_websocket_frame_capture_and_edit() {
     let mut buf: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") { break; }
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
         let n = client.read(&mut chunk).await.unwrap();
         assert!(n > 0);
         buf.extend_from_slice(&chunk[..n]);
@@ -396,17 +571,30 @@ async fn phase3_websocket_frame_capture_and_edit() {
             break payload;
         }
         let n = tokio::time::timeout(std::time::Duration::from_secs(3), client.read(&mut chunk))
-            .await.expect("echo timeout").unwrap();
+            .await
+            .expect("echo timeout")
+            .unwrap();
         assert!(n > 0);
         echo_buf.extend_from_slice(&chunk[..n]);
     };
-    assert_eq!(String::from_utf8_lossy(&payload), "echo:jambo fumbo",
-        "websocket rule edit did not apply");
+    assert_eq!(
+        String::from_utf8_lossy(&payload),
+        "echo:jambo fumbo",
+        "websocket rule edit did not apply"
+    );
 
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let frames = state.store.lock().unwrap().ws_frames(None, 10).unwrap();
-    assert!(frames.iter().any(|f| f.direction == "client" && f.payload == "jambo fumbo"),
-        "client frame not captured: {frames:?}");
-    assert!(frames.iter().any(|f| f.direction == "server" && f.payload == "echo:jambo fumbo"),
-        "server frame not captured: {frames:?}");
+    assert!(
+        frames
+            .iter()
+            .any(|f| f.direction == "client" && f.payload == "jambo fumbo"),
+        "client frame not captured: {frames:?}"
+    );
+    assert!(
+        frames
+            .iter()
+            .any(|f| f.direction == "server" && f.payload == "echo:jambo fumbo"),
+        "server frame not captured: {frames:?}"
+    );
 }

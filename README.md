@@ -264,12 +264,18 @@ parentheses. This is the Bambdas-like slice: match/replace rules plus
 response filtering. Arbitrary scripting is the plugin system below.
 
 The DOM extension lives in `extension/` (Manifest V3, plain JS, load
-unpacked). It hooks innerHTML, outerHTML, document.write and
-insertAdjacentHTML and reports flows to the local API, which only accepts
-in-scope hosts. Honest limits: substring taint tracking, those four sinks
-only, not yet proven in a real browser by CI. The same code prints with
-`fumbo dom snippet` for devtools use. Server-side passive checks also flag
-scripts containing both DOM sources and sinks as tentative hints.
+unpacked). It hooks innerHTML, outerHTML, document.write/writeln,
+insertAdjacentHTML, eval, Function, string setTimeout/setInterval,
+location.assign/replace, jQuery.html and postMessage listeners without an
+origin check, tracking location.hash/search, document.referrer/URL,
+window.name and postMessage data, and reports flows to the local API,
+which only accepts in-scope hosts. The injectable snippet (same code,
+`fumbo dom snippet`) is proven live in headless Chrome: hash and
+postMessage flows reached the API and became a finding. Honest limits:
+substring taint tracking, and loading the MV3 extension itself is not yet
+proven in a real browser (headless shell ignores extensions). Server-side
+passive checks also flag scripts containing both DOM sources and sinks as
+tentative hints.
 
 WebSocket frames are captured after the handshake (client and server,
 opcode and payload), listed with `fumbo ws list` or `/api/ws`, and client
@@ -441,18 +447,18 @@ planned means a named phase delivers it.
 | Content discovery | partial | Phase 2 path discovery plus Phase 3 parameter mining. No recursive forced browsing with extension lists yet |
 | API scanning: OpenAPI, GraphQL, SOAP | partial | Phase 3 import/send plus Phase 4 GraphQL batching and depth checks. Deep schema fuzzing still planned |
 | Collaborator / OAST | partial | Phase 4: self-hosted HTTP, DNS and SMTP listeners, unique tokens, interaction log. SMTP and HTTP proven live in tests; DNS parser unit tested, live loopback still blocked by sandbox UDP (EPERM) and needs a real-network check. No public hosted instance - self-host on your VPS |
-| DOM Invader | partial | Phase 3: MV3 extension plus injectable snippet hooking four sinks with substring taint from hash/search/referrer, reports to local API, in-scope only; server-side sink/source hints. Not yet proven in a real browser, no postMessage/clobbering coverage |
+| DOM Invader | partial | Polish: MV3 extension plus injectable snippet hooking innerHTML/outerHTML/document.write/writeln/insertAdjacentHTML/eval/Function/string timers/location.assign/replace/jQuery.html/postMessage listeners, sources hash/search/referrer/URL/window.name/postMessage, substring taint, reports to local API in-scope only. Snippet proven live in headless Chrome (hash + postMessage flows became a finding); extension load itself unproven, no clobbering coverage |
 | Clickbandit (clickjacking PoC) | done | Phase 3: CSRF auto-submit PoC from captured request plus clickjacking frame test page, CLI and API |
 | BChecks-like custom scan checks | partial | Phase 3 rule files plus Phase 4 plugin active hooks. No condition language yet |
 | Bambdas-like scripting | partial | Phase 3 filter expressions plus Phase 4 plugin match-replace hooks (subprocess or WASM). No in-UI script editor yet |
-| Extensions (BApp equivalent) | partial | Phase 4: subprocess plugin protocol any language (passive/active/match-replace), example plugins, JSON registry index for a local/git store. WASM host behind cargo feature, compiles, no example .wasm binary shipped yet. No hosted store |
+| Extensions (BApp equivalent) | partial | Phase 4 plus polish: subprocess plugin protocol any language (passive/active/match-replace), example plugins, JSON registry index for a local/git store. WASM host behind cargo feature with a shipped compiled example (38 KB) proven end to end in tests. No hosted store |
 | Reporting | done | Phase 3: HTML, JSON and Markdown reports with severity summary, evidence and history ids. CLI, API and UI tab |
 | Agents / MCP | done | Phase 4 MCP adds hunt_start/hunt_propose/hunt_status/hunt_approve/hunt_kill, search, inspect, logger, browser_crawl, authz_matrix. 35 tools |
-| BYOK AI bug-finding help | partial | Phase 4: hunt mode proposals from BYOK AI into the approval queue, tested against a local mock provider. Anthropic/Gemini shapes still untested without keys; OpenAI-compatible and local Ollama verified |
+| BYOK AI bug-finding help | partial | Phase 4 plus polish: hunt mode proposals from BYOK AI into the approval queue. OpenAI-compatible, Anthropic and Gemini request shapes, auth headers, redaction and response parsing all verified against local mock providers; live provider keys still untested |
 | Scope at the socket | done | MVP for active tools; proxy passthrough/refuse modes |
 | Agent approval queue, budgets, audit log | done | Phase 4: approval queue, per-hunt budget, kill switch, audit log table, CLI/API/UI Hunt tab and MCP tools. Nothing auto-sends without approval |
 | Self-hosted OAST | done | Phase 3, see Collaborator row. Free, runs on your VPS or laptop |
-| WASM plugins | partial | Phase 4: wasmi host behind `--features wasm-plugins`, sandboxed with no imports, ABI documented with a Rust skeleton in plugins/example-wasm. Host compiles; end-to-end .wasm execution not yet covered by tests |
+| WASM plugins | done | Polish: wasmi host behind `--features wasm-plugins`, sandboxed with no imports, real example plugin source plus shipped plugin.wasm in plugins/example-wasm, passive/active/match-replace hooks proven end to end by feature-gated tests, findings land in the store |
 | Import/export HAR, Burp XML, ZAP, Caido | partial | Phase 4: HAR import/export, Burp XML import and export, ZAP JSON and Caido JSON/HAR import. ZAP and Caido shapes vary by version, so those two are best-effort with honest errors |
 | Desktop app (Tauri) | partial | Phase 4 scaffold in desktop/: Tauri 2 config and main wrapping the localhost UI, excluded from the workspace, build docs per OS. Not built or shipped yet; embedded web UI is the supported UI |
 | ASTA integration | partial | ASTA can drive Fumbo over MCP today, including hunt proposals that a human approves. Deeper shared findings model still planned |
@@ -475,11 +481,19 @@ planned means a named phase delivers it.
   mode, Burp XML / ZAP / Caido import, browser-driven crawl, session
   matrix and token extraction, sequencer FIPS tests, Logger, Inspector,
   Locator, SMTP OAST, Tauri scaffold, release prep.
-- Beyond Phase 4: public release and per-OS CI proof, packaged desktop
-  installers, hosted plugin registry with a compiled WASM example,
-  real-browser DOM extension proof, live DNS OAST on a VPS domain,
-  deep API schema fuzzing, per-frame WebSocket hold/edit, custom check
-  condition language, Anthropic/Gemini live key tests.
+- Polish (delivered, repo still private): WASM plugin end to end with
+  shipped example, DOM snippet proven in headless Chrome with expanded
+  sinks/sources, Anthropic/Gemini mock-verified, HTTP robustness caps
+  (head/body/chunk limits, malformed refusal, read timeout), 50-parallel
+  proxy and 10k-row history search tests, UI loading/empty states and
+  intercept keys, quickstart/security/contributing docs and examples,
+  clippy and fmt clean. DNS OAST live loopback still blocked by sandbox
+  UDP (EPERM) with an ignored live test ready for a real machine.
+- Beyond polish: public release and per-OS CI proof, packaged desktop
+  installers, hosted plugin registry, MV3 extension load proof in a real
+  browser, live DNS OAST on a VPS domain, deep API schema fuzzing,
+  per-frame WebSocket hold/edit, custom check condition language,
+  Anthropic/Gemini live key tests.
 
 ## Architecture
 

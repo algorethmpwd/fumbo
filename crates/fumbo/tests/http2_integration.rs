@@ -45,10 +45,8 @@ async fn start_h2_origin() -> u16 {
                             .body(())
                             .unwrap();
                         if let Ok(mut send) = respond.send_response(response, false) {
-                            let _ = send.send_data(
-                                bytes::Bytes::from(format!("hello h2 {path}")),
-                                true,
-                            );
+                            let _ = send
+                                .send_data(bytes::Bytes::from(format!("hello h2 {path}")), true);
                         }
                     });
                 }
@@ -65,7 +63,9 @@ fn test_state() -> Arc<AppState> {
     let store = Store::open_memory().unwrap();
     // insecure_upstream: the local origin uses a throwaway CA.
     let state = AppState::new(store, ca, OutOfScope::Refuse, true).unwrap();
-    state.set_scope(Scope::new(vec!["127.0.0.1".to_string()])).unwrap();
+    state
+        .set_scope(Scope::new(vec!["127.0.0.1".to_string()]))
+        .unwrap();
     state
 }
 
@@ -101,8 +101,10 @@ async fn proxy_http2_mitm() {
     let mut stream = TcpStream::connect(("127.0.0.1", proxy_port)).await.unwrap();
     stream
         .write_all(
-            format!("CONNECT 127.0.0.1:{origin_port} HTTP/1.1\r\nHost: 127.0.0.1:{origin_port}\r\n\r\n")
-                .as_bytes(),
+            format!(
+                "CONNECT 127.0.0.1:{origin_port} HTTP/1.1\r\nHost: 127.0.0.1:{origin_port}\r\n\r\n"
+            )
+            .as_bytes(),
         )
         .await
         .unwrap();
@@ -151,5 +153,9 @@ async fn proxy_http2_mitm() {
         .unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].status, Some(200));
-    assert!(history[0].req_head.contains("HTTP/2"), "req head: {}", history[0].req_head);
+    assert!(
+        history[0].req_head.contains("HTTP/2"),
+        "req head: {}",
+        history[0].req_head
+    );
 }

@@ -1,0 +1,26 @@
+[package]
+name = "example-wasm"
+version = "1.0.0"
+edition = "2021"
+description = "Example sandboxed WASM plugin for Fumbo (passive, active and match-replace hooks)."
+license = "MIT"
+
+# cdylib for wasm32-unknown-unknown. No dependencies on purpose: the
+# JSON handling in src/lib.rs is hand-rolled, so the module needs no
+# host imports and stays small. Build with ./build.sh or ./build.ps1,
+# which copy the result to plugin.wasm next to plugin.json.
+[lib]
+crate-type = ["cdylib"]
+
+# Standalone package: keep it out of the Fumbo workspace so it builds
+# on its own for wasm32-unknown-unknown.
+[workspace]
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

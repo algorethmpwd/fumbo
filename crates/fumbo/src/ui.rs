@@ -34,18 +34,24 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
   .tree .oos { color:#ff8c42; }
   .tree ul { list-style:none; margin:0; padding-left:18px; border-left:1px solid #2a333f; }
   .params { color:#9aa7b4; }
+  .empty { padding:18px; color:#9aa7b4; line-height:1.6; }
+  .loading { padding:18px; color:#7fd4ff; }
+  button:disabled { opacity:.55; cursor:wait; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid #7fd4ff; outline-offset:2px; }
+  header img.logo { width:26px; height:26px; border-radius:6px; }
+  .kbd { background:#232b36; border:1px solid #39424f; border-radius:4px; padding:0 5px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Fumbo</h1>
+  <img class="logo" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%237fd4ff'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23ff8c42' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23ff8c42' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"><h1>Fumbo</h1>
   <span id="scope"></span>
   <input id="seed" placeholder="crawl seed URL https://target/" size="34">
   <button id="crawl">Crawl + passive</button>
   <button id="scanactive">Active scan (budget 100)</button>
   <button id="intercept" class="off">Intercept: off</button>
   <a href="/ca.pem" style="color:#7fd4ff">CA cert</a>
-  <span id="statusline"></span>
+  <span id="statusline" role="status" aria-live="polite"></span>
 </header>
 <div id="tabs">
   <button class="tab active" data-tab="history">History</button>
@@ -80,6 +86,7 @@ document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.da
 let interceptOn = false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 async function load(){
+  if (!list.innerHTML) list.innerHTML = '<div class="loading">Loading...</div>';
   const st = await (await fetch('/api/status')).json();
   document.getElementById('scope').textContent = 'Scope: ' + (st.scope.length ? st.scope.join(', ') : '(empty - proxy intercepts all, active tools refuse)');
   interceptOn = st.intercept;
@@ -112,6 +119,7 @@ async function load(){
 async function loadHistory(){
   const q = document.getElementById('search').value;
   const data = await (await fetch('/api/history?limit=200' + (q ? '&text=' + encodeURIComponent(q) : ''))).json();
+  if (!data.length) { list.innerHTML = '<div class="empty">No history yet. Point your browser proxy at 127.0.0.1:8080, trust the CA cert, and browse an in-scope target, or crawl a seed above.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Source</th></tr></thead><tbody>' +
     data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${esc(e.source)}</td></tr>`).join('') +
     '</tbody></table>';
@@ -137,7 +145,7 @@ function treeHtml(node){
 }
 async function loadSitemap(){
   const data = await (await fetch('/api/sitemap')).json();
-  if (!data.hosts.length) { list.innerHTML = '<div class="tree">No site map yet. Crawl a seed or proxy some traffic.</div>'; return; }
+  if (!data.hosts.length) { list.innerHTML = '<div class="empty">No site map yet. Crawl a seed or proxy some traffic.</div>'; return; }
   list.innerHTML = '<div class="tree">' + data.hosts.map(h =>
     `<div><span class="host">${esc(h.host)}</span> ${h.endpoint_count} endpoints ${h.in_scope ? '' : '<span class="oos">out of scope</span>'}${treeHtml(h.tree)}</div>`
   ).join('') + '</div>';
@@ -146,7 +154,7 @@ async function loadSitemap(){
 async function loadIssues(all){
   const sev = document.getElementById('severity').value;
   const data = sev ? all.filter(f => f.severity === sev) : all;
-  if (!data.length) { list.innerHTML = '<div class="tree">No issues yet. Crawl, then passive and active checks fill this in.</div>'; return; }
+  if (!data.length) { list.innerHTML = '<div class="empty">No issues yet. Crawl, then passive and active checks fill this in.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th><th>Param</th></tr></thead><tbody>' +
     data.map(f => `<tr class="row" data-id="${f.id}"><td>${f.id}</td><td class="sev-${esc(f.severity)}">${esc(f.severity)}</td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td><td>${esc(f.param)}</td></tr>`).join('') +
     '</tbody></table>';
@@ -159,6 +167,7 @@ async function showIssue(id){
     <p>${esc(f.host)}${esc(f.path)} param <span class="tag">${esc(f.param)}</span> - history #${f.history_id}</p>
     <h4>Evidence</h4><pre>${esc(f.evidence)}</pre>
     <h4>Fix</h4><p>${esc(f.remediation)}</p>
+    ${f.history_id ? `<button onclick="showHistory(${f.history_id})">Open evidence history #${f.history_id}</button>` : ''}
     <button onclick="aiTriage(${f.id})">AI triage (BYOK)</button>
     <pre id="aiout"></pre>`;
 }
@@ -172,11 +181,11 @@ async function loadOrganizer(){
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
 }
 async function loadIntercept(pending){
-  if (!pending.length) { list.innerHTML = '<div class="tree">Intercept is ' + (interceptOn ? 'on, nothing held right now' : 'off') + '.</div>'; return; }
+  if (!pending.length) { list.innerHTML = '<div class="empty">Intercept is ' + (interceptOn ? 'on, nothing held right now. Browse an in-scope target and requests will pause here. Keys: <span class="kbd">f</span> forward, <span class="kbd">d</span> drop.' : 'off. Turn it on in the header to hold requests.') + '</div>'; return; }
   list.innerHTML = pending.map(p =>
     `<div class="tree">Held #${p.id}: ${esc(p.method)} ${esc(p.scheme)}://${esc(p.host)}${esc(p.path)}
-     <button onclick="decide(${p.id},'forward')">Forward</button>
-     <button onclick="decide(${p.id},'drop')">Drop</button>
+     <button onclick="decide(${p.id},'forward')">Forward (f)</button>
+     <button class="off" onclick="decide(${p.id},'drop')">Drop (d)</button>
      <pre>${esc(p.raw)}</pre></div>`).join('');
 }
 
@@ -243,6 +252,7 @@ async function inspectEntry(id){
 }
 async function loadLogger(){
   const data = await (await fetch('/api/logger?limit=200')).json();
+  if (!data.length) { list.innerHTML = '<div class="empty">No tool traffic yet. Proxy, crawl, scan or replay something first.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Source</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>ms</th></tr></thead><tbody>' +
     data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.source)}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${e.duration_ms}</td></tr>`).join('') +
     '</tbody></table>';
@@ -374,7 +384,7 @@ document.getElementById('intercept').onclick = async () => {
   await fetch('/api/intercept', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on: !interceptOn})});
   load();
 };
-document.getElementById('crawl').onclick = async () => {
+document.getElementById('crawl').onclick = async (ev) => { await busy(ev.currentTarget, 'Crawling...', async () => {
   const seed = document.getElementById('seed').value.trim();
   if (!seed) { alert('Enter a seed URL first. Scope must include its host.'); return; }
   document.getElementById('statusline').textContent = 'crawling...';
@@ -384,8 +394,8 @@ document.getElementById('crawl').onclick = async () => {
   tab = 'issues';
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === 'issues' ? ' active' : ''));
   load();
-};
-document.getElementById('scanactive').onclick = async () => {
+  }); };
+document.getElementById('scanactive').onclick = async (ev) => { await busy(ev.currentTarget, 'Scanning...', async () => {
   document.getElementById('statusline').textContent = 'active scanning (budget 100)...';
   const res = await fetch('/api/scan-active', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({budget:100})});
   const data = await res.json();
@@ -393,7 +403,20 @@ document.getElementById('scanactive').onclick = async () => {
   tab = 'issues';
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === 'issues' ? ' active' : ''));
   load();
-};
+  }); };
+document.addEventListener('keydown', async (e) => {
+  if (e.target.matches('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (tab !== 'intercept') return;
+  if (e.key !== 'f' && e.key !== 'd') return;
+  const pending = await (await fetch('/api/intercept/pending')).json();
+  if (!pending.length) return;
+  document.getElementById('statusline').textContent = (e.key === 'f' ? 'forwarding' : 'dropping') + ' held #' + pending[0].id;
+  decide(pending[0].id, e.key === 'f' ? 'forward' : 'drop');
+});
+async function busy(btn, label, fn){
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}
 load();
 setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 4000);
 </script>
