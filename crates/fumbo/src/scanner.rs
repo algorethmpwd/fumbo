@@ -74,6 +74,32 @@ pub async fn fetch_custom(
     follow_redirects: usize,
     extra_headers: &[(String, String)],
 ) -> Result<FetchResult> {
+    // Boxed: the fetch future grew with session rules; keep callers'
+    // stack frames small.
+    Box::pin(fetch_custom_inner(
+        state,
+        method,
+        url,
+        body,
+        content_type,
+        source,
+        follow_redirects,
+        extra_headers,
+    ))
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_custom_inner(
+    state: &Arc<AppState>,
+    method: &str,
+    url: &Url,
+    body: Option<&str>,
+    content_type: Option<&str>,
+    source: &str,
+    follow_redirects: usize,
+    extra_headers: &[(String, String)],
+) -> Result<FetchResult> {
     let mut current = url.clone();
     let mut current_method = method.to_uppercase();
     let mut current_body = body.map(|b| b.to_string());
@@ -126,6 +152,36 @@ pub async fn fetch_custom(
                             fumbo_core::phase4::apply_token_template(&rule, &value);
                         raw.push_str(&format!("{name}: {header_value}\r\n"));
                     }
+                }
+            }
+        }
+        // Session handling rule chains (v0.6): ordered per-tool rules
+        // can set/remove headers and merge cookies. Tool name comes
+        // from the traffic source (scanner-active, crawler, hunt...).
+        {
+            let tool = if source.starts_with("scanner") {
+                "scanner"
+            } else if source.starts_with("crawl") {
+                "crawler"
+            } else if source.starts_with("hunt") {
+                "hunt"
+            } else {
+                source
+            };
+            let rules = state
+                .store
+                .lock()
+                .unwrap()
+                .session_rules()
+                .unwrap_or_default();
+            if !rules.is_empty() {
+                if let Ok(mut msg) = fumbo_core::parse_raw_message(raw.as_bytes()) {
+                    msg.headers = fumbo_core::v06::apply_session_rules(&msg.headers, &rules, tool);
+                    msg.body = Vec::new();
+                    raw = String::from_utf8_lossy(&msg.to_bytes())
+                        .trim_end_matches("\r\n\r\n")
+                        .to_string()
+                        + "\r\n";
                 }
             }
         }
@@ -360,6 +416,10 @@ pub struct CrawlOutcome {
 }
 
 pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<CrawlOutcome> {
+    Box::pin(crawl_inner(state, options)).await
+}
+
+async fn crawl_inner(state: &Arc<AppState>, options: &CrawlOptions) -> Result<CrawlOutcome> {
     if options.seeds.is_empty() {
         return Err(anyhow!("crawl needs at least one seed URL"));
     }
@@ -777,7 +837,49 @@ const FILE_PARAMS: &[&str] = &[
 /// only reports when the probe behaves as the bug predicts and the control
 /// does not. Scope-gated, budget-capped, rate-limited.
 pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Result<ActiveOutcome> {
-    Box::pin(run_active_inner(state, options)).await
+    let outcome = Box::pin(run_active_inner(state, options)).await?;
+    // Scanner brain: record confirmed findings and clean checks.
+    // Learning reorders future plans only; it never suppresses.
+    {
+        let store = state.store.lock().unwrap();
+        for finding in &outcome.findings {
+            let entries = store
+                .history(&HistoryFilter {
+                    host: Some(finding.host.clone()),
+                    limit: Some(100),
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+            let fp = fumbo_core::v05::tech_fingerprint(&entries, &finding.host);
+            let _ = store.brain_record(
+                &finding.check_id,
+                &finding.host,
+                &fp,
+                "confirmed",
+                finding.id,
+            );
+        }
+        let hosts: Vec<String> = {
+            let mut seen = std::collections::HashSet::new();
+            outcome
+                .tested
+                .iter()
+                .filter_map(|t| t.split_whitespace().nth(1).map(|u| u.to_string()))
+                .filter_map(|u| Url::parse(&u).ok().map(|url| url.host))
+                .filter(|h| seen.insert(h.clone()))
+                .collect()
+        };
+        for check in &options.checks {
+            let ids = fumbo_core::v05::finding_ids_for_check(check);
+            let hit = outcome.findings.iter().any(|f| ids.contains(&f.check_id));
+            if !hit {
+                for host in &hosts {
+                    let _ = store.brain_record(check, host, "unknown", "no_finding", 0);
+                }
+            }
+        }
+    }
+    Ok(outcome)
 }
 
 async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Result<ActiveOutcome> {
@@ -830,6 +932,9 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
         return Ok(outcome);
     }
 
+    // Variant jobs run after every first-payload check, so WAF/context
+    // variants never starve other check classes of budget.
+    let mut variant_jobs: Vec<(String, Url, String, String, String, i64)> = Vec::new();
     for check in &checks {
         for target in &targets {
             let lparam = target.param.to_lowercase();
@@ -961,13 +1066,15 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                         .push(format!("budget of {} requests reached", options.budget));
                     return Ok(outcome);
                 }
+                let mut remaining = options.clone();
+                remaining.budget = options.budget.saturating_sub(outcome.requests_sent);
                 match Box::pin(crate::scanner3::run_phase3_check(
                     state,
                     check,
                     &target.url,
                     &target.param,
                     &target.original,
-                    options,
+                    &remaining,
                 ))
                 .await
                 {
@@ -1175,11 +1282,141 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                 }
                 _ => None,
             };
+            if finding.is_none() {
+                variant_jobs.push((
+                    check.clone(),
+                    target.url.clone(),
+                    target.param.clone(),
+                    target.original.clone(),
+                    baseline.body.clone(),
+                    baseline.history_id,
+                ));
+            }
             if let Some(finding) = finding {
                 let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
                 if let Some(stored) = state.store.lock().unwrap().finding_one(id)? {
                     outcome.findings.push(stored);
                 }
+            }
+        }
+    }
+    // Second pass: context/WAF payload variants for first-payload
+    // misses, still inside the same budget, each with an inert control.
+    for (check, url, param, original, baseline_body, baseline_id) in variant_jobs {
+        let mut found = false;
+        for variant in fumbo_core::v06::payload_variants(&check)
+            .into_iter()
+            .skip(1)
+        {
+            if found || outcome.requests_sent + 2 > options.budget {
+                break;
+            }
+            let vtoken = marker();
+            let vcontrol = fumbo_core::v06::fill_variant(&variant.control, &vtoken, &original);
+            let vprobe = fumbo_core::v06::fill_variant(&variant.probe, &vtoken, &original);
+            let control_url = url.with_query_param(&param, &vcontrol);
+            let probe_url = url.with_query_param(&param, &vprobe);
+            let vcontrol_res =
+                fetch(state, "GET", &control_url, None, None, "scanner-active", 0).await;
+            outcome.requests_sent += 1;
+            if options.delay_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(options.delay_ms)).await;
+            }
+            let vprobe_res = fetch(state, "GET", &probe_url, None, None, "scanner-active", 0).await;
+            outcome.requests_sent += 1;
+            outcome.tested.push(format!(
+                "{}:{} {} param {}",
+                check,
+                variant.name,
+                url.to_url_string(),
+                param
+            ));
+            let (Ok(vcontrol_res), Ok(vprobe_res)) = (vcontrol_res, vprobe_res) else {
+                continue;
+            };
+            let hit = match check.as_str() {
+                "xss" => {
+                    !variant.marker.is_empty()
+                        && vprobe_res.body.contains(&variant.marker)
+                        && vprobe_res.body.contains(&vprobe)
+                        && !vcontrol_res.body.contains(&variant.marker)
+                        && !baseline_body.contains(&variant.marker)
+                }
+                "sqli" => {
+                    sql_error_in(&vprobe_res.body).is_some()
+                        && sql_error_in(&vcontrol_res.body).is_none()
+                        && sql_error_in(&baseline_body).is_none()
+                }
+                "redirect" => {
+                    let loc = vprobe_res.header("location").unwrap_or("");
+                    let cloc = vcontrol_res.header("location").unwrap_or("");
+                    loc.contains("fumbo.invalid") && !cloc.contains("fumbo.invalid")
+                }
+                "traversal" => {
+                    (vprobe_res.body.contains("root:x:0:0:")
+                        || vprobe_res.body.contains("[extensions]"))
+                        && !vcontrol_res.body.contains("root:x:0:0:")
+                        && !baseline_body.contains("root:x:0:0:")
+                }
+                _ => false,
+            };
+            if hit {
+                let (check_id, title, severity, cwe, fix) = match check.as_str() {
+                    "xss" => (
+                        "reflected-xss",
+                        "Reflected cross-site scripting",
+                        "high",
+                        "CWE-79",
+                        "Contextually encode output; validate input; deploy a CSP.",
+                    ),
+                    "sqli" => (
+                        "sqli-error",
+                        "SQL injection (error-based)",
+                        "high",
+                        "CWE-89",
+                        "Use parameterized queries everywhere.",
+                    ),
+                    "redirect" => (
+                        "open-redirect",
+                        "Open redirect",
+                        "medium",
+                        "CWE-601",
+                        "Allowlist redirect paths/hosts.",
+                    ),
+                    _ => (
+                        "path-traversal",
+                        "Path traversal (local file read)",
+                        "high",
+                        "CWE-22",
+                        "Resolve paths inside an allowlisted directory.",
+                    ),
+                };
+                let finding = NewFinding {
+                    check_id: check_id.into(),
+                    title: title.into(),
+                    severity: severity.into(),
+                    confidence: "firm".into(),
+                    host: url.host.clone(),
+                    path: url.path.clone(),
+                    param: param.clone(),
+                    evidence: format!(
+                        "variant {} ({}) probe succeeded; baseline and control did not. baseline history #{}, control #{}, probe #{}",
+                        variant.name,
+                        variant.context,
+                        baseline_id,
+                        vcontrol_res.history_id,
+                        vprobe_res.history_id
+                    ),
+                    cwe: cwe.into(),
+                    remediation: fix.into(),
+                    history_id: vprobe_res.history_id,
+                    source: "active".into(),
+                };
+                let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
+                if let Some(stored) = state.store.lock().unwrap().finding_one(id)? {
+                    outcome.findings.push(stored);
+                }
+                found = true;
             }
         }
     }

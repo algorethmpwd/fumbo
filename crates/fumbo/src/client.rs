@@ -1,6 +1,6 @@
 use anyhow::{anyhow, Context, Result};
 use fumbo_core::HttpMessage;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -266,6 +266,239 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCert {
     }
 }
 
+// ------------------------------------------------------------ TLS settings + upstream proxy (v0.6)
+
+static TLS_SETTINGS: OnceLock<RwLock<fumbo_core::v06::TlsSettings>> = OnceLock::new();
+
+fn settings_lock() -> &'static RwLock<fumbo_core::v06::TlsSettings> {
+    TLS_SETTINGS.get_or_init(|| {
+        RwLock::new(fumbo_core::v06::TlsSettings {
+            versions: "both".into(),
+            alpn: vec!["h2".into(), "http/1.1".into()],
+            ..Default::default()
+        })
+    })
+}
+
+/// Apply TLS/upstream settings process-wide (loaded from the project
+/// store at startup, updated via CLI/API). Client key PEM, when set,
+/// lives in the project file: treat the project file as a secret.
+pub fn set_tls_settings(settings: fumbo_core::v06::TlsSettings) {
+    *settings_lock().write().unwrap() = settings;
+}
+
+pub fn tls_settings() -> fumbo_core::v06::TlsSettings {
+    settings_lock().read().unwrap().clone()
+}
+
+fn pem_blocks(pem: &str, label: &str) -> Vec<Vec<u8>> {
+    use base64::Engine;
+    let mut out = Vec::new();
+    let begin = format!("-----BEGIN {label}-----");
+    let end = format!("-----END {label}-----");
+    let mut rest = pem;
+    while let Some(start) = rest.find(&begin) {
+        let after = &rest[start + begin.len()..];
+        if let Some(stop) = after.find(&end) {
+            let b64: String = after[..stop]
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                out.push(bytes);
+            }
+            rest = &after[stop + end.len()..];
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+/// Build a client config from settings: TLS versions, ALPN, optional
+/// client certificate (mutual TLS). Invalid PEM is a plain error.
+pub fn tls_client_config_settings(
+    insecure: bool,
+    settings: &fumbo_core::v06::TlsSettings,
+) -> Result<Arc<rustls::ClientConfig>> {
+    crate::ca::install_crypto_provider();
+    let versions: Vec<&'static rustls::SupportedProtocolVersion> = match settings.versions.as_str()
+    {
+        "tls12" => vec![&rustls::version::TLS12],
+        "tls13" => vec![&rustls::version::TLS13],
+        _ => vec![&rustls::version::TLS13, &rustls::version::TLS12],
+    };
+    let builder = rustls::ClientConfig::builder_with_provider(crate::ca::ring_provider())
+        .with_protocol_versions(&versions)
+        .map_err(|e| anyhow!("TLS versions {}: {e}", settings.versions))?;
+    let builder = if insecure {
+        builder
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyCert))
+    } else {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        builder.with_root_certificates(roots)
+    };
+    let mut config = if !settings.client_cert_pem.trim().is_empty()
+        || !settings.client_key_pem.trim().is_empty()
+    {
+        let certs: Vec<rustls::pki_types::CertificateDer<'static>> =
+            pem_blocks(&settings.client_cert_pem, "CERTIFICATE")
+                .into_iter()
+                .map(rustls::pki_types::CertificateDer::from)
+                .collect();
+        if certs.is_empty() {
+            return Err(anyhow!("client certificate PEM has no CERTIFICATE block"));
+        }
+        let key_bytes = pem_blocks(&settings.client_key_pem, "PRIVATE KEY")
+            .into_iter()
+            .next()
+            .or_else(|| {
+                pem_blocks(&settings.client_key_pem, "EC PRIVATE KEY")
+                    .into_iter()
+                    .next()
+            })
+            .or_else(|| {
+                pem_blocks(&settings.client_key_pem, "RSA PRIVATE KEY")
+                    .into_iter()
+                    .next()
+            })
+            .ok_or_else(|| anyhow!("client key PEM has no PRIVATE KEY block"))?;
+        let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
+            rustls::pki_types::PrivatePkcs8KeyDer::from(key_bytes),
+        );
+        builder
+            .with_client_auth_cert(certs, key)
+            .map_err(|e| anyhow!("client certificate/key rejected: {e}"))?
+    } else {
+        builder.with_no_client_auth()
+    };
+    if !settings.alpn.is_empty() {
+        config.alpn_protocols = settings
+            .alpn
+            .iter()
+            .map(|p| p.as_bytes().to_vec())
+            .collect();
+    }
+    Ok(Arc::new(config))
+}
+
+/// Open a raw TCP stream to host:port, through the configured upstream
+/// proxy when set (HTTP CONNECT or SOCKS5). Scope checks happen in
+/// callers before this; the upstream is the user configured egress.
+pub async fn tcp_connect(host: &str, port: u16) -> Result<TcpStream> {
+    let settings = tls_settings();
+    let upstream = fumbo_core::v06::parse_upstream_proxy(&settings.upstream_proxy)?;
+    match upstream {
+        fumbo_core::v06::UpstreamProxy::None => {
+            let tcp =
+                tokio::time::timeout(Duration::from_secs(15), TcpStream::connect((host, port)))
+                    .await
+                    .map_err(|_| anyhow!("connect to {host}:{port} timed out"))?
+                    .with_context(|| format!("connecting to {host}:{port}"))?;
+            let _ = tcp.set_nodelay(true);
+            Ok(tcp)
+        }
+        fumbo_core::v06::UpstreamProxy::Http { host: ph, port: pp } => {
+            let mut tcp = tokio::time::timeout(
+                Duration::from_secs(15),
+                TcpStream::connect((ph.as_str(), pp)),
+            )
+            .await
+            .map_err(|_| anyhow!("connect to upstream proxy {ph}:{pp} timed out"))?
+            .with_context(|| format!("connecting to upstream proxy {ph}:{pp}"))?;
+            let req = format!(
+                "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\nProxy-Connection: keep-alive\r\n\r\n"
+            );
+            tcp.write_all(req.as_bytes()).await?;
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                let n = tokio::time::timeout(Duration::from_secs(15), tcp.read(&mut chunk))
+                    .await
+                    .map_err(|_| anyhow!("upstream proxy CONNECT timed out"))??;
+                if n == 0 {
+                    return Err(anyhow!("upstream proxy closed during CONNECT"));
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&buf[..pos]).into_owned();
+                    let status: u16 = head
+                        .split_whitespace()
+                        .nth(1)
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0);
+                    if status != 200 {
+                        return Err(anyhow!("upstream proxy CONNECT refused: {head}"));
+                    }
+                    if buf.len() > pos + 4 {
+                        return Err(anyhow!("upstream proxy sent early bytes after CONNECT"));
+                    }
+                    break;
+                }
+                if buf.len() > 65536 {
+                    return Err(anyhow!("upstream proxy CONNECT response too large"));
+                }
+            }
+            let _ = tcp.set_nodelay(true);
+            Ok(tcp)
+        }
+        fumbo_core::v06::UpstreamProxy::Socks5 { host: ph, port: pp } => {
+            let mut tcp = tokio::time::timeout(
+                Duration::from_secs(15),
+                TcpStream::connect((ph.as_str(), pp)),
+            )
+            .await
+            .map_err(|_| anyhow!("connect to SOCKS5 upstream {ph}:{pp} timed out"))?
+            .with_context(|| format!("connecting to SOCKS5 upstream {ph}:{pp}"))?;
+            // Greeting: version 5, one method, no-auth.
+            tcp.write_all(&[5, 1, 0]).await?;
+            let mut reply = [0u8; 2];
+            tcp.read_exact(&mut reply).await?;
+            if reply != [5, 0] {
+                return Err(anyhow!(
+                    "SOCKS5 upstream refused no-auth (reply {reply:?}); authenticated SOCKS5 is not supported yet"
+                ));
+            }
+            // CONNECT with domain name so DNS resolves at the upstream.
+            let host_bytes = host.as_bytes();
+            if host_bytes.len() > 255 {
+                return Err(anyhow!("host too long for SOCKS5"));
+            }
+            let mut req = vec![5, 1, 0, 3, host_bytes.len() as u8];
+            req.extend_from_slice(host_bytes);
+            req.extend_from_slice(&port.to_be_bytes());
+            tcp.write_all(&req).await?;
+            let mut head = [0u8; 4];
+            tcp.read_exact(&mut head).await?;
+            if head[0] != 5 || head[1] != 0 {
+                return Err(anyhow!("SOCKS5 CONNECT failed with reply code {}", head[1]));
+            }
+            // Bound address: type 1 IPv4, 3 domain, 4 IPv6.
+            match head[3] {
+                1 => {
+                    let mut rest = [0u8; 6];
+                    tcp.read_exact(&mut rest).await?;
+                }
+                3 => {
+                    let mut len = [0u8; 1];
+                    tcp.read_exact(&mut len).await?;
+                    let mut rest = vec![0u8; len[0] as usize + 2];
+                    tcp.read_exact(&mut rest).await?;
+                }
+                4 => {
+                    let mut rest = [0u8; 18];
+                    tcp.read_exact(&mut rest).await?;
+                }
+                other => return Err(anyhow!("SOCKS5 reply has unknown address type {other}")),
+            }
+            let _ = tcp.set_nodelay(true);
+            Ok(tcp)
+        }
+    }
+}
+
 pub fn tls_client_config(insecure: bool) -> Arc<rustls::ClientConfig> {
     tls_client_config_alpn(insecure, &[b"h2", b"http/1.1"])
 }
@@ -291,13 +524,9 @@ pub fn tls_client_config_alpn(insecure: bool, alpn: &[&[u8]]) -> Arc<rustls::Cli
 
 /// Open a connection to host:port, wrapping TLS when scheme is https.
 pub async fn connect(scheme: &str, host: &str, port: u16, insecure: bool) -> Result<Conn> {
-    let tcp = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect((host, port)))
-        .await
-        .map_err(|_| anyhow!("connect to {host}:{port} timed out"))?
-        .with_context(|| format!("connecting to {host}:{port}"))?;
-    let _ = tcp.set_nodelay(true);
+    let tcp = tcp_connect(host, port).await?;
     if scheme.eq_ignore_ascii_case("https") {
-        let connector = TlsConnector::from(tls_client_config(insecure));
+        let connector = TlsConnector::from(tls_client_config_settings(insecure, &tls_settings())?);
         let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
             .map_err(|_| anyhow!("invalid TLS server name {host}"))?;
         let tls = connector
@@ -350,12 +579,8 @@ pub async fn send_message(
     let method = msg.method().to_string();
 
     if scheme.eq_ignore_ascii_case("https") {
-        let tcp = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect((host, port)))
-            .await
-            .map_err(|_| anyhow!("connect to {host}:{port} timed out"))?
-            .with_context(|| format!("connecting to {host}:{port}"))?;
-        let _ = tcp.set_nodelay(true);
-        let connector = TlsConnector::from(tls_client_config(insecure));
+        let tcp = tcp_connect(host, port).await?;
+        let connector = TlsConnector::from(tls_client_config_settings(insecure, &tls_settings())?);
         let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
             .map_err(|_| anyhow!("invalid TLS server name {host}"))?;
         let tls = connector

@@ -106,6 +106,20 @@ pub async fn run_phase3_check(
     original: &str,
     options: &ActiveOptions,
 ) -> Result<(usize, Option<NewFinding>)> {
+    Box::pin(run_phase3_check_inner(
+        state, check, url, param, original, options,
+    ))
+    .await
+}
+
+async fn run_phase3_check_inner(
+    state: &Arc<AppState>,
+    check: &str,
+    url: &Url,
+    param: &str,
+    original: &str,
+    options: &ActiveOptions,
+) -> Result<(usize, Option<NewFinding>)> {
     state.scope().check_active(&url.host)?;
     let token = marker();
     let delay = || async {
@@ -603,7 +617,61 @@ pub async fn run_phase3_check(
         }
         _ => None,
     };
-    Ok((3, f))
+    // Payload variants for template/command contexts the first payload
+    // misses (other template syntaxes, shell separators, WAF encodings).
+    // options.budget here is the remaining budget from the caller.
+    let mut sent = 3usize;
+    let mut f = f;
+    if f.is_none() && (check == "ssti" || check == "cmdi") {
+        for variant in fumbo_core::v06::payload_variants(check).into_iter().skip(1) {
+            if sent + 2 > options.budget {
+                break;
+            }
+            let vcontrol = fumbo_core::v06::fill_variant(&variant.control, &token, original);
+            let vprobe = fumbo_core::v06::fill_variant(&variant.probe, &token, original);
+            let control = get(state, &url.with_query_param(param, &vcontrol)).await?;
+            delay().await;
+            let probe = get(state, &url.with_query_param(param, &vprobe)).await?;
+            sent += 2;
+            let marker = &variant.marker;
+            if !marker.is_empty()
+                && probe.body.contains(marker)
+                && !control.body.contains(marker)
+                && !baseline.body.contains(marker)
+            {
+                let (id, title, cwe, fix) = if check == "ssti" {
+                    ("ssti", "Server-side template injection", "CWE-1336", "Never render user input as a template; use sandboxed logic-less templates.")
+                } else {
+                    (
+                        "cmdi",
+                        "OS command injection",
+                        "CWE-78",
+                        "Avoid shell calls; use argument arrays and allowlists.",
+                    )
+                };
+                f = Some(finding(
+                    id,
+                    title,
+                    "high",
+                    "firm",
+                    url,
+                    param,
+                    format!(
+                        "variant {} ({}) arithmetic canary {} appeared; baseline/control did not. {}",
+                        variant.name,
+                        variant.context,
+                        marker,
+                        evidence_ids(&baseline, &control, &probe)
+                    ),
+                    cwe,
+                    fix,
+                    probe.history_id,
+                ));
+                break;
+            }
+        }
+    }
+    Ok((sent, f))
 }
 
 // ------------------------------------------------------------ param miner

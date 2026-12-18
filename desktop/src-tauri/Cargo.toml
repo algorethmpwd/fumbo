@@ -1,9 +1,9 @@
 [package]
 name = "fumbo-desktop"
-version = "0.4.0"
+version = "0.6.0"
 edition = "2021"
 license = "MIT"
-description = "Fumbo desktop window (Tauri scaffold wrapping the localhost UI)"
+description = "Fumbo desktop window (Tauri window wrapping the localhost UI)"
 
 # Excluded from the main workspace: building this needs the Tauri
 # toolchain and OS webview libraries.

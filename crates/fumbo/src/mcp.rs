@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 /// MCP server over stdio (JSON-RPC 2.0, newline delimited). This is how
-/// agents drive Fumbo: ASTA, Claude Code, Codex, or any MCP client.
+/// agents drive Fumbo: any MCP client.
 /// Active tools are scope-checked exactly like the CLI and API.
 pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
     let stdin = tokio::io::stdin();
@@ -41,7 +41,7 @@ pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
                     .get("arguments")
                     .cloned()
                     .unwrap_or(serde_json::json!({}));
-                match call_tool(&state, name, &args).await {
+                match Box::pin(call_tool(&state, name, &args)).await {
                     Ok(text) => Some(serde_json::json!({
                         "content": [{"type": "text", "text": text}],
                         "isError": false,
@@ -159,6 +159,36 @@ fn tool_definitions() -> serde_json::Value {
          "inputSchema": {"type": "object", "properties": {"seeds": {"type": "array", "items": {"type": "string"}}, "max_pages": {"type": "integer"}, "wait_ms": {"type": "integer"}}, "required": ["seeds"]}},
         {"name": "authz_matrix", "description": "Per-user authorization matrix across stored session users. Args: url, budget (required).",
          "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "budget": {"type": "integer"}}, "required": ["url", "budget"]}},
+        {"name": "hunt_plan", "description": "Deterministic planner round: optional crawl seed + passive, then ranked proposals queued pending. Sends no active traffic. Args: hunt_id, seed, max_proposals.",
+         "inputSchema": {"type": "object", "properties": {"hunt_id": {"type": "integer"}, "seed": {"type": "string"}, "max_proposals": {"type": "integer"}}, "required": ["hunt_id"]}},
+        {"name": "hunt_run", "description": "Full hunt round: plan, run only top approve_top proposals (human approval), queue next round. approve_top 0 sends zero active traffic. Args: hunt_id, seed, max_proposals, approve_top.",
+         "inputSchema": {"type": "object", "properties": {"hunt_id": {"type": "integer"}, "seed": {"type": "string"}, "max_proposals": {"type": "integer"}, "approve_top": {"type": "integer"}}, "required": ["hunt_id"]}},
+        {"name": "attack_graph", "description": "Attack graph JSON: host/page/param/finding nodes, contains/has-param/finding-on/links-to edges.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "lab_list", "description": "Built-in vulnerable labs (shop, api, auth), localhost only, with expected findings.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "lab_score", "description": "Score findings against a lab expected list. Args: lab, host.",
+         "inputSchema": {"type": "object", "properties": {"lab": {"type": "string"}, "host": {"type": "string"}}, "required": ["lab"]}},
+        {"name": "bounty_report", "description": "Platform-ready bounty markdown for one finding, secrets redacted. Args: issue_id, platform (hackerone|bugcrowd).",
+         "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}, "platform": {"type": "string"}}, "required": ["issue_id"]}},
+        {"name": "brain_stats", "description": "Scanner brain calibration stats per check/host/fingerprint.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "brain_mark_fp", "description": "Mark a finding false positive (stays visible, ranking demotes). Args: issue_id, note.",
+         "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}, "note": {"type": "string"}}, "required": ["issue_id"]}},
+        {"name": "phone_setup", "description": "Phone proxy setup URL, QR SVG and warnings. Args: api_port, proxy_port, host.",
+         "inputSchema": {"type": "object", "properties": {"api_port": {"type": "integer"}, "proxy_port": {"type": "integer"}, "host": {"type": "string"}}}},
+        {"name": "target_analysis", "description": "Target analysis: hosts, endpoints, params, tech, auth/upload/API surface, top risks, suggested next steps.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "academy", "description": "Built-in Academy lessons using labs, with done state from findings.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "scan_profiles", "description": "Scan config profiles: quick, standard, deep, api, passive-only plus custom.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "run_profile", "description": "Run a scan profile on a seed: crawl, passive, active inside profile budget and scope. Args: name, seed.",
+         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "seed": {"type": "string"}}, "required": ["name", "seed"]}},
+        {"name": "issue_comment", "description": "Add a team comment or assignee to a finding. Args: issue_id, author, body, assignee.",
+         "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}, "author": {"type": "string"}, "body": {"type": "string"}, "assignee": {"type": "string"}}, "required": ["issue_id", "body"]}},
+        {"name": "clickjack_recorder", "description": "Clickbandit-style clickjacking recorder PoC HTML for a URL. Args: url.",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
         {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
     ])
@@ -622,6 +652,124 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
 
+        "hunt_plan" => {
+            let outcome = hunt::hunt_plan(
+                state,
+                args["hunt_id"].as_i64().unwrap_or(0),
+                args["seed"].as_str(),
+                args["max_proposals"].as_u64().unwrap_or(10) as usize,
+                "agent",
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "hunt_run" => {
+            let outcome = hunt::hunt_run(
+                state,
+                args["hunt_id"].as_i64().unwrap_or(0),
+                args["seed"].as_str(),
+                args["max_proposals"].as_u64().unwrap_or(10) as usize,
+                args["approve_top"].as_u64().unwrap_or(0) as usize,
+                "agent",
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "attack_graph" => {
+            let store = state.store.lock().unwrap();
+            let _ = store.sync_endpoints_from_history(&state.scope());
+            let graph = fumbo_core::v05::build_graph(
+                &store.endpoints(None)?,
+                &store.findings(None, None, 5000)?,
+                &store.history(&HistoryFilter {
+                    limit: Some(1000),
+                    ..Default::default()
+                })?,
+            );
+            Ok(serde_json::to_string_pretty(&graph)?)
+        }
+        "lab_list" => Ok(serde_json::to_string_pretty(&fumbo_core::v05::lab_defs())?),
+        "lab_score" => {
+            let findings = state.store.lock().unwrap().findings(None, None, 5000)?;
+            let score = fumbo_core::v05::lab_score(
+                args["lab"].as_str().unwrap_or("shop"),
+                &findings,
+                Some(args["host"].as_str().unwrap_or("127.0.0.1")),
+            )?;
+            Ok(serde_json::to_string_pretty(&score)?)
+        }
+        "bounty_report" => {
+            let issue_id = args["issue_id"].as_i64().unwrap_or(0);
+            let store = state.store.lock().unwrap();
+            let finding = store
+                .finding_one(issue_id)?
+                .ok_or_else(|| anyhow::anyhow!("issue {issue_id} not found"))?;
+            let history = if finding.history_id > 0 {
+                store.history_one(finding.history_id)?
+            } else {
+                None
+            };
+            fumbo_core::v05::bounty_report(
+                &finding,
+                history.as_ref(),
+                args["platform"].as_str().unwrap_or("hackerone"),
+            )
+        }
+        "brain_stats" => {
+            let stats = state.store.lock().unwrap().brain_stats()?;
+            Ok(serde_json::to_string_pretty(&stats)?)
+        }
+        "brain_mark_fp" => {
+            let issue_id = args["issue_id"].as_i64().unwrap_or(0);
+            state.store.lock().unwrap().brain_mark_finding(
+                issue_id,
+                true,
+                args["note"].as_str().unwrap_or(""),
+            )?;
+            Ok(format!(
+                "finding {issue_id} marked false positive; still visible, ranking demoted"
+            ))
+        }
+        "phone_setup" => {
+            let setup = crate::phone::phone_setup(
+                args["api_port"].as_u64().unwrap_or(8090) as u16,
+                args["proxy_port"].as_u64().unwrap_or(8080) as u16,
+                args["host"].as_str(),
+            )?;
+            Ok(serde_json::to_string_pretty(&setup)?)
+        }
+        "target_analysis" => {
+            let analysis = crate::gaps::analysis(state)?;
+            Ok(fumbo_core::v06::target_analysis_markdown(&analysis))
+        }
+        "academy" => Ok(serde_json::to_string_pretty(
+            &crate::gaps::academy_progress(state)?,
+        )?),
+        "scan_profiles" => {
+            let profiles = state.store.lock().unwrap().profiles()?;
+            Ok(serde_json::to_string_pretty(&profiles)?)
+        }
+        "run_profile" => {
+            let outcome = crate::gaps::run_profile(
+                state,
+                args["name"].as_str().unwrap_or("quick"),
+                args["seed"].as_str().unwrap_or(""),
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "issue_comment" => {
+            let id = state.store.lock().unwrap().comment_add(
+                args["issue_id"].as_i64().unwrap_or(0),
+                args["author"].as_str().unwrap_or("agent"),
+                args["body"].as_str().unwrap_or(""),
+                args["assignee"].as_str().unwrap_or(""),
+            )?;
+            Ok(format!("comment {id} added"))
+        }
+        "clickjack_recorder" => Ok(fumbo_core::v06::clickjack_recorder_poc(
+            args["url"].as_str().unwrap_or(""),
+        )),
         other => Err(anyhow::anyhow!("unknown tool {other}")),
     }
 }

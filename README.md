@@ -3,8 +3,8 @@
 Solve web app mysteries. Fumbo is a free, open-source intercepting proxy and
 web application security testing toolkit written in Rust. It runs on Debian
 and other Linux, macOS, and Windows. It is agent-native: a CLI, a localhost
-API with a web UI, and an MCP server, so tools like ASTA, Claude Code or
-Codex can drive it under the same scope rules as a human.
+API with a web UI, and an MCP server, so any MCP agent can drive it
+under the same scope rules as a human.
 
 Fumbo is a clean-room implementation. It does not contain code from any
 commercial proxy product. The goal is full feature parity with the leading
@@ -43,6 +43,34 @@ sequencer FIPS-style tests, Logger, Inspector, Locator search, CORS PoC
 and SMTP OAST. A Tauri desktop scaffold lives in `desktop/` (not built
 or shipped yet). See the parity matrix below - nothing is marked done
 unless it is tested.
+
+v0.5.0 adds seven upgrades beyond parity: a deterministic agent hunt
+planner loop (crawl, passive, ranked proposals, approval, execution,
+next round; generic MCP/BYOK, no agent dependency), three built-in
+vulnerable labs served on localhost with scoreboards, an attack graph
+view, a HackerOne/Bugcrowd bounty report writer with secret redaction,
+phone proxy setup with a locally generated QR code, a completed Tauri
+desktop app with sidecar start/stop plus double-click launchers, and a
+scanner brain that learns from confirmed findings and false-positive
+marks to rank future checks (it never hides a finding).
+
+v0.6.0 builds the remaining Burp gaps as real slices with honest
+partials: checksum-pinned static plugin store with install/update/
+remove, one-click OAST self-host deploy with token-protected
+management endpoints (you still need a VPS and domain; no public
+infra is provided), context-aware payload variants with WAF-evasion
+encodings proven on filtered lab endpoints, DOM clobbering and
+prototype-pollution coverage, clickjacking recorder PoC, Infiltrator
+agent sources for Java and .NET (not compile-tested in the sandbox:
+no JDK or .NET SDK there), isolated browser launcher, HTTP/2 raw
+frame view/editor, TLS settings with client certificates and
+upstream HTTP/SOCKS5 proxy, session rule chains, scan profiles with
+cron scheduling and CI YAML export, team comments/assignees/tokens
+with project export/import merge, WebSocket hold-and-edit per frame,
+Inspector parameter editor, target analysis report, opt-in update
+check with checksum verify, unsigned release scripts plus checksums
+(signing certificates cost money), and Academy lessons on the labs.
+MCP is 50 tools; the UI gains a More tab.
 
 ## Build and run
 
@@ -273,7 +301,9 @@ which only accepts in-scope hosts. The injectable snippet (same code,
 `fumbo dom snippet`) is proven live in headless Chrome: hash and
 postMessage flows reached the API and became a finding. Honest limits:
 substring taint tracking, and loading the MV3 extension itself is not yet
-proven in a real browser (headless shell ignores extensions). Server-side
+proven in a real browser (headless shell ignores extensions). v0.6 adds
+clobbering and prototype-pollution coverage plus deeper sources/sinks.
+Server-side
 passive checks also flag scripts containing both DOM sources and sinks as
 tentative hints.
 
@@ -281,7 +311,8 @@ WebSocket frames are captured after the handshake (client and server,
 opcode and payload), listed with `fumbo ws list` or `/api/ws`, and client
 text frames can be edited live with a match/replace rule whose target is
 `websocket` (`fumbo rules add --target websocket --part all hello jambo`).
-Hold-and-edit intercept for individual frames is not built yet.
+v0.6 adds hold-and-edit per text frame in the UI More tab and API,
+with 120s auto-forward.
 
 API import notes: OpenAPI 3 JSON and a YAML subset (nested maps, lists,
 scalars; no anchors or multiline strings - convert those to JSON first),
@@ -336,6 +367,25 @@ fumbo hunt kill 1                        # kill switch
 fumbo hunt audit --hunt-id 1
 # MCP equivalents: hunt_start, hunt_propose, hunt_status,
 # hunt_approve, hunt_kill. Approval is audited with its actor.
+# Deterministic planner loop (no AI needed): ranked proposals from the
+# site map, params, tech fingerprint and scanner-brain history.
+fumbo hunt plan 1 --seed https://target/ --scope target   # queues pending, sends no active traffic
+fumbo hunt run 1 --approve-top 1 --scope target           # runs only what you approve, queues next round
+# MCP equivalents: hunt_plan, hunt_run (approve_top 0 sends zero).
+
+# Built-in labs (localhost only, intentionally vulnerable)
+fumbo lab list
+fumbo lab serve shop          # or api, auth; Ctrl-C stops
+fumbo lab score shop          # expected vs found, percent
+
+# Attack graph, bounty reports, phone setup, scanner brain
+fumbo graph --out graph.json
+fumbo report --format bounty --issue 12 --platform hackerone --out report.md
+fumbo report --format bounty --issue 12 --platform bugcrowd
+fumbo phone --qr-out phone-qr.svg
+fumbo brain stats
+fumbo brain mark-fp 12 --note "encoded in browser"
+fumbo brain rank target.example
 
 # Imports and export
 fumbo import burp-xml burp-export.xml
@@ -370,7 +420,76 @@ probe itself under scope and budget. WASM plugins run sandboxed with
 no host imports (no disk, network or environment) when Fumbo is built
 with `--features wasm-plugins`. The registry is a plain JSON index
 (`plugins/registry.json`) you can host in any git repo; installing is
-copying a folder into `plugins/`. See `plugins/README.md`.
+installing with `fumbo plugin install <name>` from the registry,
+checksum-verified when pinned. See `plugins/README.md`.
+
+v0.6 commands:
+
+```bash
+# Plugin store: static registry, checksum-pinned, no central store
+fumbo plugin install example-headers
+fumbo plugin update example-headers
+fumbo plugin verify example-headers
+fumbo plugin remove example-headers
+fumbo plugin hash plugins/example-headers   # bundle sha256 for registry pins
+
+# OAST self-host deploy bundle (Docker/systemd/install). Needs your
+# own VPS and domain; management endpoints use FUMBO_OAST_AUTH_TOKEN.
+fumbo oast deploy --out deploy/oast --domain oast.example.com
+
+# Clickjacking recorder, browser launcher, HTTP/2 frames
+fumbo poc clickjack-recorder https://target/ --out recorder.html
+fumbo browser detect
+fumbo browser launch --url https://target/ --proxy-addr 127.0.0.1:8080
+fumbo h2 frames capture.bin
+fumbo h2 build --frame-type PING --payload-hex 0011223344556677
+
+# TLS versions/ALPN, client certificate, upstream proxy
+fumbo tls show
+fumbo tls set --versions tls13 --alpn h2,http/1.1
+fumbo tls set --upstream-proxy socks5://127.0.0.1:1080
+fumbo tls set --client-cert client.pem --client-key client-key.pem
+# Client key PEM is stored in the project file. Treat it as a secret.
+
+# Session rule chains per tool
+fumbo session rule-add auth --tools scanner,crawler --action set-header --header X-Test --value 1 --order 1
+fumbo session rule-list
+
+# Profiles, schedules, CI export
+fumbo profile list
+fumbo profile run quick http://127.0.0.1:18081/ --scope 127.0.0.1
+fumbo schedule add nightly --cron "17 3 * * 1" --profile standard --seed https://target/
+fumbo schedule list
+fumbo schedule run-due --scope target
+fumbo ci export github --profile standard --out fumbo-scan.yml
+fumbo ci export gitlab --profile standard
+
+# Team collab: comments, assignees, tokens, project merge
+fumbo team comment 12 "confirmed" --assignee ken
+fumbo team comments --issue-id 12
+fumbo team token-create alice
+fumbo team export team.fumbo.json
+fumbo team import team.fumbo.json
+# Shared hunt queue: FUMBO_API_REQUIRE_TOKEN=1 fumbo serve ... then
+# send Authorization: Bearer <redacted> on hunt/comment API routes.
+
+# Inspector editor, target analysis, Academy, updates
+fumbo inspect-edit 42 --param q=changed --send --scope target
+fumbo analyze --out analysis.md
+fumbo report --format target-analysis
+fumbo academy list
+fumbo academy show xss-reflected
+fumbo update check
+fumbo update verify fumbo-0.6.0-linux-x86_64 --sha256 <hash>
+```
+
+WebSocket hold-and-edit lives in the UI More tab and API
+(`/api/ws/hold`, `/api/ws/pending`, forward/drop per frame, 120s
+auto-forward). Infiltrator agents live in `infiltrator/` (Java source
+plus build script, .NET guidance/source; neither compile-tested in
+the build sandbox, which has no JDK or .NET SDK). Release process
+and the unsigned-plus-checksums rationale: `docs/RELEASE.md`.
+Academy lessons: `docs/ACADEMY.md`.
 
 ## BYOK AI
 
@@ -423,7 +542,7 @@ planned means a named phase delivers it.
 |---|---|---|
 | Proxy: HTTP intercept, history | done | MVP. HTTP/1.1, absolute-form and origin-form |
 | Proxy: HTTPS MITM with local CA | done | MVP. On-the-fly leaf certs, IP and DNS SANs |
-| Proxy: WebSockets | partial | Phase 3: handshake plus frame capture both directions, list via CLI/API/MCP, client text frame edit via websocket match/replace rules. Hold-and-edit per frame not built |
+| Proxy: WebSockets | done | v0.6: handshake, frame capture both directions, websocket match/replace rules, hold-and-edit per text frame with forward/edit/drop and 120s auto-forward, API and UI More tab |
 | Proxy: HTTP/2 | done | Phase 2. ALPN h2 MITM with stream translation into the internal model; upstream client negotiates h2 for Repeater, crawler and scanner, HTTP/1.1 fallback. Tested against a local h2 origin both ways |
 | Intercept hold/edit/forward/drop | done | MVP. API and UI, 120s auto-forward |
 | Match and replace | done | MVP. Regex, request/response, head/body |
@@ -438,30 +557,44 @@ planned means a named phase delivers it.
 | Search / Locator | done | Phase 4: substring search across history, issues and site map with snippets, saved searches, CLI/API/MCP/UI Search tab, plus filter expressions |
 | Logger | done | Phase 4: every tool source in one log view, CLI/API/MCP/UI Logger tab, click through to history detail |
 | Organizer | done | Phase 2. Collections, notes, colors, tags. CLI, API, UI tab |
-| Inspector | partial | Phase 4: structured request/response view - headers, query and form params, JSON body, cookie names with flags, security headers. CLI/API/UI. No in-place parameter editor yet |
-| Engagement tools (CSRF PoC, target analysis) | partial | Phase 4: CSRF PoC, clickjacking frame page, CORS PoC, IDOR helper, authz matrix. No target analysis report yet |
+| Inspector | done | v0.6: structured view plus in-place parameter editor for query, form and JSON params and headers, preview or scope-gated send. CLI inspect-edit, API, UI |
+| Engagement tools (CSRF PoC, target analysis) | done | v0.6: CSRF PoC, clickjacking frame page and recorder PoC, CORS PoC, IDOR helper, authz matrix, target analysis report (hosts, endpoints, tech, auth/upload/API surface, top risks) CLI/API/UI/MCP |
 | Scanner: crawler | done | Phase 2 BFS crawl plus Phase 4 browser-driven crawl via CDP to a local Chromium/Chrome (never downloaded), rendered DOM into site map, scope checked before navigation, JS-rendered links discovered in live test |
-| Scanner: active audit checks | partial | Phase 4 catalog, all baseline/control/probe with hard budget and canary-only payloads: reflected and stored XSS, error/boolean/time SQLi, SSTI, command injection, SSRF/XXE via OAST, LDAP/XPath, CRLF, CORS, host header, cache, upload, open redirect, traversal, JWT, IDOR, GraphQL introspection/batch/depth, deserialization hint with OAST canary, request smuggling CL.TE/TE.CL timing hint, race burst, auth bypass hint, prototype pollution, HTTP parameter pollution, second-order hint, opt-in default credentials, reset-token predictability. Hints are labelled tentative; no gadget chains, no data extraction |
+| Scanner: active audit checks | partial | v0.6 adds context-aware payload variants and WAF-evasion encodings for XSS/SQLi/SSTI/cmdi/traversal/redirect, proven on filtered lab endpoints. Phase 4 catalog, Phase 4 catalog, all baseline/control/probe with hard budget and canary-only payloads: reflected and stored XSS, error/boolean/time SQLi, SSTI, command injection, SSRF/XXE via OAST, LDAP/XPath, CRLF, CORS, host header, cache, upload, open redirect, traversal, JWT, IDOR, GraphQL introspection/batch/depth, deserialization hint with OAST canary, request smuggling CL.TE/TE.CL timing hint, race burst, auth bypass hint, prototype pollution, HTTP parameter pollution, second-order hint, opt-in default credentials, reset-token predictability. Hints are labelled tentative; no gadget chains, no data extraction |
 | Scanner: passive checks | done | Phase 2 set plus Phase 3 DOM source/sink hints and JWT issues found in traffic. Deduped, severity/confidence/CWE/remediation |
-| Authenticated scanning, session handling, macros | done | Phase 4: login macros, cookie jar, token extraction rules (regex/JSON path/header) auto-applied to scanner traffic, per-user session matrix across N users plus anonymous |
+| Authenticated scanning, session handling, macros | done | v0.6: login macros, cookie jar, token extraction rules, per-user session matrix, ordered session rule chains per tool (set/remove header, merge cookie, extract-token) applied to scanner/crawler/hunt traffic |
 | Content discovery | partial | Phase 2 path discovery plus Phase 3 parameter mining. No recursive forced browsing with extension lists yet |
 | API scanning: OpenAPI, GraphQL, SOAP | partial | Phase 3 import/send plus Phase 4 GraphQL batching and depth checks. Deep schema fuzzing still planned |
-| Collaborator / OAST | partial | Phase 4: self-hosted HTTP, DNS and SMTP listeners, unique tokens, interaction log. SMTP and HTTP proven live in tests; DNS parser unit tested, live loopback still blocked by sandbox UDP (EPERM) and needs a real-network check. No public hosted instance - self-host on your VPS |
-| DOM Invader | partial | Polish: MV3 extension plus injectable snippet hooking innerHTML/outerHTML/document.write/writeln/insertAdjacentHTML/eval/Function/string timers/location.assign/replace/jQuery.html/postMessage listeners, sources hash/search/referrer/URL/window.name/postMessage, substring taint, reports to local API in-scope only. Snippet proven live in headless Chrome (hash + postMessage flows became a finding); extension load itself unproven, no clobbering coverage |
-| Clickbandit (clickjacking PoC) | done | Phase 3: CSRF auto-submit PoC from captured request plus clickjacking frame test page, CLI and API |
+| Collaborator / OAST | partial | v0.6: self-hosted HTTP, DNS and SMTP listeners, deploy bundle (Docker/compose/systemd/install), token-protected management endpoints, callbacks open. SMTP and HTTP proven live in tests; DNS parser unit tested, live loopback still blocked by sandbox UDP (EPERM). No public hosted instance: you still need a VPS and domain |
+| DOM Invader | partial | v0.6: MV3 extension plus identical snippet, deeper sinks (srcdoc, href/src/action, DOMParser, createContextualFragment, insertAdjacentElement) and sources (cookie, pathname, history.state), DOM clobbering scan plus runtime check, prototype-pollution merge/JSON.parse hooks and canary, static scan hints. Substring taint; extension load itself unproven in a real browser |
+| Clickbandit (clickjacking PoC) | done | v0.6: CSRF PoC, frame test page, clickjacking recorder PoC recording click coordinates with markers and standalone export, CLI and API |
 | BChecks-like custom scan checks | partial | Phase 3 rule files plus Phase 4 plugin active hooks. No condition language yet |
 | Bambdas-like scripting | partial | Phase 3 filter expressions plus Phase 4 plugin match-replace hooks (subprocess or WASM). No in-UI script editor yet |
-| Extensions (BApp equivalent) | partial | Phase 4 plus polish: subprocess plugin protocol any language (passive/active/match-replace), example plugins, JSON registry index for a local/git store. WASM host behind cargo feature with a shipped compiled example (38 KB) proven end to end in tests. No hosted store |
+| Extensions (BApp equivalent) | partial | v0.6: subprocess and WASM plugins, static git registry with SHA-256 bundle pins, install/update/remove/verify CLI/API/UI, three example plugins, checksum mismatch refused. No central hosted store by design; registry is a file you host |
 | Reporting | done | Phase 3: HTML, JSON and Markdown reports with severity summary, evidence and history ids. CLI, API and UI tab |
-| Agents / MCP | done | Phase 4 MCP adds hunt_start/hunt_propose/hunt_status/hunt_approve/hunt_kill, search, inspect, logger, browser_crawl, authz_matrix. 35 tools |
+| Agents / MCP | done | v0.6: 50 tools including hunt_plan/hunt_run, attack_graph, labs, bounty, brain, phone, target_analysis, academy, scan_profiles, run_profile, issue_comment, clickjack_recorder |
+| Agent hunt planner loop | done | v0.5: deterministic crawl to passive to ranked proposals (param patterns, tech fingerprint, brain scores) to approval queue to execution to next round. CLI hunt plan/run, API, MCP, UI Hunt tab. Unapproved planning sends zero active traffic, proven in tests; approved run finds real lab vulns |
+| Built-in lab targets | done | v0.5: shop (XSS/SQLi/redirect/traversal), api (IDOR/JWT/GraphQL/CORS), auth (password over HTTP, cookie flags, CSRF) served by Fumbo on 127.0.0.1 only, reset endpoint, scoreboard expected vs found. All three score 100 percent in integration tests |
+| Attack graph | done | v0.5: host/page/param/finding nodes, contains/has-param/finding-on/links-to edges, severity colors, click detail, UI Graph tab (inline SVG, no external assets), /api/graph, CLI export, MCP |
+| Bounty report writer | done | v0.5: per-finding HackerOne and Bugcrowd markdown, title, severity with CVSS estimate labelled as estimate, summary, steps, redacted proof request/response, impact, remediation. CLI/API/UI/MCP; redaction proven in tests |
+| Phone proxy QR | done | v0.5: locally generated QR (qrcode crate, no external service) to a setup page with CA download and Android/iOS steps, LAN IP detection, same-Wi-Fi and CA trust warnings, explicit 0.0.0.0 bind guidance only. UI Phone tab, CLI, API, MCP |
+| Scanner brain | done | v0.5: outcome store per check/host/tech fingerprint, false-positive marking CLI/API/UI/MCP, ranking proven checks first and FP-prone demoted, calibration stats. Never suppresses a finding |
+| Desktop app (Tauri) | partial | v0.5: complete config, icons from the favicon design (PNG/ICO/ICNS), bundle targets Win/mac/Linux, sidecar start/stop logic, loading frontend, build scripts, double-click launchers in launchers/. Not built in the sandbox: cargo check stops on missing gdk-3.0/WebKitGTK system libraries; build on a real OS with desktop/build.sh or build.ps1 |
+| Infiltrator agents | partial | v0.6: Java agent source plus build script and .NET guidance/source reporting SQL/command/file events to OAST. Not compile-tested in the sandbox (no JDK, no .NET SDK); full bytecode instrumentation not bundled |
+| Embedded browser | partial | v0.6: detects Chrome/Chromium/Edge, isolated profile, proxy preconfigured, CA trust guidance, lab-only insecure flag. Not a bundled browser engine; uses your installed browser |
+| HTTP/2 raw frame editor | partial | v0.6: parse raw frames (preface skipped) and build frames, CLI and API. Live injection into an existing MITM h2 connection not done |
+| TLS settings, client certs, upstream proxy | done | v0.6: TLS versions and ALPN, client certificate mutual TLS with PEM validation, upstream HTTP CONNECT and SOCKS5 (no-auth) wired into client paths, fake-upstream tests. Authenticated SOCKS5 not supported yet |
+| Scan profiles and scheduling | done | v0.6: quick/standard/deep/api/passive-only plus custom profiles, cron-like schedules checked every minute in serve, run-due, GitHub/GitLab CI YAML export |
+| Team collaboration | partial | v0.6: issue comments and assignees, API tokens (hash only), shared hunt queue token auth, project export/import merge with dedup. No realtime multi-user server |
+| Auto-update | partial | v0.6: opt-in GitHub releases check and checksum verify, never silent, never installs. Private repo or no releases returns a plain error |
+| Signed installers | partial | v0.6: unsigned artifacts plus SHA256SUMS and release scripts for Linux/macOS/Windows. Signing certificates cost money; see docs/RELEASE.md. No fake signing claims |
+| Academy / training | done | v0.6: seven lessons on the built-in labs with done tracking, CLI/API/UI and docs/ACADEMY.md |
 | BYOK AI bug-finding help | partial | Phase 4 plus polish: hunt mode proposals from BYOK AI into the approval queue. OpenAI-compatible, Anthropic and Gemini request shapes, auth headers, redaction and response parsing all verified against local mock providers; live provider keys still untested |
 | Scope at the socket | done | MVP for active tools; proxy passthrough/refuse modes |
 | Agent approval queue, budgets, audit log | done | Phase 4: approval queue, per-hunt budget, kill switch, audit log table, CLI/API/UI Hunt tab and MCP tools. Nothing auto-sends without approval |
 | Self-hosted OAST | done | Phase 3, see Collaborator row. Free, runs on your VPS or laptop |
 | WASM plugins | done | Polish: wasmi host behind `--features wasm-plugins`, sandboxed with no imports, real example plugin source plus shipped plugin.wasm in plugins/example-wasm, passive/active/match-replace hooks proven end to end by feature-gated tests, findings land in the store |
 | Import/export HAR, Burp XML, ZAP, Caido | partial | Phase 4: HAR import/export, Burp XML import and export, ZAP JSON and Caido JSON/HAR import. ZAP and Caido shapes vary by version, so those two are best-effort with honest errors |
-| Desktop app (Tauri) | partial | Phase 4 scaffold in desktop/: Tauri 2 config and main wrapping the localhost UI, excluded from the workspace, build docs per OS. Not built or shipped yet; embedded web UI is the supported UI |
-| ASTA integration | partial | ASTA can drive Fumbo over MCP today, including hunt proposals that a human approves. Deeper shared findings model still planned |
 
 ## Roadmap
 
@@ -489,11 +622,22 @@ planned means a named phase delivers it.
   intercept keys, quickstart/security/contributing docs and examples,
   clippy and fmt clean. DNS OAST live loopback still blocked by sandbox
   UDP (EPERM) with an ignored live test ready for a real machine.
-- Beyond polish: public release and per-OS CI proof, packaged desktop
-  installers, hosted plugin registry, MV3 extension load proof in a real
+- v0.5.0 (delivered): hunt planner loop, built-in labs with
+  scoreboards, attack graph, bounty report writer, phone QR setup,
+  desktop app completion plus launchers, scanner brain.
+- v0.6.0 (delivered): plugin store, OAST self-host deploy with auth,
+  payload variants, DOM clobbering/prototype pollution, clickjacking
+  recorder, Infiltrator sources, browser launcher, h2 frame editor,
+  TLS/client certs/upstream proxy, session rule chains, profiles and
+  scheduling with CI export, team collab basics, WebSocket
+  hold-and-edit, Inspector editor, target analysis, opt-in update
+  check, unsigned release scripts, Academy.
+- Beyond v0.6: public release and per-OS CI proof, packaged desktop
+  installers built on real OSes, MV3 extension load proof in a real
   browser, live DNS OAST on a VPS domain, deep API schema fuzzing,
-  per-frame WebSocket hold/edit, custom check condition language,
-  Anthropic/Gemini live key tests.
+  custom check condition language, live AI provider key tests,
+  Infiltrator compile proof on JDK/.NET machines, h2 live frame
+  injection, authenticated SOCKS5.
 
 ## Architecture
 
@@ -516,7 +660,8 @@ Rust workspace, two crates:
   discovery, parameter mining, GraphQL, IDOR, session handling), OAST
   HTTP/DNS/SMTP listeners, localhost API with embedded tabbed UI
   (History, Site map, Issues, Organizer, Intercept, OAST, API import,
-  Report, Hunt, Logger, Search), MCP stdio server, BYOK AI layer with
+  Report, Hunt, Logger, Search, Labs, Graph, Phone, More), MCP stdio server,
+  BYOK AI layer with
   OS keyring, subprocess/WASM plugin host, agent hunt mode, CDP browser
   crawl. The DOM extension in `extension/` is plain JS with no build
   step; example plugins live in `plugins/`; the Tauri scaffold in

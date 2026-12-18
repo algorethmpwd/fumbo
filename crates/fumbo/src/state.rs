@@ -18,6 +18,16 @@ pub enum InterceptDecision {
     Drop,
 }
 
+/// WebSocket hold-and-edit: one held frame awaiting forward/edit/drop.
+#[derive(Clone, Serialize)]
+pub struct PendingWsFrame {
+    pub id: u64,
+    pub history_id: i64,
+    pub direction: String,
+    pub opcode: u8,
+    pub payload: String,
+}
+
 #[derive(Clone, Serialize)]
 pub struct PendingIntercept {
     pub id: u64,
@@ -38,6 +48,12 @@ pub struct AppState {
     pub ca: Arc<Ca>,
     pub pending: Mutex<HashMap<u64, (PendingIntercept, oneshot::Sender<InterceptDecision>)>>,
     pub next_pending: Mutex<u64>,
+    /// Built-in labs started from the UI/API: id -> (url, state).
+    pub labs: Mutex<HashMap<String, (String, crate::labs::LabState)>>,
+    /// WebSocket hold-and-edit toggle and held frames.
+    pub ws_hold_on: RwLock<bool>,
+    pub ws_pending: Mutex<HashMap<u64, (PendingWsFrame, oneshot::Sender<InterceptDecision>)>>,
+    pub next_ws_pending: Mutex<u64>,
 }
 
 impl AppState {
@@ -49,6 +65,9 @@ impl AppState {
     ) -> anyhow::Result<Arc<Self>> {
         let scope = store.scope()?;
         let rules = store.rules()?;
+        if let Ok(settings) = store.tls_settings() {
+            crate::client::set_tls_settings(settings);
+        }
         Ok(Arc::new(AppState {
             store: Arc::new(Mutex::new(store)),
             scope: RwLock::new(scope),
@@ -59,6 +78,10 @@ impl AppState {
             ca,
             pending: Mutex::new(HashMap::new()),
             next_pending: Mutex::new(1),
+            labs: Mutex::new(HashMap::new()),
+            ws_hold_on: RwLock::new(false),
+            ws_pending: Mutex::new(HashMap::new()),
+            next_ws_pending: Mutex::new(1),
         }))
     }
 

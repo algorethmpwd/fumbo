@@ -222,3 +222,215 @@ pub fn hunt_status(state: &Arc<AppState>, hunt_id: i64) -> Result<HuntStatus> {
         proposals,
     })
 }
+
+// ------------------------------------------------------------ planner loop
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HuntPlanOutcome {
+    pub hunt_id: i64,
+    pub crawled_pages: usize,
+    pub passive_total_findings: i64,
+    pub proposals: Vec<serde_json::Value>,
+    pub requests_sent_to_targets: usize,
+}
+
+/// Deterministic planner round: optional crawl + passive, then ranked
+/// attack proposals from the site map, parameters, tech fingerprint
+/// and scanner-brain history. Proposals queue as pending; planning
+/// itself sends no active traffic. Any MCP agent or BYOK AI can add
+/// its own proposals on top; neither is required.
+pub async fn hunt_plan(
+    state: &Arc<AppState>,
+    hunt_id: i64,
+    seed: Option<&str>,
+    max_proposals: usize,
+    actor: &str,
+) -> Result<HuntPlanOutcome> {
+    Box::pin(hunt_plan_inner(state, hunt_id, seed, max_proposals, actor)).await
+}
+
+async fn hunt_plan_inner(
+    state: &Arc<AppState>,
+    hunt_id: i64,
+    seed: Option<&str>,
+    max_proposals: usize,
+    actor: &str,
+) -> Result<HuntPlanOutcome> {
+    let hunt = state
+        .store
+        .lock()
+        .unwrap()
+        .hunt_one(hunt_id)?
+        .ok_or_else(|| anyhow!("hunt {hunt_id} not found"))?;
+    if hunt.status != "running" {
+        return Err(anyhow!("hunt {hunt_id} is {}, not running", hunt.status));
+    }
+    let mut crawled_pages = 0usize;
+    if let Some(seed) = seed {
+        let normalized = if seed.contains("://") {
+            seed.to_string()
+        } else {
+            format!("https://{seed}")
+        };
+        let outcome = scanner::crawl(
+            state,
+            &scanner::CrawlOptions {
+                seeds: vec![normalized],
+                ..Default::default()
+            },
+        )
+        .await?;
+        crawled_pages = outcome.fetched;
+    }
+    let passive = scanner::run_passive(state, 5000)?;
+    let (endpoints, findings) = {
+        let store = state.store.lock().unwrap();
+        store.sync_endpoints_from_history(&state.scope())?;
+        (store.endpoints(None)?, store.findings(None, None, 5000)?)
+    };
+    let history = state
+        .store
+        .lock()
+        .unwrap()
+        .history(&fumbo_core::HistoryFilter {
+            limit: Some(1000),
+            ..Default::default()
+        })?;
+    let store_ref = state.store.clone();
+    let brain = |checks: &[String], host: &str| {
+        let fp = fumbo_core::v05::tech_fingerprint(&history, host);
+        store_ref
+            .lock()
+            .unwrap()
+            .brain_rank(checks, host, &fp)
+            .unwrap_or_else(|_| {
+                checks
+                    .iter()
+                    .map(|c| fumbo_core::v05::RankedCheck {
+                        check: c.clone(),
+                        score: 0.0,
+                        note: "no history yet".into(),
+                    })
+                    .collect()
+            })
+    };
+    let plans = fumbo_core::v05::plan_attacks(&endpoints, &findings, &brain, max_proposals);
+    let remaining = (hunt.budget - hunt.spent).max(0);
+    let mut proposals = Vec::new();
+    for plan in &plans {
+        let budget = plan.budget.min(remaining.max(1));
+        let id = state.store.lock().unwrap().hunt_propose(
+            hunt_id,
+            &plan.title,
+            &plan.url,
+            &plan.checks,
+            budget,
+            &plan.rationale,
+            actor,
+        )?;
+        proposals.push(serde_json::json!({
+            "proposal_id": id,
+            "title": plan.title,
+            "url": plan.url,
+            "checks": plan.checks,
+            "budget": budget,
+            "rationale": plan.rationale,
+            "score": plan.score,
+            "status": "pending",
+        }));
+    }
+    state.store.lock().unwrap().audit(
+        hunt_id,
+        actor,
+        "hunt_plan",
+        &format!(
+            "planner queued {} proposals (crawled {crawled_pages} pages, {} passive findings)",
+            proposals.len(),
+            passive.total_findings
+        ),
+    )?;
+    Ok(HuntPlanOutcome {
+        hunt_id,
+        crawled_pages,
+        passive_total_findings: passive.total_findings,
+        proposals,
+        requests_sent_to_targets: crawled_pages,
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HuntRunOutcome {
+    pub hunt_id: i64,
+    pub planned: usize,
+    pub approved_and_run: usize,
+    pub requests_sent: usize,
+    pub findings: Vec<serde_json::Value>,
+    pub next_round_proposals: usize,
+    pub remaining_budget: i64,
+}
+
+/// One full hunt round. Planning queues proposals; only the top
+/// `approve_top` proposals run, and only because the caller (human at
+/// CLI/UI, or a human-delegated agent) explicitly approved that many.
+/// approve_top = 0 sends zero active traffic. After execution the
+/// planner queues the next round from fresh evidence.
+pub async fn hunt_run(
+    state: &Arc<AppState>,
+    hunt_id: i64,
+    seed: Option<&str>,
+    max_proposals: usize,
+    approve_top: usize,
+    actor: &str,
+) -> Result<HuntRunOutcome> {
+    Box::pin(hunt_run_inner(
+        state,
+        hunt_id,
+        seed,
+        max_proposals,
+        approve_top,
+        actor,
+    ))
+    .await
+}
+
+async fn hunt_run_inner(
+    state: &Arc<AppState>,
+    hunt_id: i64,
+    seed: Option<&str>,
+    max_proposals: usize,
+    approve_top: usize,
+    actor: &str,
+) -> Result<HuntRunOutcome> {
+    let plan = hunt_plan(state, hunt_id, seed, max_proposals, actor).await?;
+    let mut requests_sent = 0usize;
+    let mut findings = Vec::new();
+    let mut run_count = 0usize;
+    for proposal in plan.proposals.iter().take(approve_top) {
+        let proposal_id = proposal["proposal_id"].as_i64().unwrap_or(0);
+        let result = hunt_approve(state, proposal_id, actor).await?;
+        run_count += 1;
+        requests_sent += result["requests_sent"].as_u64().unwrap_or(0) as usize;
+        if let Some(found) = result["findings"].as_array() {
+            findings.extend(found.iter().cloned());
+        }
+    }
+    // Next round proposals from the updated evidence, still pending.
+    let next = if run_count > 0 {
+        hunt_plan(state, hunt_id, None, max_proposals, actor)
+            .await
+            .map(|p| p.proposals.len())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let status = hunt_status(state, hunt_id)?;
+    Ok(HuntRunOutcome {
+        hunt_id,
+        planned: plan.proposals.len(),
+        approved_and_run: run_count,
+        requests_sent,
+        findings,
+        next_round_proposals: next,
+        remaining_budget: status.remaining_budget,
+    })
+}

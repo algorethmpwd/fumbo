@@ -18,6 +18,8 @@ pub mod phase4;
 pub mod store2;
 pub mod store3;
 pub mod store4;
+pub mod v05;
+pub mod v06;
 pub mod web;
 
 pub fn now_secs() -> i64 {
@@ -454,6 +456,42 @@ impl Store {
              CREATE TABLE IF NOT EXISTS saved_searches (
                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
                query TEXT NOT NULL, created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS brain_outcomes (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+               check_id TEXT NOT NULL, host TEXT NOT NULL,
+               fingerprint TEXT NOT NULL DEFAULT 'unknown',
+               outcome TEXT NOT NULL, finding_id INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS finding_marks (
+               finding_id INTEGER PRIMARY KEY, mark TEXT NOT NULL,
+               note TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS scan_profiles (
+               name TEXT PRIMARY KEY, json TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS schedules (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+               cron TEXT NOT NULL, profile TEXT NOT NULL, seed TEXT NOT NULL,
+               enabled INTEGER NOT NULL DEFAULT 1,
+               last_run INTEGER NOT NULL DEFAULT 0, next_run INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS session_rules (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+               tools TEXT NOT NULL DEFAULT '[]', action TEXT NOT NULL,
+               header TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '',
+               ord INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS issue_comments (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, finding_id INTEGER NOT NULL,
+               author TEXT NOT NULL, body TEXT NOT NULL,
+               assignee TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS api_tokens (
+               token_hash TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS settings (
+               key TEXT PRIMARY KEY, value TEXT NOT NULL
              );
              CREATE TABLE IF NOT EXISTS intruder_results (
                id INTEGER PRIMARY KEY AUTOINCREMENT, attack_id TEXT NOT NULL,

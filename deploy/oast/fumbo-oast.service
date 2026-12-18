@@ -1,0 +1,16 @@
+[Unit]
+Description=Fumbo OAST (self-hosted Collaborator equivalent)
+After=network.target
+
+[Service]
+# Create /etc/fumbo-oast.env with FUMBO_OAST_AUTH_TOKEN=...
+EnvironmentFile=/etc/fumbo-oast.env
+ExecStart=/usr/local/bin/fumbo --project /var/lib/fumbo/oast.fumbo oast serve --http-addr 0.0.0.0:80 --dns-addr 0.0.0.0:53 --smtp-addr 0.0.0.0:25 --domain oast.example.com
+Restart=on-failure
+# Binding 80/53/25 needs root or CAP_NET_BIND_SERVICE:
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+DynamicUser=yes
+StateDirectory=fumbo
+
+[Install]
+WantedBy=multi-user.target

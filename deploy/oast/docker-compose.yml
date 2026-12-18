@@ -1,0 +1,18 @@
+services:
+  fumbo-oast:
+    build:
+      context: ../..
+      dockerfile: deploy/oast/Dockerfile
+    ports:
+      - "80:80"
+      - "53:53/udp"
+      - "25:25"
+    environment:
+      # Change this. Anyone with it can mint tokens and read callbacks.
+      FUMBO_OAST_AUTH_TOKEN: "change-me-long-random"
+    volumes:
+      - oast-data:/data
+    restart: unless-stopped
+volumes:
+  oast-data:
+# Domain: oast.example.com

@@ -1,5 +1,5 @@
 use crate::client::{self, Conn};
-use crate::state::{AppState, InterceptDecision, OutOfScope, PendingIntercept};
+use crate::state::{AppState, InterceptDecision, OutOfScope, PendingIntercept, PendingWsFrame};
 use anyhow::Result;
 use fumbo_core::HttpMessage;
 use std::sync::Arc;
@@ -505,6 +505,50 @@ pub fn encode_ws_frame(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
     out
 }
 
+/// Hold one WebSocket frame for edit when hold is on. Returns the
+/// payload to forward, or None to drop the frame. Auto-forwards after
+/// 120s so a forgotten hold cannot hang the socket forever.
+async fn ws_hold(
+    state: &Arc<AppState>,
+    history_id: i64,
+    direction: &str,
+    opcode: u8,
+    payload: Vec<u8>,
+) -> Option<Vec<u8>> {
+    if !*state.ws_hold_on.read().unwrap() || opcode != 1 {
+        return Some(payload);
+    }
+    let id = {
+        let mut next = state.next_ws_pending.lock().unwrap();
+        let id = *next;
+        *next += 1;
+        id
+    };
+    let (tx, rx) = oneshot::channel();
+    state.ws_pending.lock().unwrap().insert(
+        id,
+        (
+            PendingWsFrame {
+                id,
+                history_id,
+                direction: direction.to_string(),
+                opcode,
+                payload: String::from_utf8_lossy(&payload).into_owned(),
+            },
+            tx,
+        ),
+    );
+    match tokio::time::timeout(Duration::from_secs(120), rx).await {
+        Ok(Ok(InterceptDecision::Forward(Some(edited)))) => Some(edited.into_bytes()),
+        Ok(Ok(InterceptDecision::Forward(None))) => Some(payload),
+        Ok(Ok(InterceptDecision::Drop)) => None,
+        _ => {
+            state.ws_pending.lock().unwrap().remove(&id);
+            Some(payload)
+        }
+    }
+}
+
 async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, history_id: i64) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut client_buf: Vec<u8> = client.leftover();
@@ -536,6 +580,11 @@ async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, 
                     }
                     final_payload = text.into_bytes();
                 }
+                let Some(final_payload) =
+                    ws_hold(state, history_id, "client", opcode, final_payload).await
+                else {
+                    continue;
+                };
                 let _ = state.store.lock().unwrap().ws_add_frame(
                     history_id,
                     "client",
@@ -550,6 +599,10 @@ async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, 
             if let Some((_fin, opcode, payload, consumed)) = parse_ws_frame(&upstream_buf) {
                 upstream_buf.drain(..consumed);
                 progressed = true;
+                let Some(payload) = ws_hold(state, history_id, "server", opcode, payload).await
+                else {
+                    continue;
+                };
                 let _ = state.store.lock().unwrap().ws_add_frame(
                     history_id,
                     "server",

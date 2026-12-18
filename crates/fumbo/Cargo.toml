@@ -10,6 +10,7 @@ name = "fumbo"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 anyhow.workspace = true
 bytes.workspace = true
 clap.workspace = true
@@ -26,6 +27,7 @@ serde_json.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 webpki-roots.workspace = true
+qrcode.workspace = true
 
 [features]
 # Sandboxed WASM plugin host (wasmi interpreter, no host imports).

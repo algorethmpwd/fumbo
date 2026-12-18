@@ -367,9 +367,10 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "fumbo"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
+ "base64",
  "bytes",
  "clap",
  "directories",
@@ -377,6 +378,7 @@ dependencies = [
  "h2",
  "http",
  "keyring",
+ "qrcode",
  "rcgen",
  "regex",
  "rustls",
@@ -390,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "fumbo-core"
-version = "0.4.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -781,6 +783,12 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quote"

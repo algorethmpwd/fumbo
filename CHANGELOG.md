@@ -1,5 +1,99 @@
 # Changelog
 
+## 0.6.0 - Burp gaps
+
+- Plugin store: static git-hostable registry with SHA-256 bundle pins,
+  install/update/remove/verify/hash CLI, API and UI More tab, three
+  example plugins. Checksum mismatch refuses install. No central
+  hosted store, no fake service.
+- Collaborator equivalent self-host: `fumbo oast deploy` writes
+  Docker, compose, systemd and install bundle; OAST management
+  endpoints (mint token, list interactions) require
+  FUMBO_OAST_AUTH_TOKEN when set, callbacks stay open. You still need
+  a VPS and a domain; Fumbo runs no public infra.
+- Scanner depth: context-aware payload variants for XSS, SQLi, SSTI,
+  command injection, traversal and redirect, including WAF-evasion
+  encodings, each with inert control and budget accounting. Filtered
+  lab endpoints (svg stripped, double-quote SQL, double-decode
+  traversal, protocol-relative redirect) prove variants catch what
+  first payloads miss. Labs still score 100 percent.
+- DOM Invader slice: clobbering scan and runtime check, DOM prototype
+  pollution merge/JSON.parse hooks plus canary check, deeper sources
+  (cookie, pathname, history.state) and sinks (srcdoc, href/src/action
+  assignment, DOMParser, createContextualFragment,
+  insertAdjacentElement). Snippet and extension stay identical.
+- Clickbandit-style clickjacking recorder PoC with click coordinates,
+  markers and standalone export. CLI, API.
+- Infiltrator agents: Java agent source plus build script and .NET
+  guidance/source reporting SQL/command/file events to OAST. Honest
+  gap: no JDK or .NET SDK in the build sandbox, so neither is
+  compile-tested there; full bytecode instrumentation not bundled.
+- Embedded browser launcher: detects Chrome/Chromium/Edge, isolated
+  profile, proxy preconfigured, CA trust guidance, lab-only insecure
+  flag with loud warning. CLI, API, UI.
+- HTTP/2 raw frame view/editor basics: parse frames (preface skipped),
+  build frames, CLI and API. Live injection into an existing MITM h2
+  connection is not done yet.
+- TLS settings (versions, ALPN), client certificates for mutual TLS,
+  upstream HTTP CONNECT proxy and SOCKS5 upstream, wired into the
+  client paths. CLI tls show/set, API, UI. Client key PEM lives in
+  the project file; treat it as a secret.
+- Session handling rule chains per tool (set/remove header, merge
+  cookie, extract-token) applied in order to scanner/crawler/hunt
+  traffic, plus existing login macros and token rules.
+- Scan profiles (quick, standard, deep, api, passive-only, custom),
+  cron-like schedules checked every minute inside serve, run-due CLI,
+  GitHub/GitLab CI YAML export.
+- Team collab basics: issue comments and assignees, API tokens (hash
+  only stored), shared hunt queue token auth when
+  FUMBO_API_REQUIRE_TOKEN=1, project export/import merge with dedup.
+- WebSocket hold-and-edit per text frame with forward/edit/drop,
+  120s auto-forward, API and UI More tab.
+- Inspector in-place parameter editor for query, form and JSON params
+  plus headers, preview or scope-gated send. CLI, API, UI.
+- Target analysis report: hosts, endpoints, params, tech, auth,
+  upload and API surface, top risks, suggested next steps.
+- Auto-update check: opt-in GitHub releases check, checksum verify,
+  never silent, never installs.
+- Signed installer guidance: signing certs cost money, so unsigned
+  artifacts plus SHA256SUMS and release scripts. See docs/RELEASE.md.
+- Academy: seven built-in lessons using the labs with done tracking,
+  CLI, API, UI, docs/ACADEMY.md.
+- MCP grows to 50 tools. UI gains a More tab.
+
+## 0.5.0 - seven upgrades beyond parity
+
+- Agent hunt planner loop: deterministic crawl, passive, ranked
+  proposals from site map/params/tech fingerprint/scanner brain,
+  approval queue, execution of approved proposals only, next-round
+  proposals. CLI `hunt plan` / `hunt run --approve-top N`, API, UI,
+  MCP hunt_plan/hunt_run. Generic: any MCP agent or BYOK AI can add
+  proposals; neither is required. Unapproved planning sends zero
+  active traffic (tested); approved runs find real lab vulns.
+- Built-in labs: shop, api and auth vulnerable apps served by Fumbo
+  on 127.0.0.1 only, reset endpoint, expected-findings scoreboard
+  (`fumbo lab list|serve|score`, UI Labs tab, API, MCP). All three
+  labs score 100 percent in integration tests.
+- Attack graph: host/page/param/finding nodes with contains,
+  has-param, finding-on and links-to edges, severity colors, click
+  detail. UI Graph tab (inline SVG), /api/graph, `fumbo graph`, MCP.
+- Bounty report writer: HackerOne and Bugcrowd markdown per finding
+  with CVSS estimate labelled as an estimate, steps, redacted proof
+  traffic, impact and remediation. CLI, API, UI buttons, MCP.
+- Phone proxy setup: locally generated QR code (free qrcode crate)
+  to a setup page with CA download and Android/iOS steps, LAN IP
+  detection, trust warnings, explicit bind guidance. UI Phone tab.
+- Desktop app: complete Tauri config, favicon icons
+  (PNG/ICO/ICNS), Win/mac/Linux bundle config, sidecar start/stop,
+  loading frontend, build scripts, double-click launchers for
+  Windows/macOS/Linux. Sandbox cargo check stops on missing
+  gdk-3.0/WebKitGTK; build on a real OS.
+- Scanner brain: outcome store per check/host/tech fingerprint,
+  false-positive marking, ranking that promotes proven checks and
+  demotes FP-prone ones, calibration stats. Never hides a finding.
+- MCP grows from 35 to 44 tools. Bare-host crawl seeds accept
+  example.com and assume https.
+
 ## Unreleased - polish pass (repo still private)
 
 - WASM plugin end to end: real example source plus shipped 38 KB

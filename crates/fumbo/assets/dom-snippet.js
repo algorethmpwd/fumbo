@@ -112,5 +112,112 @@
       clearInterval(timer);
     } else if (tries > 40) { clearInterval(timer); }
   }, 250);
-  console.log("[fumbo] DOM reporter installed. Sinks: innerHTML, outerHTML, document.write/writeln, insertAdjacentHTML, eval, Function, setTimeout/setInterval string, location.assign/replace, jQuery.html, postMessage listeners. Sources: location.hash/search, document.referrer/URL, window.name, postMessage.");
+
+  // v0.6 deeper sources: cookie, storage, history state, pathname.
+  function extraSources(value) {
+    var v = String(value), out = [];
+    try { if (document.cookie && v.indexOf(document.cookie) >= 0) out.push("document.cookie"); } catch (e) {}
+    try { if (location.pathname && location.pathname.length > 2 && v.indexOf(safeDecode(location.pathname)) >= 0) out.push("location.pathname"); } catch (e) {}
+    try {
+      var hs = history.state ? JSON.stringify(history.state) : "";
+      if (hs && hs.length > 2 && v.indexOf(hs) >= 0) out.push("history.state");
+    } catch (e) {}
+    return out;
+  }
+  var origReport = report;
+  report = function (sink, value, forceSource) {
+    var extra = extraSources(value);
+    return origReport(sink, value, forceSource || extra[0]);
+  };
+  // More sinks: srcdoc, href/src assignment, form action, DOMParser,
+  // createContextualFragment, insertAdjacentElement, document.domain.
+  try {
+    var srcdocDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "srcdoc");
+    if (srcdocDesc && srcdocDesc.set) {
+      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
+        get: srcdocDesc.get, configurable: true,
+        set: function (v) { report("iframe.srcdoc", v); return srcdocDesc.set.call(this, v); }
+      });
+    }
+  } catch (e) {}
+  ["href", "src", "action"].forEach(function (prop) {
+    try {
+      var proto = prop === "action" ? HTMLFormElement.prototype
+        : (prop === "src" ? HTMLScriptElement.prototype : HTMLAnchorElement.prototype);
+      var desc = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!desc || !desc.set) return;
+      Object.defineProperty(proto, prop, {
+        get: desc.get, configurable: true,
+        set: function (v) {
+          if (/^\s*javascript:/i.test(String(v)) || sourcesFor(v).length) report(prop + "-assignment", v);
+          return desc.set.call(this, v);
+        }
+      });
+    } catch (e) {}
+  });
+  try {
+    var origParse = DOMParser.prototype.parseFromString;
+    DOMParser.prototype.parseFromString = function (str, type) {
+      report("DOMParser.parseFromString", str); return origParse.call(this, str, type);
+    };
+  } catch (e) {}
+  try {
+    var origFrag = Range.prototype.createContextualFragment;
+    Range.prototype.createContextualFragment = function (str) {
+      report("createContextualFragment", str); return origFrag.call(this, str);
+    };
+  } catch (e) {}
+  try {
+    var origAdj = Element.prototype.insertAdjacentElement;
+    Element.prototype.insertAdjacentElement = function (pos, el) {
+      report("insertAdjacentElement", el && el.outerHTML ? el.outerHTML : String(el));
+      return origAdj.call(this, pos, el);
+    };
+  } catch (e) {}
+  // DOM clobbering: named elements shadowing window/document globals.
+  function scanClobbering() {
+    var names = ["config", "settings", "user", "admin", "token", "session", "auth", "options"];
+    names.forEach(function (name) {
+      var el = document.querySelector('[id="' + name + '"], [name="' + name + '"]');
+      if (el && window[name] === el) {
+        report("dom-clobbering", name + " is shadowed by <" + el.tagName.toLowerCase() + ">", "dom-clobbering");
+      }
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scanClobbering);
+  } else { scanClobbering(); }
+  // DOM prototype pollution: watch merges carrying proto keys, and
+  // check whether Object.prototype gained a canary property.
+  function hasProtoKey(obj, depth) {
+    if (!obj || typeof obj !== "object" || depth > 4) return false;
+    return Object.keys(obj).some(function (k) {
+      return k === "__proto__" || k === "constructor" || k === "prototype" ||
+        hasProtoKey(obj[k], depth + 1);
+    });
+  }
+  var origAssign = Object.assign;
+  Object.assign = function (target) {
+    for (var i = 1; i < arguments.length; i++) {
+      if (hasProtoKey(arguments[i], 0)) {
+        report("prototype-pollution-Object.assign", JSON.stringify(arguments[i]).slice(0, 200), "prototype-pollution");
+      }
+    }
+    return origAssign.apply(Object, arguments);
+  };
+  var origJsonParse = JSON.parse;
+  JSON.parse = function (text, reviver) {
+    if (typeof text === "string" && (text.indexOf("__proto__") >= 0 || text.indexOf("constructor") >= 0)) {
+      var srcs = sourcesFor(text);
+      if (srcs.length) report("prototype-pollution-JSON.parse", text.slice(0, 200), srcs[0]);
+    }
+    return origJsonParse.call(JSON, text, reviver);
+  };
+  setInterval(function () {
+    if (Object.prototype.__fumboPolluted !== undefined) {
+      report("prototype-pollution-confirmed", "__fumboPolluted on Object.prototype", "prototype-pollution");
+      delete Object.prototype.__fumboPolluted;
+    }
+  }, 2000);
+  console.log("[fumbo] DOM reporter installed. Sinks: innerHTML, outerHTML, document.write/writeln, insertAdjacentHTML, eval, Function, setTimeout/setInterval string, location.assign/replace, jQuery.html, postMessage listeners, srcdoc, href/src/action, DOMParser, createContextualFragment, clobbering, prototype pollution. Sources: location.hash/search/pathname, document.referrer/URL/cookie, window.name, postMessage, history.state.");
 })();

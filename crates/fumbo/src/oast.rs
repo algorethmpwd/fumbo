@@ -15,6 +15,29 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
+/// Management auth token from FUMBO_OAST_AUTH_TOKEN. When set, the
+/// management endpoints (mint token, list interactions) require it.
+/// Callback recording stays open: targets must reach callback URLs.
+pub fn auth_token() -> Option<String> {
+    std::env::var("FUMBO_OAST_AUTH_TOKEN")
+        .ok()
+        .filter(|t| !t.trim().is_empty())
+}
+
+pub fn management_authorized(request_text: &str) -> bool {
+    match auth_token() {
+        None => true,
+        Some(expected) => request_text.lines().any(|line| {
+            let lower = line.to_lowercase();
+            lower.starts_with("authorization:")
+                && line
+                    .split_once(':')
+                    .map(|(_, v)| v.trim() == format!("Bearer {expected}"))
+                    .unwrap_or(false)
+        }),
+    }
+}
+
 pub fn new_token(state: &Arc<AppState>, note: &str) -> Result<String> {
     let token = fumbo_core::store3::oast_token(note);
     state.store.lock().unwrap().oast_register(&token, note)?;
@@ -54,6 +77,47 @@ pub async fn serve_http(listener: TcpListener, state: Arc<AppState>) -> Result<(
                 .find(|l| l.to_lowercase().starts_with("host:"))
                 .map(|l| l[5..].trim().to_string())
                 .unwrap_or_default();
+            // Management endpoints (v0.6): token-protected when
+            // FUMBO_OAST_AUTH_TOKEN is set. Never recorded as callbacks.
+            if path.starts_with("/__fumbo/") {
+                let (status, body) = if !management_authorized(&text) {
+                    (
+                        "401 Unauthorized",
+                        "{\"error\":\"management auth token required\"}\n".to_string(),
+                    )
+                } else if method == "POST" && path.starts_with("/__fumbo/token") {
+                    match new_token(&state, "oast-management") {
+                        Ok(token) => ("200 OK", format!("{{\"token\":\"{token}\"}}\n")),
+                        Err(e) => (
+                            "500 Internal Server Error",
+                            format!("{{\"error\":\"{e}\"}}\n"),
+                        ),
+                    }
+                } else if method == "GET" && path.starts_with("/__fumbo/interactions") {
+                    match state.store.lock().unwrap().oast_interactions(None, 200) {
+                        Ok(items) => (
+                            "200 OK",
+                            serde_json::to_string(&items).unwrap_or_else(|_| "[]".into()),
+                        ),
+                        Err(e) => (
+                            "500 Internal Server Error",
+                            format!("{{\"error\":\"{e}\"}}\n"),
+                        ),
+                    }
+                } else {
+                    (
+                        "404 Not Found",
+                        "{\"error\":\"unknown management endpoint\"}\n".to_string(),
+                    )
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+                return;
+            }
             let mut token = token_from_path(&path);
             if token.len() < 8 {
                 let host_token = token_from_qname(&host);

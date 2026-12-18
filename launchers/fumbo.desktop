@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Fumbo
+Comment=Free intercepting proxy and web security testing toolkit
+Exec=fumbo-launcher.sh
+Icon=fumbo
+Terminal=true
+Categories=Development;Security;

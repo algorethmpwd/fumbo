@@ -1,11 +1,15 @@
+#![recursion_limit = "256"]
 pub mod ai;
 pub mod api;
 pub mod ca;
 pub mod cdp;
 pub mod client;
+pub mod gaps;
 pub mod hunt;
+pub mod labs;
 pub mod mcp;
 pub mod oast;
+pub mod phone;
 pub mod plugins;
 pub mod proxy;
 pub mod scanner;

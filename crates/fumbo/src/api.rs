@@ -1,7 +1,7 @@
 use crate::ai;
 use crate::client::Conn;
 use crate::state::{AppState, InterceptDecision};
-use crate::{cdp, hunt, oast, scanner, scanner3, scanner4, tools};
+use crate::{cdp, gaps, hunt, oast, scanner, scanner3, scanner4, tools};
 use anyhow::Result;
 use fumbo_core::{HistoryFilter, IntruderMode, Scope};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ pub async fn serve_api(listener: TcpListener, state: Arc<AppState>) -> Result<()
         tokio::spawn(async move {
             let mut conn = Conn::new(Box::new(stream));
             if let Ok(Some(req)) = conn.read_message(false, "").await {
-                let (status, content_type, body) = handle(&state, &req).await;
+                let (status, content_type, body) = Box::pin(handle(&state, &req)).await;
                 // The DOM extension reports from page origin; allow CORS
                 // for that one endpoint only, never the whole localhost API.
                 let cors = if req.target().starts_with("/api/dom-report") {
@@ -70,6 +70,28 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
     let path = full_path.split('?').next().unwrap_or("/").to_string();
     let body_json: serde_json::Value =
         serde_json::from_slice(&req.body).unwrap_or(serde_json::json!({}));
+
+    // Shared hunt queue / team auth (v0.6): when FUMBO_API_REQUIRE_TOKEN=1,
+    // hunt and comment routes need a valid API token (Bearer). Default
+    // off because the API binds localhost; turn it on before any LAN bind.
+    if std::env::var("FUMBO_API_REQUIRE_TOKEN")
+        .map(|v| v == "1")
+        .unwrap_or(false)
+        && (path.starts_with("/api/hunt") || path.starts_with("/api/comments"))
+    {
+        let presented = req
+            .header("authorization")
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .unwrap_or("");
+        if !state.store.lock().unwrap().api_token_valid(presented) {
+            return (
+                "401 Unauthorized".to_string(),
+                "application/json".to_string(),
+                serde_json::json!({"error": "valid API token required for shared hunt queue"})
+                    .to_string(),
+            );
+        }
+    }
 
     match (method.as_str(), path.as_str()) {
         ("GET", "/") => (
@@ -921,6 +943,599 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
+        ("GET", "/api/graph") => {
+            let store = state.store.lock().unwrap();
+            let _ = store.sync_endpoints_from_history(&state.scope());
+            match (
+                store.endpoints(None),
+                store.findings(None, None, 5000),
+                store.history(&HistoryFilter {
+                    limit: Some(1000),
+                    ..Default::default()
+                }),
+            ) {
+                (Ok(endpoints), Ok(findings), Ok(history)) => json(
+                    serde_json::to_value(fumbo_core::v05::build_graph(
+                        &endpoints, &findings, &history,
+                    ))
+                    .unwrap(),
+                ),
+                _ => err_json("graph build failed".to_string()),
+            }
+        }
+        ("GET", "/api/labs") => {
+            let running = state.labs.lock().unwrap();
+            let labs: Vec<serde_json::Value> = fumbo_core::v05::lab_defs()
+                .iter()
+                .map(|def| {
+                    serde_json::json!({
+                        "id": def.id, "name": def.name, "description": def.description,
+                        "default_port": def.default_port, "expected": def.expected,
+                        "seed_paths": def.seed_paths,
+                        "running_url": running.get(def.id).map(|(url, _)| url.clone()),
+                    })
+                })
+                .collect();
+            json(serde_json::json!({"labs": labs}))
+        }
+        ("POST", "/api/labs/start") => {
+            let id = body_json["id"].as_str().unwrap_or("").to_string();
+            let already = state
+                .labs
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|(url, _)| url.clone());
+            if let Some(url) = already {
+                json(serde_json::json!({"ok": true, "id": id, "url": url, "already_running": true}))
+            } else {
+                let lab_state = crate::labs::LabState::default();
+                match crate::labs::start_lab(&id, 0, lab_state.clone()).await {
+                    Ok(running) => {
+                        // Labs are localhost targets the user asked for;
+                        // add loopback to scope so crawl/scan can run.
+                        let scope = {
+                            let store = state.store.lock().unwrap();
+                            let _ = store.add_scope("127.0.0.1");
+                            store.scope().ok()
+                        };
+                        if let Some(scope) = scope {
+                            let _ = state.set_scope(scope);
+                        }
+                        state
+                            .labs
+                            .lock()
+                            .unwrap()
+                            .insert(id.clone(), (running.url.clone(), lab_state));
+                        json(serde_json::json!({"ok": true, "id": id, "url": running.url}))
+                    }
+                    Err(e) => err_json(format!("{e:#}")),
+                }
+            }
+        }
+        ("POST", "/api/labs/reset") => {
+            let id = body_json["id"].as_str().unwrap_or("");
+            match state.labs.lock().unwrap().get(id) {
+                Some((_, lab_state)) => {
+                    lab_state.reset();
+                    json(serde_json::json!({"ok": true, "id": id}))
+                }
+                None => err_json(format!("lab {id} is not running")),
+            }
+        }
+        ("GET", "/api/labs/score") => {
+            let id = query_param(&full_path, "id").unwrap_or_else(|| "shop".to_string());
+            match state.store.lock().unwrap().findings(None, None, 5000) {
+                Ok(findings) => match fumbo_core::v05::lab_score(&id, &findings, Some("127.0.0.1"))
+                {
+                    Ok(score) => json(serde_json::to_value(score).unwrap()),
+                    Err(e) => err_json(format!("{e:#}")),
+                },
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/phone") => {
+            let host_header = req.header("host").unwrap_or("127.0.0.1:8090").to_string();
+            let api_port: u16 = host_header
+                .rsplit(':')
+                .next()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(8090);
+            let proxy_port: u16 = query_param(&full_path, "proxy_port")
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(8080);
+            let host_override = query_param(&full_path, "host");
+            match crate::phone::phone_setup(api_port, proxy_port, host_override.as_deref()) {
+                Ok(setup) => json(serde_json::to_value(setup).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/phone") => {
+            let host_header = req.header("host").unwrap_or("127.0.0.1:8090").to_string();
+            let proxy_host = host_header
+                .rsplit_once(':')
+                .map(|(h, _)| h.to_string())
+                .unwrap_or_else(|| crate::phone::lan_ip().unwrap_or_else(|| "127.0.0.1".into()));
+            let proxy_port: u16 = query_param(&full_path, "proxy_port")
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(8080);
+            (
+                "200 OK".to_string(),
+                "text/html; charset=utf-8".to_string(),
+                crate::phone::setup_page(&proxy_host, proxy_port),
+            )
+        }
+        ("GET", "/api/brain") => match state.store.lock().unwrap().brain_stats() {
+            Ok(stats) => json(serde_json::json!({"stats": stats})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/brain/mark") => {
+            let issue_id = body_json["issue_id"].as_i64().unwrap_or(0);
+            let fp = body_json["false_positive"].as_bool().unwrap_or(true);
+            let note = body_json["note"].as_str().unwrap_or("");
+            match state
+                .store
+                .lock()
+                .unwrap()
+                .brain_mark_finding(issue_id, fp, note)
+            {
+                Ok(()) => json(
+                    serde_json::json!({"ok": true, "issue_id": issue_id, "false_positive": fp}),
+                ),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/hunt/plan") => {
+            let hunt_id = body_json["hunt_id"].as_i64().unwrap_or(0);
+            let seed = body_json["seed"].as_str();
+            let max = body_json["max_proposals"].as_u64().unwrap_or(10) as usize;
+            match hunt::hunt_plan(state, hunt_id, seed, max, "planner").await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/hunt/run") => {
+            let hunt_id = body_json["hunt_id"].as_i64().unwrap_or(0);
+            let seed = body_json["seed"].as_str();
+            let max = body_json["max_proposals"].as_u64().unwrap_or(10) as usize;
+            let approve_top = body_json["approve_top"].as_u64().unwrap_or(0) as usize;
+            match hunt::hunt_run(state, hunt_id, seed, max, approve_top, "human").await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/report/bounty") => {
+            let issue_id: i64 = query_param(&full_path, "issue")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let platform =
+                query_param(&full_path, "platform").unwrap_or_else(|| "hackerone".into());
+            let store = state.store.lock().unwrap();
+            match store.finding_one(issue_id) {
+                Ok(Some(finding)) => {
+                    let history = if finding.history_id > 0 {
+                        store.history_one(finding.history_id).ok().flatten()
+                    } else {
+                        None
+                    };
+                    match fumbo_core::v05::bounty_report(&finding, history.as_ref(), &platform) {
+                        Ok(report) => ("200 OK".to_string(), "text/markdown".to_string(), report),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                Ok(None) => err_json(format!("issue {issue_id} not found")),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        // ------------------------------------------------ v0.6 Burp gaps
+        ("GET", "/api/plugins") => {
+            let registry_path = query_param(&full_path, "registry")
+                .unwrap_or_else(|| "plugins/registry.json".to_string());
+            let dir = query_param(&full_path, "dir").unwrap_or_else(|| "plugins".to_string());
+            let registry = gaps::load_registry(std::path::Path::new(&registry_path))
+                .map(|r| serde_json::to_value(r).unwrap())
+                .unwrap_or_else(|e| serde_json::json!({"error": format!("{e:#}"), "plugins": []}));
+            let installed: Vec<serde_json::Value> =
+                crate::plugins::discover_plugins(std::path::Path::new(&dir))
+                    .map(|items| {
+                        items
+                            .iter()
+                            .map(|(manifest, path)| {
+                                serde_json::json!({
+                                    "name": manifest.name,
+                                    "path": path.display().to_string(),
+                                    "sha256": gaps::bundle_hash_dir(path).unwrap_or_default(),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            json(
+                serde_json::json!({"registry": registry, "installed": installed,
+                "warning": "Static git registry, checksum-pinned. No central store. Subprocess plugins run with your privileges."}),
+            )
+        }
+        ("POST", "/api/plugins/install") => {
+            let name = body_json["name"].as_str().unwrap_or("").to_string();
+            let registry_path = body_json["registry"]
+                .as_str()
+                .unwrap_or("plugins/registry.json")
+                .to_string();
+            let dir = body_json["dir"].as_str().unwrap_or("plugins").to_string();
+            match gaps::load_registry(std::path::Path::new(&registry_path)) {
+                Ok(registry) => match registry.plugins.iter().find(|e| e.name == name) {
+                    Some(entry) => match gaps::plugin_install(entry, std::path::Path::new(&dir)) {
+                        Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                        Err(e) => err_json(format!("{e:#}")),
+                    },
+                    None => err_json(format!("plugin {name} not in registry")),
+                },
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/plugins/remove") => {
+            let name = body_json["name"].as_str().unwrap_or("");
+            let dir = body_json["dir"].as_str().unwrap_or("plugins");
+            match gaps::plugin_remove(name, std::path::Path::new(dir)) {
+                Ok(()) => json(serde_json::json!({"ok": true, "removed": name})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/oast/deploy") => {
+            let out = body_json["out"].as_str().unwrap_or("deploy/oast");
+            let domain = body_json["domain"].as_str().unwrap_or("oast.example.com");
+            match gaps::oast_deploy_write(std::path::Path::new(out), domain) {
+                Ok(files) => json(serde_json::json!({"ok": true, "files": files,
+                    "note": "You still need a VPS and a domain. Fumbo runs no public Collaborator infra."})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/poc/clickjack-recorder") => {
+            let url = body_json["url"].as_str().unwrap_or("");
+            (
+                "200 OK".to_string(),
+                "text/html; charset=utf-8".to_string(),
+                fumbo_core::v06::clickjack_recorder_poc(url),
+            )
+        }
+        ("POST", "/api/browser/launch") => {
+            let url = body_json["url"].as_str().unwrap_or("about:blank");
+            let proxy = body_json["proxy_addr"].as_str().unwrap_or("127.0.0.1:8080");
+            let insecure = body_json["insecure_lab"].as_bool().unwrap_or(false);
+            match gaps::launch_browser(url, proxy, insecure) {
+                Ok(launch) => json(serde_json::to_value(launch).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/browser") => json(serde_json::json!({
+            "browser": gaps::find_browser().map(|p| p.display().to_string()),
+        })),
+        ("POST", "/api/h2/frames") => {
+            let hex = body_json["hex"].as_str().unwrap_or("");
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+                .collect();
+            json(serde_json::json!({"frames": fumbo_core::v06::parse_h2_frames(&bytes)}))
+        }
+        ("POST", "/api/h2/build") => {
+            let frame_type = body_json["type"].as_str().unwrap_or("PING");
+            let flags = body_json["flags"].as_u64().unwrap_or(0) as u8;
+            let stream_id = body_json["stream_id"].as_u64().unwrap_or(0) as u32;
+            let payload_hex = body_json["payload_hex"].as_str().unwrap_or("");
+            let payload: Vec<u8> = (0..payload_hex.len())
+                .step_by(2)
+                .filter_map(|i| u8::from_str_radix(payload_hex.get(i..i + 2)?, 16).ok())
+                .collect();
+            match fumbo_core::v06::build_h2_frame(frame_type, flags, stream_id, &payload) {
+                Ok(frame) => json(serde_json::json!({
+                    "hex": frame.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+                    "note": "Frame editor builds raw frames. Live injection into an existing MITM h2 connection is not done yet.",
+                })),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/tls") => match state.store.lock().unwrap().tls_settings() {
+            Ok(settings) => {
+                let mut value = serde_json::to_value(&settings).unwrap();
+                // Never echo the client key back over the API.
+                value["client_key_pem"] =
+                    serde_json::json!(if settings.client_key_pem.is_empty() {
+                        ""
+                    } else {
+                        "(set, hidden)"
+                    });
+                json(value)
+            }
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/tls") => {
+            let current = state
+                .store
+                .lock()
+                .unwrap()
+                .tls_settings()
+                .unwrap_or_default();
+            let settings = fumbo_core::v06::TlsSettings {
+                versions: body_json["versions"]
+                    .as_str()
+                    .unwrap_or(&current.versions)
+                    .to_string(),
+                alpn: body_json["alpn"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or(current.alpn.clone()),
+                client_cert_pem: body_json["client_cert_pem"]
+                    .as_str()
+                    .unwrap_or(&current.client_cert_pem)
+                    .to_string(),
+                client_key_pem: match body_json["client_key_pem"].as_str() {
+                    Some(key) if key != "(set, hidden)" => key.to_string(),
+                    _ => current.client_key_pem.clone(),
+                },
+                upstream_proxy: body_json["upstream_proxy"]
+                    .as_str()
+                    .unwrap_or(&current.upstream_proxy)
+                    .to_string(),
+            };
+            let saved = state.store.lock().unwrap().tls_settings_save(&settings);
+            match saved {
+                Ok(()) => {
+                    crate::client::set_tls_settings(settings);
+                    json(serde_json::json!({"ok": true,
+                        "note": "Client key PEM is stored in the project file. Treat it as a secret."}))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/session/rules") => match state.store.lock().unwrap().session_rules() {
+            Ok(rules) => json(serde_json::json!({"rules": rules})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/session/rules") => {
+            let rule = fumbo_core::v06::SessionRule {
+                name: body_json["name"].as_str().unwrap_or("").to_string(),
+                tools: body_json["tools"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["*".to_string()]),
+                action: body_json["action"]
+                    .as_str()
+                    .unwrap_or("set-header")
+                    .to_string(),
+                header: body_json["header"].as_str().unwrap_or("").to_string(),
+                value: body_json["value"].as_str().unwrap_or("").to_string(),
+                order: body_json["order"].as_i64().unwrap_or(0),
+            };
+            match state.store.lock().unwrap().session_rule_add(&rule) {
+                Ok(id) => json(serde_json::json!({"ok": true, "id": id})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/session/rules/remove") => {
+            let name = body_json["name"].as_str().unwrap_or("");
+            match state.store.lock().unwrap().session_rule_remove(name) {
+                Ok(()) => json(serde_json::json!({"ok": true})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/profiles") => match state.store.lock().unwrap().profiles() {
+            Ok(profiles) => json(serde_json::json!({"profiles": profiles})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/profiles") => {
+            match serde_json::from_value::<fumbo_core::v06::ScanProfile>(body_json.clone()) {
+                Ok(profile) => match state.store.lock().unwrap().profile_save(&profile) {
+                    Ok(()) => json(serde_json::json!({"ok": true, "name": profile.name})),
+                    Err(e) => err_json(format!("{e:#}")),
+                },
+                Err(e) => err_json(format!("bad profile: {e}")),
+            }
+        }
+        ("POST", "/api/profiles/run") => {
+            let name = body_json["name"].as_str().unwrap_or("quick");
+            let seed = body_json["seed"].as_str().unwrap_or("");
+            match gaps::run_profile(state, name, seed).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/schedules") => match state.store.lock().unwrap().schedules() {
+            Ok(schedules) => json(serde_json::json!({"schedules": schedules})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/schedules") => {
+            let store = state.store.lock().unwrap();
+            match store.schedule_add(
+                body_json["name"].as_str().unwrap_or("scan"),
+                body_json["cron"].as_str().unwrap_or(""),
+                body_json["profile"].as_str().unwrap_or("quick"),
+                body_json["seed"].as_str().unwrap_or(""),
+            ) {
+                Ok(id) => json(serde_json::json!({"ok": true, "id": id})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/schedules/remove") => {
+            let id = body_json["id"].as_i64().unwrap_or(0);
+            match state.store.lock().unwrap().schedule_remove(id) {
+                Ok(()) => json(serde_json::json!({"ok": true})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/schedules/run-due") => match gaps::run_due_schedules(state).await {
+            Ok(outcomes) => json(serde_json::json!({"ran": outcomes})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("GET", "/api/ci") => {
+            let platform = query_param(&full_path, "platform").unwrap_or_else(|| "github".into());
+            let profile_name =
+                query_param(&full_path, "profile").unwrap_or_else(|| "standard".into());
+            let profile = state.store.lock().unwrap().profile(&profile_name);
+            match profile.and_then(|p| fumbo_core::v06::ci_yaml(&platform, &p)) {
+                Ok(yaml) => ("200 OK".to_string(), "text/yaml".to_string(), yaml),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/comments") => {
+            let finding_id = query_param(&full_path, "finding_id").and_then(|v| v.parse().ok());
+            match state.store.lock().unwrap().comments(finding_id) {
+                Ok(comments) => json(serde_json::json!({"comments": comments})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/comments") => {
+            let store = state.store.lock().unwrap();
+            match store.comment_add(
+                body_json["finding_id"].as_i64().unwrap_or(0),
+                body_json["author"].as_str().unwrap_or("sam"),
+                body_json["body"].as_str().unwrap_or(""),
+                body_json["assignee"].as_str().unwrap_or(""),
+            ) {
+                Ok(id) => json(serde_json::json!({"ok": true, "id": id})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/tokens") => {
+            let name = body_json["name"].as_str().unwrap_or("team");
+            match state.store.lock().unwrap().api_token_create(name) {
+                Ok(token) => json(serde_json::json!({"ok": true, "name": name, "token": token,
+                    "note": "Shown once. Only its hash is stored."})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/tokens/revoke") => {
+            let name = body_json["name"].as_str().unwrap_or("");
+            match state.store.lock().unwrap().api_token_revoke(name) {
+                Ok(()) => json(serde_json::json!({"ok": true})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/project/export") => {
+            let include_history = query_param(&full_path, "history")
+                .map(|v| v == "1")
+                .unwrap_or(false);
+            match gaps::project_export(&state.store.lock().unwrap(), include_history) {
+                Ok(bundle) => json(bundle),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/project/import") => {
+            match gaps::project_import_merge(&state.store.lock().unwrap(), &body_json) {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/ws/pending") => {
+            let pending: Vec<serde_json::Value> = state
+                .ws_pending
+                .lock()
+                .unwrap()
+                .values()
+                .map(|(frame, _)| serde_json::to_value(frame).unwrap())
+                .collect();
+            json(serde_json::json!({
+                "hold": *state.ws_hold_on.read().unwrap(),
+                "pending": pending,
+            }))
+        }
+        ("POST", "/api/ws/hold") => {
+            let on = body_json["on"].as_bool().unwrap_or(false);
+            *state.ws_hold_on.write().unwrap() = on;
+            json(serde_json::json!({"ok": true, "hold": on}))
+        }
+        ("POST", "/api/inspect/edit") => {
+            let id = body_json["history_id"].as_i64().unwrap_or(0);
+            let edits: Vec<(String, String)> = body_json["params"]
+                .as_object()
+                .map(|obj| {
+                    obj.iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str()
+                                    .map(|s| s.to_string())
+                                    .unwrap_or_else(|| v.to_string()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let header_edits: Vec<(String, String)> = body_json["headers"]
+                .as_object()
+                .map(|obj| {
+                    obj.iter()
+                        .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let entry = state.store.lock().unwrap().history_one(id);
+            match entry {
+                Ok(Some(entry)) => match gaps::inspect_edit_raw(&entry, &edits, &header_edits) {
+                    Ok(raw) => {
+                        if body_json["send"].as_bool().unwrap_or(false) {
+                            match tools::send_repeater(
+                                state,
+                                &entry.scheme,
+                                &entry.host,
+                                entry.port,
+                                &raw,
+                                "inspector",
+                            )
+                            .await
+                            {
+                                Ok(outcome) => json(serde_json::json!({
+                                    "raw": raw, "sent": true,
+                                    "history_id": outcome.history_id,
+                                    "status": outcome.status,
+                                    "response_head": outcome.response_head,
+                                    "response_body": outcome.response_body,
+                                })),
+                                Err(e) => err_json(format!("{e:#}")),
+                            }
+                        } else {
+                            json(serde_json::json!({"raw": raw, "sent": false}))
+                        }
+                    }
+                    Err(e) => err_json(format!("{e:#}")),
+                },
+                Ok(None) => err_json(format!("history id {id} not found")),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/analysis") => match gaps::analysis(state) {
+            Ok(analysis) => {
+                if query_param(&full_path, "format").as_deref() == Some("markdown") {
+                    (
+                        "200 OK".to_string(),
+                        "text/markdown".to_string(),
+                        fumbo_core::v06::target_analysis_markdown(&analysis),
+                    )
+                } else {
+                    json(serde_json::to_value(analysis).unwrap())
+                }
+            }
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("GET", "/api/academy") => match gaps::academy_progress(state) {
+            Ok(value) => json(value),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/update/check") => {
+            let repo = body_json["repo"].as_str().unwrap_or("");
+            match gaps::update_check(repo).await {
+                Ok(info) => json(serde_json::to_value(info).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
         _ => {
             if method == "GET" && path.starts_with("/api/inspect/") {
                 if let Ok(id) = path.trim_start_matches("/api/inspect/").parse::<i64>() {
@@ -978,6 +1593,29 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                         Ok(None) => err_json(format!("issue {id} not found")),
                         Err(e) => err_json(format!("{e:#}")),
                     };
+                }
+            }
+            if method == "POST" && path.starts_with("/api/ws/pending/") {
+                // /api/ws/pending/{id}/forward|drop, optional {"payload": "..."}
+                let parts: Vec<&str> = path.split('/').collect();
+                if parts.len() == 6 {
+                    if let Ok(id) = parts[4].parse::<u64>() {
+                        let decision = match parts[5] {
+                            "forward" => InterceptDecision::Forward(
+                                body_json["payload"].as_str().map(|s| s.to_string()),
+                            ),
+                            "drop" => InterceptDecision::Drop,
+                            _ => return err_json("unknown ws action".to_string()),
+                        };
+                        let entry = state.ws_pending.lock().unwrap().remove(&id);
+                        return match entry {
+                            Some((_, tx)) => {
+                                let _ = tx.send(decision);
+                                json(serde_json::json!({"ok": true, "id": id}))
+                            }
+                            None => err_json(format!("no held ws frame with id {id}")),
+                        };
+                    }
                 }
             }
             if method == "DELETE" && path.starts_with("/api/organizer/") {

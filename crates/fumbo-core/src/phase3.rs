@@ -202,6 +202,24 @@ const DOM_SINKS: &[&str] = &[
     "jQuery.html",
     "$(",
     "dangerouslySetInnerHTML",
+    "srcdoc",
+    "insertAdjacentElement",
+    "createContextualFragment",
+    "DOMParser",
+    "parseFromString",
+    ".append(",
+    "bypassSecurityTrustHtml",
+    "v-html",
+    "document.location",
+    "window.location =",
+    "form.action",
+    "setAttribute(\"href\"",
+    "setAttribute('href'",
+    "Object.assign",
+    "__proto__",
+    "constructor.prototype",
+    "merge(",
+    "defaultsDeep",
 ];
 const DOM_SOURCES: &[&str] = &[
     "location.hash",
@@ -217,6 +235,12 @@ const DOM_SOURCES: &[&str] = &[
     "document.URL",
     "location.pathname",
     "addEventListener(\"message\"",
+    "history.state",
+    "document.baseURI",
+    "location.origin",
+    "event.data",
+    "JSON.parse(location",
+    "decodeURIComponent(location",
 ];
 
 /// Static DOM sink/source scan of a JS/HTML body. A hint, not proof of
@@ -242,6 +266,42 @@ pub fn dom_scan(body: &str) -> Vec<DomHit> {
             }
         }
     }
+    // DOM clobbering: named elements/forms/anchors shadowing globals.
+    for needle in [
+        "id=\"config\"",
+        "name=\"config\"",
+        "id='config'",
+        "name='config'",
+        "id=\"settings\"",
+        "name=\"settings\"",
+        "id=\"user\"",
+        "name=\"user\"",
+        "id=\"admin\"",
+        "name=\"admin\"",
+        "id=\"token\"",
+        "name=\"token\"",
+    ] {
+        if body.contains(needle) {
+            out.push(DomHit {
+                kind: "clobbering".to_string(),
+                name: needle.to_string(),
+                snippet:
+                    "named element may shadow a window/document property (DOM clobbering candidate)"
+                        .to_string(),
+            });
+            break;
+        }
+    }
+    if (body.contains("__proto__") || body.contains("constructor.prototype"))
+        && (body.contains("Object.assign") || body.contains("merge") || body.contains("JSON.parse"))
+    {
+        out.push(DomHit {
+            kind: "prototype-pollution".to_string(),
+            name: "__proto__ merge".to_string(),
+            snippet: "proto keys reach a merge/assign sink (DOM prototype pollution candidate)"
+                .to_string(),
+        });
+    }
     out
 }
 
@@ -249,8 +309,32 @@ pub fn dom_finding(entry: &HistoryEntry) -> Option<NewFinding> {
     let hits = dom_scan(&entry.resp_body);
     let sinks: Vec<&DomHit> = hits.iter().filter(|h| h.kind == "sink").collect();
     let sources: Vec<&DomHit> = hits.iter().filter(|h| h.kind == "source").collect();
-    if sinks.is_empty() || sources.is_empty() {
+    let special: Vec<&DomHit> = hits
+        .iter()
+        .filter(|h| h.kind == "clobbering" || h.kind == "prototype-pollution")
+        .collect();
+    if (sinks.is_empty() || sources.is_empty()) && special.is_empty() {
         return None;
+    }
+    if sinks.is_empty() || sources.is_empty() {
+        return Some(NewFinding {
+            check_id: if special[0].kind == "clobbering" {
+                "dom-clobbering-hint".into()
+            } else {
+                "dom-prototype-pollution-hint".into()
+            },
+            title: format!("Possible {} in page", special[0].kind.replace('-', " ")),
+            severity: "medium".into(),
+            confidence: "tentative".into(),
+            host: entry.host.clone(),
+            path: entry.path.clone(),
+            param: String::new(),
+            evidence: special[0].snippet.clone(),
+            cwe: "CWE-79".into(),
+            remediation: "Use explicit variables, Object.create(null) maps, and reject __proto__/constructor keys in merges.".into(),
+            history_id: entry.id,
+            source: "passive".into(),
+        });
     }
     Some(NewFinding {
         check_id: "dom-xss-hint".into(),

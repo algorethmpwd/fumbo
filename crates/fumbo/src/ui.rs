@@ -1,4 +1,4 @@
-pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
+pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -65,6 +65,10 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
   <button class="tab" data-tab="hunt">Hunt <span id="huntcount"></span></button>
   <button class="tab" data-tab="logger">Logger</button>
   <button class="tab" data-tab="search">Search</button>
+  <button class="tab" data-tab="labs">Labs</button>
+  <button class="tab" data-tab="graph">Graph</button>
+  <button class="tab" data-tab="phone">Phone</button>
+  <button class="tab" data-tab="more">More</button>
   <input id="search" placeholder="search history">
   <select id="severity">
     <option value="">all severities</option>
@@ -81,7 +85,7 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
-let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report','hunt','logger','search'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report','hunt','logger','search','labs','graph','phone','more'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -115,6 +119,10 @@ async function load(){
   if (tab === 'hunt') return loadHunt();
   if (tab === 'logger') return loadLogger();
   if (tab === 'search') return loadSearch();
+  if (tab === 'labs') return loadLabs();
+  if (tab === 'graph') return loadGraph();
+  if (tab === 'phone') return loadPhone();
+  if (tab === 'more') return loadMore();
 }
 async function loadHistory(){
   const q = document.getElementById('search').value;
@@ -169,7 +177,15 @@ async function showIssue(id){
     <h4>Fix</h4><p>${esc(f.remediation)}</p>
     ${f.history_id ? `<button onclick="showHistory(${f.history_id})">Open evidence history #${f.history_id}</button>` : ''}
     <button onclick="aiTriage(${f.id})">AI triage (BYOK)</button>
+    <a style="color:#7fd4ff" href="/api/report/bounty?issue=${f.id}&platform=hackerone" target="_blank">HackerOne report</a>
+    <a style="color:#7fd4ff" href="/api/report/bounty?issue=${f.id}&platform=bugcrowd" target="_blank">Bugcrowd report</a>
+    <button class="off" onclick="markFp(${f.id})">Mark false positive</button>
+    <h4>Team comments</h4><div id="comments">loading...</div>
+    <input id="commentbody" placeholder="comment" size="34">
+    <input id="commentassignee" placeholder="assignee" size="14">
+    <button onclick="addComment(${f.id})">Add comment</button>
     <pre id="aiout"></pre>`;
+  loadComments(f.id);
 }
 async function loadOrganizer(){
   const data = await (await fetch('/api/organizer')).json();
@@ -248,7 +264,19 @@ async function aiHunt(){
 
 async function inspectEntry(id){
   const data = await (await fetch('/api/inspect/' + id)).json();
-  detail.innerHTML = '<h3>Inspector #' + id + '</h3><pre>' + esc(JSON.stringify(data, null, 2)) + '</pre>';
+  const params = (data.query_params || []).concat(data.body_params || []);
+  detail.innerHTML = '<h3>Inspector #' + id + '</h3>' +
+    params.map(p => `<div>${esc(p.name)} <input id="insp-${esc(p.name)}" value="${esc(p.value)}" size="30"></div>`).join('') +
+    (params.length ? `<button onclick="inspectEdit(${id}, false)">Preview modified request</button> <button onclick="inspectEdit(${id}, true)">Send modified (scope-gated)</button>` : '<p>No editable params.</p>') +
+    '<pre>' + esc(JSON.stringify(data, null, 2)) + '</pre><pre id="inspout"></pre>';
+  window.__inspParams = params.map(p => p.name);
+}
+async function inspectEdit(id, send){
+  const params = {};
+  (window.__inspParams || []).forEach(name => { params[name] = document.getElementById('insp-' + name).value; });
+  const res = await fetch('/api/inspect/edit', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({history_id:id, params:params, send:send})});
+  const data = await res.json();
+  document.getElementById('inspout').textContent = data.error || (data.raw + (data.sent ? '\n--- response ' + data.status + ' history #' + data.history_id + ' ---\n' + data.response_head + data.response_body : ''));
 }
 async function loadLogger(){
   const data = await (await fetch('/api/logger?limit=200')).json();
@@ -290,13 +318,15 @@ async function saveSearch(){
 async function loadHunt(){
   const hunts = await (await fetch('/api/hunt')).json();
   let html = `<div class="tree"><h3>Agent hunt mode</h3>
-    <p>AI proposes, you approve each batch. Nothing is sent without approval. Budget and audit log enforced.</p>
+    <p>Deterministic planner ranks attacks from site map, params, tech and brain history. AI or any agent can add proposals. Nothing active is sent without your approval. Budget and audit log enforced.</p>
     <input id="huntgoal" placeholder="goal, for example find auth bugs on target" size="44">
     <input id="huntbudget" type="number" value="200" style="width:80px">
     <button onclick="startHunt()">Start hunt</button></div>`;
   for (const h of hunts) {
     const status = await (await fetch('/api/hunt/' + h.id)).json();
     html += `<div class="tree"><span class="host">Hunt #${h.id}</span> [${esc(h.status)}] spent ${h.spent}/${h.budget} - ${esc(h.goal)}
+      <button onclick="planHunt(${h.id})">Plan ranked attacks</button>
+      <button onclick="runHunt(${h.id})">Run top 1 approved</button>
       <button onclick="proposeAi(${h.id})">AI propose (BYOK)</button>
       <button class="off" onclick="killHunt(${h.id})">Kill switch</button>`;
     for (const p of status.proposals) {
@@ -308,6 +338,7 @@ async function loadHunt(){
     }
     html += '</div>';
   }
+  html += await loadBrain();
   list.innerHTML = html;
   const pending = hunts.length;
   document.getElementById('huntcount').textContent = pending ? '(' + pending + ')' : '';
@@ -413,6 +444,229 @@ document.addEventListener('keydown', async (e) => {
   document.getElementById('statusline').textContent = (e.key === 'f' ? 'forwarding' : 'dropping') + ' held #' + pending[0].id;
   decide(pending[0].id, e.key === 'f' ? 'forward' : 'drop');
 });
+
+async function loadLabs(){
+  const data = await (await fetch('/api/labs')).json();
+  let html = '<div class="tree"><h3>Built-in labs (localhost only)</h3><p>Intentionally vulnerable practice targets served by Fumbo itself. Start one, crawl it, active scan, then check the score.</p></div>';
+  for (const lab of data.labs) {
+    const score = await (await fetch('/api/labs/score?id=' + lab.id)).json();
+    html += `<div class="tree"><span class="host">${esc(lab.name)}</span> ${esc(lab.description)}<br>` +
+      `expected: ${lab.expected.map(esc).join(', ')}<br>` +
+      (lab.running_url ? `running: <a style="color:#7fd4ff" href="${esc(lab.running_url)}" target="_blank">${esc(lab.running_url)}</a> ` : '') +
+      `<button onclick="startLab('${lab.id}')">Start lab</button> ` +
+      (lab.running_url ? `<button onclick="crawlLab('${esc(lab.running_url)}')">Crawl + passive</button> <button class="off" onclick="resetLab('${lab.id}')">Reset</button>` : '') +
+      `<br>score: <b>${score.score_percent}%</b> found ${score.found.map(esc).join(', ') || 'none'}; missing ${score.missing.map(esc).join(', ') || 'none'}</div>`;
+  }
+  list.innerHTML = html;
+  detail.innerHTML = '<h3>Labs</h3><p>CLI: fumbo lab list, fumbo lab serve shop, fumbo lab score shop. Labs bind 127.0.0.1 only and refuse networks.</p><pre id="labout"></pre>';
+}
+async function startLab(id){
+  const res = await fetch('/api/labs/start', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:id})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || ('lab ' + id + ' at ' + data.url);
+  loadLabs();
+}
+async function resetLab(id){
+  await fetch('/api/labs/reset', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:id})});
+  document.getElementById('statusline').textContent = 'lab ' + id + ' reset';
+  loadLabs();
+}
+async function crawlLab(url){
+  document.getElementById('statusline').textContent = 'crawling lab...';
+  const res = await fetch('/api/crawl', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({seeds:[url]})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || ('crawled ' + data.crawl.fetched + ' pages, now Active scan');
+  loadLabs();
+}
+async function loadGraph(){
+  const data = await (await fetch('/api/graph')).json();
+  if (!data.nodes.length) { list.innerHTML = '<div class="empty">No graph yet. Crawl a target or start a lab first.</div>'; return; }
+  const cols = {host:64, page:196, param:330, finding:486};
+  const colors = {host:'#7fd4ff', page:'#8ecae6', param:'#ffd166', finding:'#ff8c42'};
+  const sevColors = {critical:'#ff5c5c', high:'#ff8c42', medium:'#ffd166', low:'#8ecae6', info:'#9aa7b4'};
+  const byKind = {host:[], page:[], param:[], finding:[]};
+  data.nodes.forEach(n => (byKind[n.kind] || byKind.page).push(n));
+  const pos = {};
+  const rowH = 34;
+  const height = Math.max(320, Math.max(...Object.values(byKind).map(a => a.length)) * rowH + 60);
+  for (const kind of Object.keys(byKind)) {
+    byKind[kind].forEach((n, i) => { pos[n.id] = {x: cols[kind], y: 50 + i * rowH}; });
+  }
+  let svg = `<svg width="640" height="${height}" style="background:#0d1117;border-radius:8px">`;
+  for (const kind of Object.keys(cols)) {
+    svg += `<text x="${cols[kind]}" y="24" fill="#9aa7b4" font-size="12" text-anchor="middle">${kind}s</text>`;
+  }
+  for (const e of data.edges) {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) continue;
+    const dash = e.kind === 'links-to' ? ' stroke-dasharray="4 3"' : '';
+    svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#39424f" stroke-width="1"${dash}><title>${esc(e.kind)}</title></line>`;
+  }
+  for (const n of data.nodes) {
+    const p = pos[n.id];
+    const fill = n.kind === 'finding' ? (sevColors[n.severity] || colors.finding) : colors[n.kind];
+    const label = n.label.length > 17 ? n.label.slice(0, 17) + '..' : n.label;
+    svg += `<g class="gnode" data-id="${esc(n.id)}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="7" fill="${fill}"><title>${esc(n.detail)}</title></circle>` +
+      `<text x="${p.x + 11}" y="${p.y + 4}" fill="#d7dee8" font-size="11">${esc(label)}</text></g>`;
+  }
+  svg += '</svg>';
+  list.innerHTML = '<div class="tree"><h3>Attack graph</h3><p>' + data.nodes.length + ' nodes, ' + data.edges.length + ' edges. Dashed lines are page links. Click a node for detail.</p>' + svg + '</div>';
+  const byId = {};
+  data.nodes.forEach(n => byId[n.id] = n);
+  list.querySelectorAll('.gnode').forEach(g => g.onclick = () => {
+    const n = byId[g.dataset.id];
+    detail.innerHTML = `<h3>${esc(n.kind)}: ${esc(n.label)}</h3><p>${esc(n.detail)}</p>` +
+      (n.severity ? `<p class="sev-${esc(n.severity)}">${esc(n.severity)}</p>` : '');
+  });
+  detail.innerHTML = '<h3>Attack graph</h3><p>Hosts to pages to params to findings, severity colored. Export: fumbo graph --out graph.json</p>';
+}
+async function loadPhone(){
+  const data = await (await fetch('/api/phone')).json();
+  if (data.error) {
+    list.innerHTML = '<div class="empty">' + esc(data.error) + '<br>CLI: fumbo phone --host YOUR-LAN-IP</div>';
+    return;
+  }
+  list.innerHTML = `<div class="tree"><h3>Phone proxy setup</h3>
+    <p>Scan with your phone camera (same Wi-Fi):</p>
+    <div style="background:#fff;display:inline-block;padding:10px;border-radius:8px">${data.qr_svg}</div>
+    <p>Setup page: <a style="color:#7fd4ff" href="${esc(data.setup_url)}">${esc(data.setup_url)}</a></p>
+    <p>Phone proxy: <b>${esc(data.proxy_host)}:${data.proxy_port}</b></p>
+    ${data.warnings.map(w => '<p>' + esc(w) + '</p>').join('')}
+    </div>`;
+  detail.innerHTML = '<h3>Phone</h3><p>The setup page serves the CA download plus Android and iOS steps. Fumbo never binds 0.0.0.0 by itself; use the explicit serve flags in the warnings.</p>';
+}
+async function planHunt(id){
+  document.getElementById('huntout').textContent = 'planning ranked proposals...';
+  const res = await fetch('/api/hunt/plan', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hunt_id:id, max_proposals:10})});
+  const data = await res.json();
+  document.getElementById('huntout').textContent = data.error || ('queued ' + data.proposals.length + ' ranked proposals, zero active traffic sent');
+  loadHunt();
+}
+async function runHunt(id){
+  document.getElementById('huntout').textContent = 'running top approved proposal...';
+  const res = await fetch('/api/hunt/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hunt_id:id, max_proposals:10, approve_top:1})});
+  const data = await res.json();
+  document.getElementById('huntout').textContent = data.error || ('sent ' + data.requests_sent + ', findings ' + data.findings.length + ', next round queued ' + data.next_round_proposals);
+  loadHunt();
+}
+async function loadBrain(){
+  const data = await (await fetch('/api/brain')).json();
+  if (!data.stats.length) return '<div class="tree"><h3>Scanner brain</h3><p>No outcomes yet. Active scans record confirmed and clean checks; mark false positives on issues to demote noisy checks.</p></div>';
+  return '<div class="tree"><h3>Scanner brain calibration</h3>' +
+    data.stats.map(s => `<div>${esc(s.check_id)} on ${esc(s.host)} [${esc(s.fingerprint)}]: confirmed ${s.confirmed}, false positives ${s.false_positives}, clean ${s.no_finding}, precision ${s.precision.toFixed(2)}, score ${s.score.toFixed(2)}</div>`).join('') +
+    '<p>Learning reorders plans and annotates confidence. It never hides a finding.</p></div>';
+}
+async function loadComments(id){
+  const data = await (await fetch('/api/comments?finding_id=' + id)).json();
+  const el = document.getElementById('comments');
+  if (el) el.innerHTML = data.comments.length
+    ? data.comments.map(c => `<div>${esc(c.author)}${c.assignee ? ' -> ' + esc(c.assignee) : ''}: ${esc(c.body)}</div>`).join('')
+    : 'No comments yet.';
+}
+async function addComment(id){
+  const body = document.getElementById('commentbody').value;
+  const assignee = document.getElementById('commentassignee').value;
+  await fetch('/api/comments', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({finding_id:id, author:'sam', body:body, assignee:assignee})});
+  loadComments(id);
+}
+async function markFp(id){
+  await fetch('/api/brain/mark', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({issue_id:id, false_positive:true})});
+  document.getElementById('statusline').textContent = 'issue ' + id + ' marked false positive (still visible)';
+  load();
+}
+
+async function loadMore(){
+  const [plugins, profiles, schedules, tls, ws, academy, analysis] = await Promise.all([
+    fetch('/api/plugins').then(r => r.json()),
+    fetch('/api/profiles').then(r => r.json()),
+    fetch('/api/schedules').then(r => r.json()),
+    fetch('/api/tls').then(r => r.json()),
+    fetch('/api/ws/pending').then(r => r.json()),
+    fetch('/api/academy').then(r => r.json()),
+    fetch('/api/analysis').then(r => r.json()),
+  ]);
+  const reg = (plugins.registry && plugins.registry.plugins) || [];
+  let html = '<div class="tree"><h3>Plugin store (static registry, checksum pinned)</h3>' +
+    '<p>' + esc(plugins.warning || '') + '</p>' +
+    reg.map(p => `<div>${esc(p.name)} ${esc(p.version)} hooks=${esc((p.hooks || []).join(','))} sha256=${esc((p.sha256 || 'unpinned').slice(0, 16))}... ${esc(p.description)} <button onclick="pluginInstall('${esc(p.name)}')">Install / update</button> <button class="off" onclick="pluginRemove('${esc(p.name)}')">Remove</button></div>`).join('') +
+    '<p>Installed: ' + (plugins.installed.map(p => esc(p.name)).join(', ') || 'none') + '</p></div>';
+  html += '<div class="tree"><h3>Scan profiles and schedules</h3>' +
+    profiles.profiles.map(p => `<div>${esc(p.name)} budget=${p.budget} checks=${esc(p.checks.join(','))} - ${esc(p.description)}</div>`).join('') +
+    '<input id="profileseed" placeholder="seed URL for profile run" size="36"> <button onclick="runProfile()">Run quick profile</button>' +
+    '<p>Schedules: ' + (schedules.schedules.map(s => '#' + s.id + ' ' + esc(s.name) + ' ' + esc(s.cron) + ' ' + esc(s.profile)).join('; ') || 'none') + '</p>' +
+    '<p>CI export: <a style="color:#7fd4ff" href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> - <a style="color:#7fd4ff" href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></p></div>';
+  html += '<div class="tree"><h3>Browser, TLS, upstream</h3>' +
+    '<button onclick="launchBrowser()">Launch isolated browser via Fumbo proxy</button> ' +
+    '<button onclick="updateCheck()">Check for updates (opt-in)</button>' +
+    '<p>TLS versions ' + esc(tls.versions || 'both') + ', ALPN ' + esc((tls.alpn || []).join(',')) +
+    ', upstream ' + esc(tls.upstream_proxy || '(none)') + ', client cert ' + esc(tls.client_cert_pem ? 'set' : 'none') + '</p>' +
+    '<input id="upstream" placeholder="upstream http://host:port or socks5://host:port" size="44" value="' + esc(tls.upstream_proxy || '') + '"> <button onclick="saveUpstream()">Save upstream</button></div>';
+  html += '<div class="tree"><h3>WebSocket hold-and-edit</h3><p>Hold is ' + (ws.hold ? 'ON' : 'off') +
+    ', ' + ws.pending.length + ' frame(s) held.</p>' +
+    '<button onclick="wsHold(' + (!ws.hold) + ')">' + (ws.hold ? 'Turn hold off' : 'Turn hold on') + '</button>' +
+    ws.pending.map(f => `<div>#${f.id} ${esc(f.direction)} opcode=${f.opcode} <pre>${esc(f.payload)}</pre><button onclick="wsDecide(${f.id},'forward')">Forward</button> <button class="off" onclick="wsDecide(${f.id},'drop')">Drop</button></div>`).join('') +
+    '</div>';
+  html += '<div class="tree"><h3>Target analysis</h3><p>Hosts ' + esc((analysis.hosts || []).join(', ') || 'none') +
+    ', endpoints ' + analysis.endpoint_count + ', params ' + analysis.param_count +
+    ', tech ' + esc((analysis.technologies || []).join(', ') || 'unknown') + '</p>' +
+    '<p>Top risks: ' + esc((analysis.top_risks || []).join('; ') || 'none yet') + '</p>' +
+    '<p><a style="color:#7fd4ff" href="/api/analysis?format=markdown" target="_blank">Full analysis markdown</a> - ' +
+    '<a style="color:#7fd4ff" href="/api/project/export" target="_blank">Export project (team merge)</a></p></div>';
+  html += '<div class="tree"><h3>Academy lessons (labs)</h3>' +
+    academy.lessons.map(l => `<div>${l.done ? '[done]' : '[ ]'} ${esc(l.title)} - lab ${esc(l.lab)}, expected ${esc(l.expected_check)}<br>${esc(l.goal)}</div>`).join('') +
+    '</div>';
+  html += '<div class="tree"><h3>More tools</h3><p>Clickjacking recorder: fumbo poc clickjack-recorder URL. HTTP/2 frames: fumbo h2 frames/build. OAST self-host: fumbo oast deploy. Inspector editor: open a history item, or fumbo inspect-edit ID --param q=value --send.</p><pre id="moreout"></pre></div>';
+  list.innerHTML = html;
+  detail.innerHTML = '<h3>More</h3><p>Plugin store, profiles, schedules, browser launcher, TLS/upstream, WebSocket hold, target analysis, Academy. Honest partials are named in the README parity matrix.</p>';
+}
+async function pluginInstall(name){
+  const res = await fetch('/api/plugins/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:name})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || ('installed ' + name + ' checksum_verified=' + data.checksum_verified);
+  loadMore();
+}
+async function pluginRemove(name){
+  const res = await fetch('/api/plugins/remove', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:name})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || ('removed ' + name);
+  loadMore();
+}
+async function runProfile(){
+  const seed = document.getElementById('profileseed').value.trim();
+  if (!seed) { alert('Enter a seed URL. Scope must include its host.'); return; }
+  document.getElementById('statusline').textContent = 'running quick profile...';
+  const res = await fetch('/api/profiles/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:'quick', seed:seed})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || ('crawled ' + data.crawled + ', active sent ' + data.active_sent + ', findings ' + data.active_findings);
+  loadMore();
+}
+async function launchBrowser(){
+  const res = await fetch('/api/browser/launch', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url:'about:blank', proxy_addr:'127.0.0.1:8080'})});
+  const data = await res.json();
+  document.getElementById('moreout').textContent = data.error || ('launched ' + data.browser + '\n' + data.note);
+}
+async function updateCheck(){
+  document.getElementById('moreout').textContent = 'checking GitHub releases (opt-in)...';
+  const res = await fetch('/api/update/check', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
+  const data = await res.json();
+  document.getElementById('moreout').textContent = data.error || ('current ' + data.current + ' latest ' + data.latest + ' update_available=' + data.update_available + ' ' + data.download_url);
+}
+async function saveUpstream(){
+  const value = document.getElementById('upstream').value.trim();
+  const res = await fetch('/api/tls', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({upstream_proxy:value})});
+  const data = await res.json();
+  document.getElementById('statusline').textContent = data.error || 'upstream proxy saved';
+  loadMore();
+}
+async function wsHold(on){
+  await fetch('/api/ws/hold', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on:on})});
+  loadMore();
+}
+async function wsDecide(id, action){
+  await fetch('/api/ws/pending/' + id + '/' + action, {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
+  loadMore();
+}
+
 async function busy(btn, label, fn){
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
   try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
@@ -422,4 +676,4 @@ setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 400
 </script>
 </body>
 </html>
-"#;
+"##;

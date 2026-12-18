@@ -3,7 +3,10 @@ use clap::{Parser, Subcommand};
 use fumbo::ai;
 use fumbo::ca::{self, Ca};
 use fumbo::state::{AppState, OutOfScope};
-use fumbo::{api, cdp, hunt, mcp, oast, plugins, proxy, scanner, scanner3, scanner4, tools};
+use fumbo::{
+    api, cdp, gaps, hunt, labs, mcp, oast, phone, plugins, proxy, scanner, scanner3, scanner4,
+    tools,
+};
 use fumbo_core::{HistoryFilter, IntruderMode, Scope, Store};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -52,7 +55,7 @@ enum Command {
         #[arg(long)]
         oast_smtp: Option<String>,
     },
-    /// Run the MCP stdio server for agents (ASTA, Claude Code, Codex).
+    /// Run the MCP stdio server for agents (any MCP client).
     Mcp,
     /// Print the CA certificate path, generating the CA if needed.
     Ca {
@@ -228,12 +231,47 @@ enum Command {
         #[command(subcommand)]
         action: OastAction,
     },
-    /// Export a findings report: html, json or markdown.
+    /// Export a findings report: html, json, markdown, or bounty
+    /// (one finding, --issue ID --platform hackerone|bugcrowd).
     Report {
         #[arg(long, default_value = "html")]
         format: String,
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Finding id for --format bounty.
+        #[arg(long)]
+        issue: Option<i64>,
+        /// hackerone or bugcrowd, for --format bounty.
+        #[arg(long, default_value = "hackerone")]
+        platform: String,
+    },
+    /// Built-in vulnerable lab targets (localhost only).
+    Lab {
+        #[command(subcommand)]
+        action: LabAction,
+    },
+    /// Attack graph export: hosts, pages, params, findings as JSON.
+    Graph {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Phone proxy setup: QR code and setup page URL for your phone.
+    Phone {
+        #[arg(long, default_value_t = 8090)]
+        api_port: u16,
+        #[arg(long, default_value_t = 8080)]
+        proxy_port: u16,
+        /// LAN IP override when auto-detection picks the wrong interface.
+        #[arg(long)]
+        host: Option<String>,
+        /// Write the QR code SVG to this file.
+        #[arg(long)]
+        qr_out: Option<PathBuf>,
+    },
+    /// Scanner brain: learning stats and false-positive marks.
+    Brain {
+        #[command(subcommand)]
+        action: BrainAction,
     },
     /// Import OpenAPI 3 (JSON/YAML), Postman or WSDL into the site map.
     ImportApi {
@@ -423,6 +461,75 @@ enum Command {
         #[command(subcommand)]
         action: AiAction,
     },
+    /// Launch Chrome/Chromium/Edge with isolated profile through Fumbo.
+    Browser {
+        #[command(subcommand)]
+        action: BrowserAction,
+    },
+    /// HTTP/2 raw frame viewer and editor basics.
+    H2 {
+        #[command(subcommand)]
+        action: H2Action,
+    },
+    /// TLS versions, ALPN, client certificate, upstream proxy.
+    Tls {
+        #[command(subcommand)]
+        action: TlsAction,
+    },
+    /// Scan config profiles (quick, standard, deep, api, passive-only).
+    Profile {
+        #[command(subcommand)]
+        action: ProfileAction,
+    },
+    /// Cron-like scheduled scans inside Fumbo.
+    Schedule {
+        #[command(subcommand)]
+        action: ScheduleAction,
+    },
+    /// Export CI YAML (github or gitlab) for a scan profile.
+    Ci {
+        #[command(subcommand)]
+        action: CiAction,
+    },
+    /// Team collab: comments, assignees, API tokens, project merge.
+    Team {
+        #[command(subcommand)]
+        action: TeamAction,
+    },
+    /// Inspector in-place parameter editor for one history entry.
+    InspectEdit {
+        history_id: i64,
+        /// Param edit name=value, repeatable (query, form or JSON).
+        #[arg(long = "param")]
+        params: Vec<String>,
+        /// Header edit Name=value, repeatable.
+        #[arg(long = "header")]
+        headers: Vec<String>,
+        /// Send the modified request (scope-gated).
+        #[arg(long)]
+        send: bool,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// Target analysis report from site map, findings and history.
+    Analyze {
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value = "markdown")]
+        format: String,
+    },
+    /// Opt-in update check against GitHub releases. Never silent.
+    Update {
+        #[command(subcommand)]
+        action: UpdateAction,
+    },
+    /// Built-in Academy lessons using the labs.
+    Academy {
+        #[command(subcommand)]
+        action: AcademyAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -528,6 +635,26 @@ enum SessionAction {
         header_template: String,
     },
     TokenRuleList,
+    /// Add an ordered session rule for tools (proxy,repeater,intruder,
+    /// scanner,crawler,hunt or *). Actions: set-header, remove-header,
+    /// set-cookie, extract-token.
+    RuleAdd {
+        name: String,
+        #[arg(long, default_value = "*")]
+        tools: String,
+        #[arg(long, default_value = "set-header")]
+        action: String,
+        #[arg(long, default_value = "")]
+        header: String,
+        #[arg(long, default_value = "")]
+        value: String,
+        #[arg(long, default_value_t = 0)]
+        order: i64,
+    },
+    RuleList,
+    RuleRemove {
+        name: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -569,6 +696,14 @@ enum OastAction {
         #[arg(long, default_value_t = 100)]
         limit: i64,
     },
+    /// Write self-host deploy bundle (Docker, compose, systemd, install).
+    /// You still need a VPS and a domain; no public infra is provided.
+    Deploy {
+        #[arg(long, default_value = "deploy/oast")]
+        out: PathBuf,
+        #[arg(long, default_value = "oast.example.com")]
+        domain: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -587,6 +722,12 @@ enum PocAction {
     },
     /// CORS credentialed-read proof of concept page for a URL.
     Cors {
+        url: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Clickbandit-style clickjacking recorder PoC page.
+    ClickjackRecorder {
         url: String,
         #[arg(long)]
         out: Option<PathBuf>,
@@ -665,6 +806,79 @@ enum PluginAction {
         #[arg(long, default_value = "body")]
         part: String,
     },
+    /// Install from the static registry (local path or git URL),
+    /// checksum-verified when the registry pins a sha256.
+    Install {
+        name: String,
+        #[arg(long, default_value = "plugins/registry.json")]
+        registry: PathBuf,
+        #[arg(long, default_value = "plugins")]
+        dir: PathBuf,
+    },
+    /// Update = reinstall from registry with checksum verification.
+    Update {
+        name: String,
+        #[arg(long, default_value = "plugins/registry.json")]
+        registry: PathBuf,
+        #[arg(long, default_value = "plugins")]
+        dir: PathBuf,
+    },
+    Remove {
+        name: String,
+        #[arg(long, default_value = "plugins")]
+        dir: PathBuf,
+    },
+    /// Verify installed bundle against a sha256 (or registry pin).
+    Verify {
+        name: String,
+        #[arg(long, default_value = "plugins")]
+        dir: PathBuf,
+        #[arg(long)]
+        sha256: Option<String>,
+        #[arg(long, default_value = "plugins/registry.json")]
+        registry: PathBuf,
+    },
+    /// Print bundle sha256 for a plugin directory (for registry pins).
+    Hash { dir: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum LabAction {
+    /// List built-in labs and expected findings.
+    List,
+    /// Serve one lab on 127.0.0.1 (shop, api, auth). Ctrl-C stops it.
+    Serve {
+        lab: String,
+        /// Port; 0 uses the lab default port.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+    },
+    /// Score project findings against a lab expected list.
+    Score {
+        lab: String,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum BrainAction {
+    /// Calibration stats per check, host and tech fingerprint.
+    Stats,
+    /// Mark a finding false positive. It stays visible; ranking drops.
+    MarkFp {
+        issue_id: i64,
+        #[arg(long, default_value = "")]
+        note: String,
+    },
+    /// Clear a false-positive mark.
+    Unmark { issue_id: i64 },
+    /// Show ranked checks for a host.
+    Rank {
+        host: String,
+        #[arg(long = "check")]
+        checks: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -697,6 +911,35 @@ enum HuntAction {
     },
     Reject {
         proposal_id: i64,
+    },
+    /// Deterministic planner round: optional crawl seed, passive,
+    /// then ranked proposals queued pending. Sends no active traffic.
+    Plan {
+        hunt_id: i64,
+        #[arg(long)]
+        seed: Option<String>,
+        #[arg(long, default_value_t = 10)]
+        max_proposals: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// Full hunt round: plan, run only the top N proposals you approve
+    /// here, then queue next-round proposals. --approve-top 0 sends
+    /// zero active traffic.
+    Run {
+        hunt_id: i64,
+        #[arg(long)]
+        seed: Option<String>,
+        #[arg(long, default_value_t = 10)]
+        max_proposals: usize,
+        #[arg(long, default_value_t = 0)]
+        approve_top: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
     },
     /// Kill switch: no proposal from this hunt can run after this.
     Kill {
@@ -747,6 +990,173 @@ enum AiAction {
         #[arg(long, default_value_t = 30)]
         count: usize,
     },
+}
+
+#[derive(Subcommand)]
+enum BrowserAction {
+    /// Detect Chrome/Chromium/Edge on this machine.
+    Detect,
+    /// Launch isolated browser profile preconfigured with Fumbo proxy.
+    Launch {
+        #[arg(long, default_value = "about:blank")]
+        url: String,
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        proxy_addr: String,
+        /// LAB ONLY: ignore certificate errors in the isolated profile.
+        #[arg(long)]
+        insecure_lab: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum H2Action {
+    /// Parse raw HTTP/2 frames from a file (preface skipped).
+    Frames { file: PathBuf },
+    /// Build one raw HTTP/2 frame, hex output or --out file.
+    Build {
+        #[arg(long, default_value = "PING")]
+        frame_type: String,
+        #[arg(long, default_value_t = 0)]
+        flags: u8,
+        #[arg(long, default_value_t = 0)]
+        stream_id: u32,
+        #[arg(long, default_value = "")]
+        payload_hex: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum TlsAction {
+    Show,
+    /// Set versions (tls12|tls13|both), ALPN list, upstream proxy
+    /// (http://host:port or socks5://host:port), client cert/key files.
+    Set {
+        #[arg(long)]
+        versions: Option<String>,
+        /// Comma list, e.g. h2,http/1.1
+        #[arg(long)]
+        alpn: Option<String>,
+        #[arg(long)]
+        upstream_proxy: Option<String>,
+        #[arg(long)]
+        client_cert: Option<PathBuf>,
+        #[arg(long)]
+        client_key: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProfileAction {
+    List,
+    Show {
+        name: String,
+    },
+    /// Save a custom profile from a JSON file.
+    Save {
+        file: PathBuf,
+    },
+    /// Crawl seed, passive, then active checks inside profile budget.
+    Run {
+        name: String,
+        seed: String,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ScheduleAction {
+    /// Cron: minute hour dom month dow (UTC). Example: "17 3 * * 1"
+    Add {
+        name: String,
+        #[arg(long)]
+        cron: String,
+        #[arg(long, default_value = "quick")]
+        profile: String,
+        #[arg(long)]
+        seed: String,
+    },
+    List,
+    Remove {
+        id: i64,
+    },
+    /// Run every due schedule now (serve also checks every minute).
+    RunDue {
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CiAction {
+    Export {
+        /// github or gitlab
+        platform: String,
+        #[arg(long, default_value = "standard")]
+        profile: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum TeamAction {
+    Comment {
+        issue_id: i64,
+        body: String,
+        #[arg(long, default_value = "sam")]
+        author: String,
+        #[arg(long, default_value = "")]
+        assignee: String,
+    },
+    Comments {
+        #[arg(long)]
+        issue_id: Option<i64>,
+    },
+    /// Create an API token for the shared hunt queue. Shown once.
+    TokenCreate {
+        name: String,
+    },
+    TokenRevoke {
+        name: String,
+    },
+    /// Export project bundle JSON (findings, comments, endpoints).
+    Export {
+        file: PathBuf,
+        #[arg(long)]
+        history: bool,
+    },
+    /// Merge an exported project bundle into this project.
+    Import {
+        file: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum UpdateAction {
+    /// Check GitHub releases/latest now (opt-in, never installs).
+    Check {
+        #[arg(long, default_value = "algorethmpwd/fumbo")]
+        repo: String,
+    },
+    /// Verify a downloaded file against a SHA-256 checksum.
+    Verify {
+        file: PathBuf,
+        #[arg(long)]
+        sha256: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum AcademyAction {
+    List,
+    Show { lesson_id: String },
 }
 
 fn open_state(
@@ -918,6 +1328,7 @@ async fn main() -> Result<()> {
                     eprintln!("API server error: {e:#}");
                 }
             });
+            gaps::spawn_scheduler(state.clone());
             proxy::serve_proxy(proxy_listener, state).await
         }
         Command::Mcp => {
@@ -1485,6 +1896,43 @@ async fn main() -> Result<()> {
                 }
                 Ok(())
             }
+            SessionAction::RuleAdd {
+                name,
+                tools,
+                action,
+                header,
+                value,
+                order,
+            } => {
+                let store = Store::open(&cli.project)?;
+                let rule = fumbo_core::v06::SessionRule {
+                    name: name.clone(),
+                    tools: tools.split(',').map(|t| t.trim().to_string()).collect(),
+                    action,
+                    header,
+                    value,
+                    order,
+                };
+                store.session_rule_add(&rule)?;
+                println!("session rule {name} added (applies in order per tool)");
+                Ok(())
+            }
+            SessionAction::RuleList => {
+                let store = Store::open(&cli.project)?;
+                for rule in store.session_rules()? {
+                    println!(
+                        "{} order={} tools={:?} {} {}={}",
+                        rule.name, rule.order, rule.tools, rule.action, rule.header, rule.value
+                    );
+                }
+                Ok(())
+            }
+            SessionAction::RuleRemove { name } => {
+                let store = Store::open(&cli.project)?;
+                store.session_rule_remove(&name)?;
+                println!("session rule {name} removed");
+                Ok(())
+            }
         },
         Command::Har { action } => {
             let store = Store::open(&cli.project)?;
@@ -1523,72 +1971,129 @@ async fn main() -> Result<()> {
             Ok(())
         }
 
-        Command::Oast { action } => match action {
-            OastAction::Serve {
-                http_addr,
-                dns_addr,
-                domain,
-                smtp_addr,
-            } => {
-                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                let http_listener = tokio::net::TcpListener::bind(&http_addr)
-                    .await
-                    .with_context(|| format!("binding OAST HTTP {http_addr}"))?;
-                let dns_socket = tokio::net::UdpSocket::bind(&dns_addr)
-                    .await
-                    .with_context(|| format!("binding OAST DNS {dns_addr}"))?;
-                println!("Fumbo OAST HTTP on {http_addr}, DNS on {dns_addr}");
-                match &domain {
+        Command::Oast { action } => {
+            match action {
+                OastAction::Serve {
+                    http_addr,
+                    dns_addr,
+                    domain,
+                    smtp_addr,
+                } => {
+                    let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                    let http_listener = tokio::net::TcpListener::bind(&http_addr)
+                        .await
+                        .with_context(|| format!("binding OAST HTTP {http_addr}"))?;
+                    let dns_socket = tokio::net::UdpSocket::bind(&dns_addr)
+                        .await
+                        .with_context(|| format!("binding OAST DNS {dns_addr}"))?;
+                    println!("Fumbo OAST HTTP on {http_addr}, DNS on {dns_addr}");
+                    match &domain {
                     Some(d) => println!("Callbacks: http://<token>.{d}/ and DNS <token>.{d}. Point the domain A record and NS delegation at this host."),
                     None => println!("Callbacks: http://{http_addr}/<token>/... Mint tokens with: fumbo oast token"),
                 }
-                let dns_state = state.clone();
-                tokio::spawn(async move {
-                    if let Err(e) = oast::serve_dns(dns_socket, dns_state).await {
-                        eprintln!("OAST DNS error: {e:#}");
-                    }
-                });
-                if let Some(addr) = &smtp_addr {
-                    let listener = tokio::net::TcpListener::bind(addr)
-                        .await
-                        .with_context(|| format!("binding OAST SMTP {addr}"))?;
-                    println!("Fumbo OAST SMTP on {addr} (mail to <token>@your-oast-domain)");
-                    let smtp_state = state.clone();
+                    let dns_state = state.clone();
                     tokio::spawn(async move {
-                        if let Err(e) = oast::serve_smtp(listener, smtp_state).await {
-                            eprintln!("OAST SMTP error: {e:#}");
+                        if let Err(e) = oast::serve_dns(dns_socket, dns_state).await {
+                            eprintln!("OAST DNS error: {e:#}");
                         }
                     });
+                    if let Some(addr) = &smtp_addr {
+                        let listener = tokio::net::TcpListener::bind(addr)
+                            .await
+                            .with_context(|| format!("binding OAST SMTP {addr}"))?;
+                        println!("Fumbo OAST SMTP on {addr} (mail to <token>@your-oast-domain)");
+                        let smtp_state = state.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = oast::serve_smtp(listener, smtp_state).await {
+                                eprintln!("OAST SMTP error: {e:#}");
+                            }
+                        });
+                    }
+                    oast::serve_http(http_listener, state).await
                 }
-                oast::serve_http(http_listener, state).await
-            }
-            OastAction::Token { note } => {
-                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
-                let token = oast::new_token(&state, &note)?;
-                println!("{token}");
-                println!(
-                    "HTTP callback path: /{token}/...   DNS label: {token}.<your-oast-domain>"
-                );
-                Ok(())
-            }
-            OastAction::List { token, limit } => {
-                let store = Store::open(&cli.project)?;
-                for i in store.oast_interactions(token.as_deref(), limit)? {
+                OastAction::Token { note } => {
+                    let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                    let token = oast::new_token(&state, &note)?;
+                    println!("{token}");
                     println!(
-                        "#{} {} {} token={} from {} {}",
-                        i.id,
-                        i.ts,
-                        i.protocol,
-                        i.token,
-                        i.source_ip,
-                        i.detail.lines().next().unwrap_or("")
+                        "HTTP callback path: /{token}/...   DNS label: {token}.<your-oast-domain>"
                     );
+                    Ok(())
                 }
-                Ok(())
+                OastAction::List { token, limit } => {
+                    let store = Store::open(&cli.project)?;
+                    for i in store.oast_interactions(token.as_deref(), limit)? {
+                        println!(
+                            "#{} {} {} token={} from {} {}",
+                            i.id,
+                            i.ts,
+                            i.protocol,
+                            i.token,
+                            i.source_ip,
+                            i.detail.lines().next().unwrap_or("")
+                        );
+                    }
+                    Ok(())
+                }
+                OastAction::Deploy { out, domain } => {
+                    let files = gaps::oast_deploy_write(&out, &domain)?;
+                    for file in files {
+                        println!("wrote {file}");
+                    }
+                    println!("You still need a VPS and a domain. Fumbo runs no public Collaborator infra.");
+                    println!(
+                        "Set FUMBO_OAST_AUTH_TOKEN before running; see {}/README.md",
+                        out.display()
+                    );
+                    Ok(())
+                }
             }
-        },
-        Command::Report { format, out } => {
+        }
+        Command::Report {
+            format,
+            out,
+            issue,
+            platform,
+        } => {
             let store = Store::open(&cli.project)?;
+            if format == "bounty" {
+                let issue_id = issue.ok_or_else(|| {
+                    anyhow::anyhow!("bounty report needs --issue ID --platform hackerone|bugcrowd")
+                })?;
+                let finding = store
+                    .finding_one(issue_id)?
+                    .ok_or_else(|| anyhow::anyhow!("issue {issue_id} not found"))?;
+                let history = if finding.history_id > 0 {
+                    store.history_one(finding.history_id)?
+                } else {
+                    None
+                };
+                let text = fumbo_core::v05::bounty_report(&finding, history.as_ref(), &platform)?;
+                match out {
+                    Some(path) => {
+                        std::fs::write(&path, &text)?;
+                        println!(
+                            "bounty report for issue {issue_id} written to {}",
+                            path.display()
+                        );
+                    }
+                    None => println!("{text}"),
+                }
+                return Ok(());
+            }
+            if format == "target-analysis" {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                let analysis = gaps::analysis(&state)?;
+                let text = fumbo_core::v06::target_analysis_markdown(&analysis);
+                match out {
+                    Some(path) => {
+                        std::fs::write(&path, &text)?;
+                        println!("target analysis written to {}", path.display());
+                    }
+                    None => println!("{text}"),
+                }
+                return Ok(());
+            }
             let findings = store.findings(None, None, 10000)?;
             let data = fumbo_core::phase3::report_data(store.scope()?.patterns, findings);
             let text = match format.as_str() {
@@ -1720,6 +2225,9 @@ async fn main() -> Result<()> {
                 }
                 PocAction::Frame { url, out } => (fumbo_core::phase3::frame_poc(&url), out),
                 PocAction::Cors { url, out } => (fumbo_core::phase4::cors_poc(&url), out),
+                PocAction::ClickjackRecorder { url, out } => {
+                    (fumbo_core::v06::clickjack_recorder_poc(&url), out)
+                }
             };
             match out {
                 Some(path) => {
@@ -2118,6 +2626,219 @@ async fn main() -> Result<()> {
                 );
                 Ok(())
             }
+            PluginAction::Install {
+                name,
+                registry,
+                dir,
+            }
+            | PluginAction::Update {
+                name,
+                registry,
+                dir,
+            } => {
+                let reg = gaps::load_registry(&registry)?;
+                let entry = reg
+                    .plugins
+                    .iter()
+                    .find(|e| e.name == name)
+                    .ok_or_else(|| anyhow::anyhow!("plugin {name} not in registry"))?;
+                let outcome = gaps::plugin_install(entry, &dir)?;
+                println!(
+                    "installed {} {} to {} sha256={} checksum_verified={}",
+                    outcome.name,
+                    outcome.version,
+                    outcome.installed_to,
+                    outcome.sha256,
+                    outcome.checksum_verified
+                );
+                println!("{}", outcome.warning);
+                Ok(())
+            }
+            PluginAction::Remove { name, dir } => {
+                gaps::plugin_remove(&name, &dir)?;
+                println!("plugin {name} removed from {}", dir.display());
+                Ok(())
+            }
+            PluginAction::Verify {
+                name,
+                dir,
+                sha256,
+                registry,
+            } => {
+                let expected = match sha256 {
+                    Some(value) => value,
+                    None => {
+                        let reg = gaps::load_registry(&registry)?;
+                        reg.plugins
+                            .iter()
+                            .find(|e| e.name == name)
+                            .map(|e| e.sha256.clone())
+                            .filter(|v| !v.is_empty())
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(
+                                    "no --sha256 given and registry has no pin for {name}"
+                                )
+                            })?
+                    }
+                };
+                if gaps::plugin_verify(&name, &dir, &expected)? {
+                    println!("plugin {name} checksum OK");
+                    Ok(())
+                } else {
+                    Err(anyhow::anyhow!(
+                        "plugin {name} checksum MISMATCH. Do not run it."
+                    ))
+                }
+            }
+            PluginAction::Hash { dir } => {
+                println!("{}", gaps::bundle_hash_dir(&dir)?);
+                Ok(())
+            }
+        },
+        Command::Lab { action } => match action {
+            LabAction::List => {
+                for def in fumbo_core::v05::lab_defs() {
+                    println!(
+                        "{} - {} (default port {}, localhost only)\n  {}\n  expected: {}",
+                        def.id,
+                        def.name,
+                        def.default_port,
+                        def.description,
+                        def.expected.join(", ")
+                    );
+                }
+                Ok(())
+            }
+            LabAction::Serve { lab, port } => {
+                let running = labs::start_lab(&lab, port, labs::LabState::default()).await?;
+                println!(
+                    "Fumbo lab '{}' serving at {} (127.0.0.1 only, intentionally vulnerable)",
+                    running.id, running.url
+                );
+                println!("Scan it: fumbo serve --scope 127.0.0.1, crawl {}, then Active scan. Score: fumbo lab score {}", running.url, running.id);
+                println!("Reset: GET {}__reset - Ctrl-C stops the lab.", running.url);
+                tokio::signal::ctrl_c().await?;
+                Ok(())
+            }
+            LabAction::Score { lab, host } => {
+                let store = Store::open(&cli.project)?;
+                let findings = store.findings(None, None, 5000)?;
+                let score = fumbo_core::v05::lab_score(&lab, &findings, Some(&host))?;
+                println!(
+                    "lab {} score: {}% ({}/{} expected findings)",
+                    score.lab,
+                    score.score_percent,
+                    score.found.len(),
+                    score.expected.len()
+                );
+                println!("  found: {}", score.found.join(", "));
+                println!("  missing: {}", score.missing.join(", "));
+                Ok(())
+            }
+        },
+        Command::Graph { out } => {
+            let store = Store::open(&cli.project)?;
+            let scope = store.scope()?;
+            let _ = store.sync_endpoints_from_history(&scope);
+            let graph = fumbo_core::v05::build_graph(
+                &store.endpoints(None)?,
+                &store.findings(None, None, 5000)?,
+                &store.history(&HistoryFilter {
+                    limit: Some(1000),
+                    ..Default::default()
+                })?,
+            );
+            let text = serde_json::to_string_pretty(&graph)?;
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &text)?;
+                    println!(
+                        "attack graph: {} nodes, {} edges written to {}",
+                        graph.nodes.len(),
+                        graph.edges.len(),
+                        path.display()
+                    );
+                }
+                None => println!("{text}"),
+            }
+            Ok(())
+        }
+        Command::Phone {
+            api_port,
+            proxy_port,
+            host,
+            qr_out,
+        } => {
+            let setup = phone::phone_setup(api_port, proxy_port, host.as_deref())?;
+            println!("Phone setup page: {}", setup.setup_url);
+            println!(
+                "Proxy for the phone: {}:{}",
+                setup.proxy_host, setup.proxy_port
+            );
+            for warning in &setup.warnings {
+                println!("- {warning}");
+            }
+            match qr_out {
+                Some(path) => {
+                    std::fs::write(&path, &setup.qr_svg)?;
+                    println!(
+                        "QR code SVG written to {} (open it and scan with the phone camera)",
+                        path.display()
+                    );
+                }
+                None => {
+                    println!("QR code is in the UI Phone tab, or rerun with --qr-out phone-qr.svg")
+                }
+            }
+            Ok(())
+        }
+        Command::Brain { action } => match action {
+            BrainAction::Stats => {
+                let store = Store::open(&cli.project)?;
+                let stats = store.brain_stats()?;
+                if stats.is_empty() {
+                    println!("no brain outcomes yet. Run active scans and mark false positives; stats appear here.");
+                }
+                for stat in stats {
+                    println!(
+                        "{} on {} [{}]: confirmed={} false_positives={} no_finding={} precision={:.2} score={:.2}",
+                        stat.check_id, stat.host, stat.fingerprint, stat.confirmed,
+                        stat.false_positives, stat.no_finding, stat.precision, stat.score
+                    );
+                }
+                Ok(())
+            }
+            BrainAction::MarkFp { issue_id, note } => {
+                let store = Store::open(&cli.project)?;
+                store.brain_mark_finding(issue_id, true, &note)?;
+                println!("finding {issue_id} marked false positive. It stays visible; the brain demotes its check in future plans.");
+                Ok(())
+            }
+            BrainAction::Unmark { issue_id } => {
+                let store = Store::open(&cli.project)?;
+                store.brain_mark_finding(issue_id, false, "")?;
+                println!("finding {issue_id} false-positive mark cleared");
+                Ok(())
+            }
+            BrainAction::Rank { host, checks } => {
+                let store = Store::open(&cli.project)?;
+                let checks = if checks.is_empty() {
+                    vec![
+                        "xss".into(),
+                        "sqli".into(),
+                        "redirect".into(),
+                        "traversal".into(),
+                        "cors".into(),
+                        "ssti".into(),
+                    ]
+                } else {
+                    checks
+                };
+                for ranked in store.brain_rank(&checks, &host, "unknown")? {
+                    println!("{:.2} {} - {}", ranked.score, ranked.check, ranked.note);
+                }
+                Ok(())
+            }
         },
         Command::Hunt { action } => match action {
             HuntAction::Start { goal, budget } => {
@@ -2158,6 +2879,44 @@ async fn main() -> Result<()> {
                 println!("proposal {proposal_id} rejected; nothing was sent");
                 Ok(())
             }
+            HuntAction::Plan {
+                hunt_id,
+                seed,
+                max_proposals,
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                apply_scope_patterns(&state, &scope)?;
+                let outcome =
+                    hunt::hunt_plan(&state, hunt_id, seed.as_deref(), max_proposals, "planner")
+                        .await?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                println!("proposals are pending; approve with: fumbo hunt approve <proposal_id>");
+                Ok(())
+            }
+            HuntAction::Run {
+                hunt_id,
+                seed,
+                max_proposals,
+                approve_top,
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                apply_scope_patterns(&state, &scope)?;
+                let outcome = hunt::hunt_run(
+                    &state,
+                    hunt_id,
+                    seed.as_deref(),
+                    max_proposals,
+                    approve_top,
+                    "human",
+                )
+                .await?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                Ok(())
+            }
             HuntAction::Kill { hunt_id } => {
                 let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
                 hunt::hunt_kill(&state, hunt_id, "human")?;
@@ -2190,6 +2949,429 @@ async fn main() -> Result<()> {
                         entry.id, entry.ts, entry.hunt_id, entry.actor, entry.action, entry.detail
                     );
                 }
+                Ok(())
+            }
+        },
+        Command::Browser { action } => match action {
+            BrowserAction::Detect => {
+                match gaps::find_browser() {
+                    Some(path) => println!("browser: {}", path.display()),
+                    None => println!(
+                        "no Chrome/Chromium/Edge found. Install Chromium (free) or set FUMBO_CHROME."
+                    ),
+                }
+                Ok(())
+            }
+            BrowserAction::Launch {
+                url,
+                proxy_addr,
+                insecure_lab,
+            } => {
+                let launch = gaps::launch_browser(&url, &proxy_addr, insecure_lab)?;
+                println!("launched {} profile {}", launch.browser, launch.profile_dir);
+                println!("args: {:?}", launch.args);
+                println!("{}", launch.note);
+                Ok(())
+            }
+        },
+        Command::H2 { action } => match action {
+            H2Action::Frames { file } => {
+                let data = std::fs::read(&file)?;
+                for frame in fumbo_core::v06::parse_h2_frames(&data) {
+                    println!(
+                        "{} stream={} flags={} len={} payload={}",
+                        frame.frame_type,
+                        frame.stream_id,
+                        frame.flags,
+                        frame.length,
+                        frame.payload_hex
+                    );
+                }
+                Ok(())
+            }
+            H2Action::Build {
+                frame_type,
+                flags,
+                stream_id,
+                payload_hex,
+                out,
+            } => {
+                let payload: Vec<u8> = (0..payload_hex.len())
+                    .step_by(2)
+                    .filter_map(|i| u8::from_str_radix(payload_hex.get(i..i + 2)?, 16).ok())
+                    .collect();
+                let frame =
+                    fumbo_core::v06::build_h2_frame(&frame_type, flags, stream_id, &payload)?;
+                match out {
+                    Some(path) => {
+                        std::fs::write(&path, &frame)?;
+                        println!("frame written to {}", path.display());
+                    }
+                    None => println!(
+                        "{}",
+                        frame.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                    ),
+                }
+                println!("note: frame editor only; live injection into an existing MITM h2 connection is not done yet.");
+                Ok(())
+            }
+        },
+        Command::Tls { action } => {
+            match action {
+                TlsAction::Show => {
+                    let store = Store::open(&cli.project)?;
+                    let settings = store.tls_settings()?;
+                    println!("versions: {}", settings.versions);
+                    println!("alpn: {:?}", settings.alpn);
+                    println!(
+                        "upstream_proxy: {}",
+                        if settings.upstream_proxy.is_empty() {
+                            "(none)"
+                        } else {
+                            &settings.upstream_proxy
+                        }
+                    );
+                    println!(
+                        "client_cert: {}",
+                        if settings.client_cert_pem.is_empty() {
+                            "(none)"
+                        } else {
+                            "(set)"
+                        }
+                    );
+                    println!(
+                        "client_key: {}",
+                        if settings.client_key_pem.is_empty() {
+                            "(none)"
+                        } else {
+                            "(set, hidden; stored in project file, treat it as a secret)"
+                        }
+                    );
+                    Ok(())
+                }
+                TlsAction::Set {
+                    versions,
+                    alpn,
+                    upstream_proxy,
+                    client_cert,
+                    client_key,
+                } => {
+                    let store = Store::open(&cli.project)?;
+                    let mut settings = store.tls_settings()?;
+                    if let Some(v) = versions {
+                        settings.versions = v;
+                    }
+                    if let Some(a) = alpn {
+                        settings.alpn = a.split(',').map(|s| s.trim().to_string()).collect();
+                    }
+                    if let Some(u) = upstream_proxy {
+                        settings.upstream_proxy = u;
+                    }
+                    if let Some(path) = client_cert {
+                        settings.client_cert_pem = std::fs::read_to_string(&path)?;
+                    }
+                    if let Some(path) = client_key {
+                        settings.client_key_pem = std::fs::read_to_string(&path)?;
+                    }
+                    // Validate config builds before saving.
+                    let _ = fumbo::client::tls_client_config_settings(false, &settings)?;
+                    store.tls_settings_save(&settings)?;
+                    println!("TLS settings saved. They apply to new connections in serve/repeater/scanner.");
+                    Ok(())
+                }
+            }
+        }
+        Command::Profile { action } => match action {
+            ProfileAction::List => {
+                let store = Store::open(&cli.project)?;
+                for profile in store.profiles()? {
+                    println!(
+                        "{} budget={} depth={} max_pages={} checks={:?} - {}",
+                        profile.name,
+                        profile.budget,
+                        profile.depth,
+                        profile.max_pages,
+                        profile.checks,
+                        profile.description
+                    );
+                }
+                Ok(())
+            }
+            ProfileAction::Show { name } => {
+                let store = Store::open(&cli.project)?;
+                println!("{}", serde_json::to_string_pretty(&store.profile(&name)?)?);
+                Ok(())
+            }
+            ProfileAction::Save { file } => {
+                let store = Store::open(&cli.project)?;
+                let profile: fumbo_core::v06::ScanProfile =
+                    serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+                store.profile_save(&profile)?;
+                println!("profile {} saved", profile.name);
+                Ok(())
+            }
+            ProfileAction::Run {
+                name,
+                seed,
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                apply_scope_patterns(&state, &scope)?;
+                let outcome = gaps::run_profile(&state, &name, &seed).await?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                Ok(())
+            }
+        },
+        Command::Schedule { action } => match action {
+            ScheduleAction::Add {
+                name,
+                cron,
+                profile,
+                seed,
+            } => {
+                let store = Store::open(&cli.project)?;
+                let id = store.schedule_add(&name, &cron, &profile, &seed)?;
+                println!(
+                    "schedule {id} added. It runs inside fumbo serve (checked every minute) or via schedule run-due."
+                );
+                Ok(())
+            }
+            ScheduleAction::List => {
+                let store = Store::open(&cli.project)?;
+                for schedule in store.schedules()? {
+                    println!(
+                        "#{} {} cron={} profile={} seed={} enabled={} last={} next={}",
+                        schedule.id,
+                        schedule.name,
+                        schedule.cron,
+                        schedule.profile,
+                        schedule.seed,
+                        schedule.enabled,
+                        schedule.last_run,
+                        schedule.next_run
+                    );
+                }
+                Ok(())
+            }
+            ScheduleAction::Remove { id } => {
+                let store = Store::open(&cli.project)?;
+                store.schedule_remove(id)?;
+                println!("schedule {id} removed");
+                Ok(())
+            }
+            ScheduleAction::RunDue {
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                apply_scope_patterns(&state, &scope)?;
+                let outcomes = gaps::run_due_schedules(&state).await?;
+                println!("ran {} due schedule(s)", outcomes.len());
+                for outcome in outcomes {
+                    println!("{}", serde_json::to_string_pretty(&outcome)?);
+                }
+                Ok(())
+            }
+        },
+        Command::Ci { action } => match action {
+            CiAction::Export {
+                platform,
+                profile,
+                out,
+            } => {
+                let store = Store::open(&cli.project)?;
+                let yaml = fumbo_core::v06::ci_yaml(&platform, &store.profile(&profile)?)?;
+                match out {
+                    Some(path) => {
+                        std::fs::write(&path, &yaml)?;
+                        println!("CI YAML written to {}", path.display());
+                    }
+                    None => println!("{yaml}"),
+                }
+                Ok(())
+            }
+        },
+        Command::Team { action } => match action {
+            TeamAction::Comment {
+                issue_id,
+                body,
+                author,
+                assignee,
+            } => {
+                let store = Store::open(&cli.project)?;
+                let id = store.comment_add(issue_id, &author, &body, &assignee)?;
+                println!("comment {id} added to issue {issue_id}");
+                Ok(())
+            }
+            TeamAction::Comments { issue_id } => {
+                let store = Store::open(&cli.project)?;
+                for comment in store.comments(issue_id)? {
+                    println!(
+                        "#{} issue={} {} assignee={} {}",
+                        comment.id,
+                        comment.finding_id,
+                        comment.author,
+                        comment.assignee,
+                        comment.body
+                    );
+                }
+                Ok(())
+            }
+            TeamAction::TokenCreate { name } => {
+                let store = Store::open(&cli.project)?;
+                let token = store.api_token_create(&name)?;
+                println!("token for {name} (shown once, only hash stored): {token}");
+                println!("Shared hunt queue: set FUMBO_API_REQUIRE_TOKEN=1 on serve, send Authorization: Bearer <redacted>");
+                Ok(())
+            }
+            TeamAction::TokenRevoke { name } => {
+                let store = Store::open(&cli.project)?;
+                store.api_token_revoke(&name)?;
+                println!("tokens for {name} revoked");
+                Ok(())
+            }
+            TeamAction::Export { file, history } => {
+                let store = Store::open(&cli.project)?;
+                let bundle = gaps::project_export(&store, history)?;
+                std::fs::write(&file, serde_json::to_string_pretty(&bundle)?)?;
+                println!("project exported to {}", file.display());
+                if history {
+                    println!("warning: history may contain cookies and tokens. Share only with your team.");
+                }
+                Ok(())
+            }
+            TeamAction::Import { file } => {
+                let store = Store::open(&cli.project)?;
+                let bundle: serde_json::Value =
+                    serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+                let outcome = gaps::project_import_merge(&store, &bundle)?;
+                println!(
+                    "merged: findings added {}, merged {}, comments {}, endpoints {}",
+                    outcome.findings_added,
+                    outcome.findings_merged,
+                    outcome.comments_added,
+                    outcome.endpoints_added
+                );
+                Ok(())
+            }
+        },
+        Command::InspectEdit {
+            history_id,
+            params,
+            headers,
+            send,
+            scope,
+            insecure_upstream,
+        } => {
+            let parse_pairs = |items: &[String]| -> Vec<(String, String)> {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        item.split_once('=')
+                            .map(|(k, v)| (k.to_string(), v.to_string()))
+                    })
+                    .collect()
+            };
+            let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+            apply_scope_patterns(&state, &scope)?;
+            let entry = state
+                .store
+                .lock()
+                .unwrap()
+                .history_one(history_id)?
+                .ok_or_else(|| anyhow::anyhow!("history id {history_id} not found"))?;
+            let raw =
+                gaps::inspect_edit_raw(&entry, &parse_pairs(&params), &parse_pairs(&headers))?;
+            println!("{raw}");
+            if send {
+                let outcome = tools::send_repeater(
+                    &state,
+                    &entry.scheme,
+                    &entry.host,
+                    entry.port,
+                    &raw,
+                    "inspector",
+                )
+                .await?;
+                println!(
+                    "sent: status {:?} history #{} {}ms",
+                    outcome.status, outcome.history_id, outcome.duration_ms
+                );
+                println!("{}\n{}", outcome.response_head, outcome.response_body);
+            }
+            Ok(())
+        }
+        Command::Analyze { out, format } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+            let analysis = gaps::analysis(&state)?;
+            let text = if format == "json" {
+                serde_json::to_string_pretty(&analysis)?
+            } else {
+                fumbo_core::v06::target_analysis_markdown(&analysis)
+            };
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &text)?;
+                    println!("target analysis written to {}", path.display());
+                }
+                None => println!("{text}"),
+            }
+            Ok(())
+        }
+        Command::Update { action } => match action {
+            UpdateAction::Check { repo } => {
+                let info = gaps::update_check(&repo).await?;
+                println!(
+                    "current {} latest {} update_available={} {}",
+                    info.current, info.latest, info.update_available, info.download_url
+                );
+                println!("Fumbo never installs updates silently. Download, verify checksum, replace the binary yourself.");
+                Ok(())
+            }
+            UpdateAction::Verify { file, sha256 } => {
+                let data = std::fs::read(&file)?;
+                if fumbo_core::v06::verify_checksum(&data, &sha256) {
+                    println!("checksum OK for {}", file.display());
+                    Ok(())
+                } else {
+                    Err(anyhow::anyhow!(
+                        "checksum MISMATCH for {}. Do not run it.",
+                        file.display()
+                    ))
+                }
+            }
+        },
+        Command::Academy { action } => match action {
+            AcademyAction::List => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                let progress = gaps::academy_progress(&state)?;
+                if let Some(lessons) = progress["lessons"].as_array() {
+                    for lesson in lessons {
+                        println!(
+                            "{} [{}] lab={} done={} - {}",
+                            lesson["id"].as_str().unwrap_or(""),
+                            lesson["expected_check"].as_str().unwrap_or(""),
+                            lesson["lab"].as_str().unwrap_or(""),
+                            lesson["done"],
+                            lesson["title"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+                Ok(())
+            }
+            AcademyAction::Show { lesson_id } => {
+                let lesson = fumbo_core::v06::academy_lessons()
+                    .into_iter()
+                    .find(|l| l.id == lesson_id)
+                    .ok_or_else(|| anyhow::anyhow!("unknown lesson {lesson_id}"))?;
+                println!("{} (lab: {})", lesson.title, lesson.lab);
+                println!("Goal: {}", lesson.goal);
+                for (i, step) in lesson.steps.iter().enumerate() {
+                    println!("{}. {step}", i + 1);
+                }
+                println!("Expected finding: {}", lesson.expected_check);
+                println!("{}", lesson.explain);
                 Ok(())
             }
         },

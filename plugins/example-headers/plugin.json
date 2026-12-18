@@ -1,0 +1,1 @@
+{"author":"Fumbo examples","command":["python3","plugin.py"],"description":"Flags missing security headers and version disclosure in responses.","hooks":["passive"],"name":"example-headers","version":"1.0.0"}
