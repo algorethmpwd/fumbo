@@ -1,0 +1,449 @@
+use crate::ai;
+use crate::client::Conn;
+use crate::state::{AppState, InterceptDecision};
+use crate::{scanner, tools};
+use anyhow::Result;
+use fumbo_core::{HistoryFilter, IntruderMode, Scope};
+use std::sync::Arc;
+use tokio::net::TcpListener;
+
+/// Localhost-only HTTP API plus the embedded web UI. The listener is bound
+/// by the caller to 127.0.0.1; never expose this port to a network.
+pub async fn serve_api(listener: TcpListener, state: Arc<AppState>) -> Result<()> {
+    loop {
+        let (stream, _addr) = listener.accept().await?;
+        let state = state.clone();
+        tokio::spawn(async move {
+            let mut conn = Conn::new(Box::new(stream));
+            if let Ok(Some(req)) = conn.read_message(false, "").await {
+                let (status, content_type, body) = handle(&state, &req).await;
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = conn.write_all(resp.as_bytes()).await;
+            }
+        });
+    }
+}
+
+fn json(value: serde_json::Value) -> (String, String, String) {
+    ("200 OK".to_string(), "application/json".to_string(), value.to_string())
+}
+fn err_json(message: String) -> (String, String, String) {
+    (
+        "400 Bad Request".to_string(),
+        "application/json".to_string(),
+        serde_json::json!({"error": message}).to_string(),
+    )
+}
+
+fn query_param(path: &str, name: &str) -> Option<String> {
+    let query = path.split_once('?')?.1;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == name {
+                return Some(
+                    fumbo_core::decoder("url-decode", v).unwrap_or_else(|_| v.to_string()),
+                );
+            }
+        }
+    }
+    None
+}
+
+async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String, String, String) {
+    let method = req.method().to_uppercase();
+    let full_path = req.target().to_string();
+    let path = full_path.split('?').next().unwrap_or("/").to_string();
+    let body_json: serde_json::Value =
+        serde_json::from_slice(&req.body).unwrap_or(serde_json::json!({}));
+
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/") => (
+            "200 OK".to_string(),
+            "text/html; charset=utf-8".to_string(),
+            crate::ui::INDEX_HTML.to_string(),
+        ),
+        ("GET", "/ca.pem") => (
+            "200 OK".to_string(),
+            "application/x-pem-file".to_string(),
+            state.ca.cert_pem.clone(),
+        ),
+        ("GET", "/api/status") => json(serde_json::json!({
+            "name": "Fumbo",
+            "version": env!("CARGO_PKG_VERSION"),
+            "scope": state.scope().patterns,
+            "intercept": *state.intercept_on.read().unwrap(),
+            "ai": {
+                "provider": ai::load_config().provider,
+                "model": ai::load_config().model,
+                "key_status": ai::key_status(&ai::load_config()),
+            }
+        })),
+        ("GET", "/api/history") => {
+            let filter = HistoryFilter {
+                host: query_param(&full_path, "host"),
+                method: query_param(&full_path, "method"),
+                status: query_param(&full_path, "status").and_then(|s| s.parse().ok()),
+                text: query_param(&full_path, "text"),
+                limit: query_param(&full_path, "limit").and_then(|s| s.parse().ok()),
+            };
+            match state.store.lock().unwrap().history(&filter) {
+                Ok(entries) => json(serde_json::to_value(entries).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/scope") => json(serde_json::json!({"scope": state.scope().patterns})),
+        ("POST", "/api/scope") => {
+            let patterns: Vec<String> = body_json["scope"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            match state.set_scope(Scope::new(patterns)) {
+                Ok(()) => json(serde_json::json!({"scope": state.scope().patterns})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/repeater") => {
+            let scheme = body_json["scheme"].as_str().unwrap_or("https");
+            let host = body_json["host"].as_str().unwrap_or("");
+            let port = body_json["port"].as_u64().unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
+            let raw = body_json["raw"].as_str().unwrap_or("");
+            match tools::send_repeater(state, scheme, host, port, raw, "repeater").await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/intruder") => {
+            let scheme = body_json["scheme"].as_str().unwrap_or("https").to_string();
+            let host = body_json["host"].as_str().unwrap_or("").to_string();
+            let port = body_json["port"].as_u64().unwrap_or(443) as u16;
+            let raw = body_json["raw"].as_str().unwrap_or("").to_string();
+            let mode = IntruderMode::parse(body_json["mode"].as_str().unwrap_or("sniper"));
+            let payload_sets: Vec<Vec<String>> = body_json["payload_sets"]
+                .as_array()
+                .map(|sets| {
+                    sets.iter()
+                        .map(|set| {
+                            set.as_array()
+                                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let concurrency = body_json["concurrency"].as_u64().unwrap_or(10) as usize;
+            match mode {
+                Ok(mode) => {
+                    match tools::run_intruder(state, &scheme, &host, port, &raw, mode, payload_sets, concurrency).await {
+                        Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/decoder") => {
+            let op = body_json["op"].as_str().unwrap_or("");
+            let input = body_json["input"].as_str().unwrap_or("");
+            match fumbo_core::decoder(op, input) {
+                Ok(result) => json(serde_json::json!({"result": result})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/rules") => match state.store.lock().unwrap().rules() {
+            Ok(rules) => json(serde_json::to_value(rules).unwrap()),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/rules") => {
+            let target = body_json["target"].as_str().unwrap_or("request");
+            let part = body_json["part"].as_str().unwrap_or("all");
+            let pattern = body_json["pattern"].as_str().unwrap_or("");
+            let replacement = body_json["replacement"].as_str().unwrap_or("");
+            let added = state.store.lock().unwrap().add_rule(target, part, pattern, replacement);
+            match added {
+                Ok(id) => {
+                    let _ = state.refresh_rules();
+                    json(serde_json::json!({"id": id}))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/intercept") => {
+            let on = body_json["on"].as_bool().unwrap_or(false);
+            *state.intercept_on.write().unwrap() = on;
+            json(serde_json::json!({"intercept": on}))
+        }
+        ("GET", "/api/intercept/pending") => {
+            let pending: Vec<_> = state
+                .pending
+                .lock()
+                .unwrap()
+                .values()
+                .map(|(p, _)| p.clone())
+                .collect();
+            json(serde_json::to_value(pending).unwrap())
+        }
+
+        ("POST", "/api/crawl") => {
+            let seeds: Vec<String> = body_json["seeds"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let options = scanner::CrawlOptions {
+                seeds,
+                max_depth: body_json["depth"].as_u64().unwrap_or(3) as usize,
+                max_pages: body_json["max_pages"].as_u64().unwrap_or(200) as usize,
+                concurrency: body_json["concurrency"].as_u64().unwrap_or(5) as usize,
+                ignore_robots: body_json["ignore_robots"].as_bool().unwrap_or(false),
+                delay_ms: body_json["delay_ms"].as_u64().unwrap_or(0),
+            };
+            match scanner::crawl(state, &options).await {
+                Ok(outcome) => {
+                    let passive = scanner::run_passive(state, 5000).ok();
+                    json(serde_json::json!({"crawl": outcome, "passive": passive}))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/scan-passive") => {
+            let limit = body_json["limit"].as_i64().unwrap_or(5000);
+            match scanner::run_passive(state, limit) {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/scan-active") => {
+            let Some(budget) = body_json["budget"].as_u64() else {
+                return err_json("budget is required for active scanning".to_string());
+            };
+            let urls: Vec<String> = body_json["urls"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let checks: Vec<String> = body_json["checks"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let options = scanner::ActiveOptions {
+                urls, checks, budget: budget as usize,
+                delay_ms: body_json["delay_ms"].as_u64().unwrap_or(0),
+                param: body_json["param"].as_str().map(|s| s.to_string()),
+            };
+            match scanner::run_active(state, &options).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/discover") => {
+            let base = body_json["base_url"].as_str().unwrap_or("");
+            let words: Vec<String> = match body_json["words"].as_array() {
+                Some(a) => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
+                None => scanner::BUILTIN_WORDLIST.iter().map(|w| w.to_string()).collect(),
+            };
+            let concurrency = body_json["concurrency"].as_u64().unwrap_or(10) as usize;
+            let delay_ms = body_json["delay_ms"].as_u64().unwrap_or(0);
+            match scanner::discover(state, base, &words, concurrency, delay_ms).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/issues") => {
+            let severity = query_param(&full_path, "severity");
+            let host = query_param(&full_path, "host");
+            let limit = query_param(&full_path, "limit").and_then(|s| s.parse().ok()).unwrap_or(200);
+            match state.store.lock().unwrap().findings(severity.as_deref(), host.as_deref(), limit) {
+                Ok(findings) => json(serde_json::to_value(findings).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/sitemap") => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            match state.store.lock().unwrap().sitemap_tree() {
+                Ok(tree) => json(tree),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/organizer") => {
+            let collection = query_param(&full_path, "collection");
+            let store = state.store.lock().unwrap();
+            match (store.organizer_collections(), store.organizer_items(collection.as_deref())) {
+                (Ok(collections), Ok(items)) => json(serde_json::json!({"collections": collections, "items": items})),
+                (Err(e), _) | (_, Err(e)) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/organizer") => {
+            let collection = body_json["collection"].as_str().unwrap_or("default");
+            let history_id = body_json["history_id"].as_i64().unwrap_or(0);
+            let note = body_json["note"].as_str().unwrap_or("");
+            let color = body_json["color"].as_str().unwrap_or("");
+            let tags = body_json["tags"].as_str().unwrap_or("");
+            match state.store.lock().unwrap().organizer_add(collection, history_id, note, color, tags) {
+                Ok(id) => json(serde_json::json!({"id": id})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/session") => {
+            let store = state.store.lock().unwrap();
+            match (store.session_config(), store.cookies()) {
+                (Ok(config), Ok(cookies)) => json(serde_json::json!({"config": config, "cookies": cookies})),
+                (Err(e), _) | (_, Err(e)) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/session") => {
+            let ids: Vec<i64> = body_json["login_history_ids"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
+                .unwrap_or_default();
+            let config = fumbo_core::store2::SessionConfig {
+                login_history_ids: ids,
+                check_url: body_json["check_url"].as_str().unwrap_or("").to_string(),
+                expected_text: body_json["expected_text"].as_str().unwrap_or("").to_string(),
+            };
+            match state.store.lock().unwrap().set_session_config(&config) {
+                Ok(()) => json(serde_json::json!({"ok": true})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/session/login") => match scanner::session_login(state).await {
+            Ok(sent) => json(serde_json::json!({"ok": true, "sent": sent})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("POST", "/api/session/check") => match scanner::session_check(state).await {
+            Ok(valid) => json(serde_json::json!({"valid": valid})),
+            Err(e) => err_json(format!("{e:#}")),
+        },
+        ("GET", "/api/har") => {
+            let limit = query_param(&full_path, "limit").and_then(|s| s.parse().ok()).unwrap_or(5000);
+            match state.store.lock().unwrap().history(&HistoryFilter { limit: Some(limit), ..Default::default() }) {
+                Ok(mut entries) => {
+                    entries.reverse();
+                    json(fumbo_core::findings::har_export(&entries))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/har") => {
+            match fumbo_core::findings::har_import(&body_json) {
+                Ok(exchanges) => {
+                    let store = state.store.lock().unwrap();
+                    let mut count = 0;
+                    for ex in &exchanges {
+                        if store.add_history("har-import", &ex.scheme, &ex.host, ex.port, &ex.req, ex.resp.as_ref(), ex.duration_ms, "").is_ok() {
+                            count += 1;
+                        }
+                    }
+                    json(serde_json::json!({"imported": count}))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/triage") => {
+            let id = body_json["issue_id"].as_i64().unwrap_or(0);
+            let found = state.store.lock().unwrap().finding_one(id);
+            match found {
+                Ok(Some(finding)) => {
+                    let prompt = ai::triage_prompt(&finding);
+                    match ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await {
+                        Ok(result) => json(serde_json::json!({"result": result})),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                Ok(None) => err_json(format!("issue {id} not found")),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/suggest-sitemap") => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let tree_result = state.store.lock().unwrap().sitemap_tree();
+            match tree_result {
+                Ok(tree) => {
+                    let prompt = ai::sitemap_prompt(&tree.to_string());
+                    match ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await {
+                        Ok(result) => json(serde_json::json!({"result": result})),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/explain") | ("POST", "/api/ai/suggest") => {
+            let id = body_json["history_id"].as_i64().unwrap_or(0);
+            let entry = state.store.lock().unwrap().history_one(id);
+            match entry {
+                Ok(Some(entry)) => {
+                    let prompt = if path.ends_with("explain") {
+                        ai::explain_prompt(&entry)
+                    } else {
+                        ai::suggest_prompt(&entry)
+                    };
+                    match ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await {
+                        Ok(result) => json(serde_json::json!({"result": result})),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                Ok(None) => err_json(format!("history id {id} not found")),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        _ => {
+            if method == "GET" && path.starts_with("/api/history/") {
+                if let Ok(id) = path.trim_start_matches("/api/history/").parse::<i64>() {
+                    return match state.store.lock().unwrap().history_one(id) {
+                        Ok(Some(entry)) => json(serde_json::to_value(entry).unwrap()),
+                        Ok(None) => err_json(format!("history id {id} not found")),
+                        Err(e) => err_json(format!("{e:#}")),
+                    };
+                }
+            }
+            if method == "POST" && path.starts_with("/api/intercept/") {
+                // /api/intercept/{id}/forward|drop, optional {"raw": "..."} edit
+                let parts: Vec<&str> = path.split('/').collect();
+                if parts.len() == 5 {
+                    if let Ok(id) = parts[3].parse::<u64>() {
+                        let decision = match parts[4] {
+                            "forward" => InterceptDecision::Forward(
+                                body_json["raw"].as_str().map(|s| s.to_string()),
+                            ),
+                            "drop" => InterceptDecision::Drop,
+                            _ => return err_json("unknown intercept action".to_string()),
+                        };
+                        let entry = state.pending.lock().unwrap().remove(&id);
+                        return match entry {
+                            Some((_, tx)) => {
+                                let _ = tx.send(decision);
+                                json(serde_json::json!({"ok": true, "id": id}))
+                            }
+                            None => err_json(format!("no held request with id {id}")),
+                        };
+                    }
+                }
+            }
+            if method == "GET" && path.starts_with("/api/issues/") {
+                if let Ok(id) = path.trim_start_matches("/api/issues/").parse::<i64>() {
+                    return match state.store.lock().unwrap().finding_one(id) {
+                        Ok(Some(finding)) => json(serde_json::to_value(finding).unwrap()),
+                        Ok(None) => err_json(format!("issue {id} not found")),
+                        Err(e) => err_json(format!("{e:#}")),
+                    };
+                }
+            }
+            if method == "DELETE" && path.starts_with("/api/organizer/") {
+                if let Ok(id) = path.trim_start_matches("/api/organizer/").parse::<i64>() {
+                    let _ = state.store.lock().unwrap().organizer_remove(id);
+                    return json(serde_json::json!({"ok": true}));
+                }
+            }
+            if method == "DELETE" && path.starts_with("/api/rules/") {
+                if let Ok(id) = path.trim_start_matches("/api/rules/").parse::<i64>() {
+                    let _ = state.store.lock().unwrap().delete_rule(id);
+                    let _ = state.refresh_rules();
+                    return json(serde_json::json!({"ok": true}));
+                }
+            }
+            (
+                "404 Not Found".to_string(),
+                "application/json".to_string(),
+                serde_json::json!({"error": "not found"}).to_string(),
+            )
+        }
+    }
+}

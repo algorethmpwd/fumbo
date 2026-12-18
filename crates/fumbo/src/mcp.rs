@@ -1,0 +1,303 @@
+use crate::ai;
+use crate::state::AppState;
+use crate::{scanner, tools};
+use anyhow::Result;
+use fumbo_core::{HistoryFilter, IntruderMode, Scope};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+/// MCP server over stdio (JSON-RPC 2.0, newline delimited). This is how
+/// agents drive Fumbo: ASTA, Claude Code, Codex, or any MCP client.
+/// Active tools are scope-checked exactly like the CLI and API.
+pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
+    let stdin = tokio::io::stdin();
+    let mut lines = BufReader::new(stdin).lines();
+    let mut stdout = tokio::io::stdout();
+    while let Some(line) = lines.next_line().await? {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let id = request.get("id").cloned();
+        let method = request["method"].as_str().unwrap_or("");
+        let params = request.get("params").cloned().unwrap_or(serde_json::json!({}));
+        let response = match method {
+            "initialize" => Some(serde_json::json!({
+                "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2024-11-05"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "fumbo", "version": env!("CARGO_PKG_VERSION")},
+            })),
+            "ping" => Some(serde_json::json!({})),
+            "tools/list" => Some(serde_json::json!({"tools": tool_definitions()})),
+            "tools/call" => {
+                let name = params["name"].as_str().unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or(serde_json::json!({}));
+                match call_tool(&state, name, &args).await {
+                    Ok(text) => Some(serde_json::json!({
+                        "content": [{"type": "text", "text": text}],
+                        "isError": false,
+                    })),
+                    Err(e) => Some(serde_json::json!({
+                        "content": [{"type": "text", "text": format!("error: {e:#}")}],
+                        "isError": true,
+                    })),
+                }
+            }
+            _ => None, // notifications and unknown methods get no reply
+        };
+        if let (Some(id), Some(result)) = (id, response) {
+            let out = serde_json::json!({"jsonrpc": "2.0", "id": id, "result": result});
+            stdout.write_all(out.to_string().as_bytes()).await?;
+            stdout.write_all(b"\n").await?;
+            stdout.flush().await?;
+        }
+    }
+    Ok(())
+}
+
+fn tool_definitions() -> serde_json::Value {
+    serde_json::json!([
+        {"name": "list_history", "description": "List/search proxied history. Args: host, method, status, text, limit.",
+         "inputSchema": {"type": "object", "properties": {
+            "host": {"type": "string"}, "method": {"type": "string"},
+            "status": {"type": "integer"}, "text": {"type": "string"}, "limit": {"type": "integer"}}}},
+        {"name": "get_request", "description": "Get one history entry by id, with request and response.",
+         "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+        {"name": "send_repeater", "description": "Send a raw HTTP request (scope-checked, default deny). Args: scheme, host, port, raw.",
+         "inputSchema": {"type": "object", "properties": {
+            "scheme": {"type": "string"}, "host": {"type": "string"},
+            "port": {"type": "integer"}, "raw": {"type": "string"}},
+            "required": ["host", "raw"]}},
+        {"name": "run_intruder", "description": "Run an Intruder attack. Mark positions with section signs. Args: scheme, host, port, raw, mode (sniper|battering-ram|pitchfork|cluster-bomb), payload_sets (array of arrays), concurrency.",
+         "inputSchema": {"type": "object", "properties": {
+            "scheme": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"},
+            "raw": {"type": "string"}, "mode": {"type": "string"},
+            "payload_sets": {"type": "array"}, "concurrency": {"type": "integer"}},
+            "required": ["host", "raw", "payload_sets"]}},
+        {"name": "set_scope", "description": "Replace the scope allowlist. Args: scope (array of host patterns, *.example.com wildcards).",
+         "inputSchema": {"type": "object", "properties": {"scope": {"type": "array"}}, "required": ["scope"]}},
+        {"name": "decoder", "description": "Decoder ops: base64-encode/decode, url-encode/decode, hex-encode/decode, html-encode/decode, md5, sha1, sha256, jwt.",
+         "inputSchema": {"type": "object", "properties": {
+            "op": {"type": "string"}, "input": {"type": "string"}}, "required": ["op", "input"]}},
+
+        {"name": "crawl", "description": "Scope-checked BFS crawl from seed URLs into the site map, then passive checks. Args: seeds (array), depth, max_pages, concurrency, ignore_robots, delay_ms.",
+         "inputSchema": {"type": "object", "properties": {
+            "seeds": {"type": "array"}, "depth": {"type": "integer"}, "max_pages": {"type": "integer"},
+            "concurrency": {"type": "integer"}, "ignore_robots": {"type": "boolean"}, "delay_ms": {"type": "integer"}},
+            "required": ["seeds"]}},
+        {"name": "scan_passive", "description": "Run passive checks over captured history. Sends nothing. Args: limit.",
+         "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
+        {"name": "scan_active", "description": "Active checks xss/sqli/redirect/traversal with baseline/control/probe. Scope-gated, budget required. Args: urls (array, empty uses inventory), checks (array), budget, delay_ms, param.",
+         "inputSchema": {"type": "object", "properties": {
+            "urls": {"type": "array"}, "checks": {"type": "array"}, "budget": {"type": "integer"},
+            "delay_ms": {"type": "integer"}, "param": {"type": "string"}},
+            "required": ["budget"]}},
+        {"name": "discover", "description": "Content discovery with soft-404 clustering. Args: base_url, words (array, empty uses built-in), concurrency, delay_ms.",
+         "inputSchema": {"type": "object", "properties": {
+            "base_url": {"type": "string"}, "words": {"type": "array"},
+            "concurrency": {"type": "integer"}, "delay_ms": {"type": "integer"}},
+            "required": ["base_url"]}},
+        {"name": "list_issues", "description": "List scanner findings. Args: severity, host, limit.",
+         "inputSchema": {"type": "object", "properties": {
+            "severity": {"type": "string"}, "host": {"type": "string"}, "limit": {"type": "integer"}}}},
+        {"name": "sitemap", "description": "Site map tree: hosts, paths, methods, params, statuses, in-scope flags.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "organizer_add", "description": "Save a history item to an Organizer collection with note/color/tags. Args: collection, history_id, note, color, tags.",
+         "inputSchema": {"type": "object", "properties": {
+            "collection": {"type": "string"}, "history_id": {"type": "integer"},
+            "note": {"type": "string"}, "color": {"type": "string"}, "tags": {"type": "string"}},
+            "required": ["collection", "history_id"]}},
+        {"name": "organizer_list", "description": "List Organizer collections and items. Args: collection.",
+         "inputSchema": {"type": "object", "properties": {"collection": {"type": "string"}}}},
+        {"name": "ai_triage", "description": "Triage one finding with the user BYOK AI provider. Evidence is redacted first. Args: issue_id.",
+         "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}}, "required": ["issue_id"]}},
+        {"name": "ai_suggest_sitemap", "description": "Suggest next tests from the site map with the user BYOK AI provider. Redacted first.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
+         "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+    ])
+}
+
+async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) -> Result<String> {
+    match name {
+        "list_history" => {
+            let filter = HistoryFilter {
+                host: args["host"].as_str().map(|s| s.to_string()),
+                method: args["method"].as_str().map(|s| s.to_string()),
+                status: args["status"].as_u64().map(|s| s as u16),
+                text: args["text"].as_str().map(|s| s.to_string()),
+                limit: args["limit"].as_i64(),
+            };
+            let entries = state.store.lock().unwrap().history(&filter)?;
+            let summary: Vec<_> = entries
+                .iter()
+                .map(|e| {
+                    serde_json::json!({
+                        "id": e.id, "method": e.method, "scheme": e.scheme,
+                        "host": e.host, "port": e.port, "path": e.path,
+                        "status": e.status, "source": e.source,
+                    })
+                })
+                .collect();
+            Ok(serde_json::to_string_pretty(&summary)?)
+        }
+        "get_request" => {
+            let id = args["id"].as_i64().unwrap_or(0);
+            let entry = state
+                .store
+                .lock()
+                .unwrap()
+                .history_one(id)?
+                .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
+            Ok(serde_json::to_string_pretty(&entry)?)
+        }
+        "send_repeater" => {
+            let scheme = args["scheme"].as_str().unwrap_or("https");
+            let host = args["host"].as_str().unwrap_or("");
+            let port = args["port"].as_u64().unwrap_or(if scheme == "https" { 443 } else { 80 }) as u16;
+            let raw = args["raw"].as_str().unwrap_or("");
+            let outcome = tools::send_repeater(state, scheme, host, port, raw, "mcp-repeater").await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "run_intruder" => {
+            let scheme = args["scheme"].as_str().unwrap_or("https").to_string();
+            let host = args["host"].as_str().unwrap_or("").to_string();
+            let port = args["port"].as_u64().unwrap_or(443) as u16;
+            let raw = args["raw"].as_str().unwrap_or("").to_string();
+            let mode = IntruderMode::parse(args["mode"].as_str().unwrap_or("sniper"))?;
+            let payload_sets: Vec<Vec<String>> = args["payload_sets"]
+                .as_array()
+                .map(|sets| {
+                    sets.iter()
+                        .map(|set| {
+                            set.as_array()
+                                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let concurrency = args["concurrency"].as_u64().unwrap_or(10) as usize;
+            let outcome =
+                tools::run_intruder(state, &scheme, &host, port, &raw, mode, payload_sets, concurrency)
+                    .await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "set_scope" => {
+            let patterns: Vec<String> = args["scope"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            state.set_scope(Scope::new(patterns))?;
+            Ok(format!("scope set to {:?}", state.scope().patterns))
+        }
+        "decoder" => Ok(fumbo_core::decoder(
+            args["op"].as_str().unwrap_or(""),
+            args["input"].as_str().unwrap_or(""),
+        )?),
+
+        "crawl" => {
+            let seeds: Vec<String> = args["seeds"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let options = scanner::CrawlOptions {
+                seeds,
+                max_depth: args["depth"].as_u64().unwrap_or(3) as usize,
+                max_pages: args["max_pages"].as_u64().unwrap_or(200) as usize,
+                concurrency: args["concurrency"].as_u64().unwrap_or(5) as usize,
+                ignore_robots: args["ignore_robots"].as_bool().unwrap_or(false),
+                delay_ms: args["delay_ms"].as_u64().unwrap_or(0),
+            };
+            let outcome = scanner::crawl(state, &options).await?;
+            let passive = scanner::run_passive(state, 5000).ok();
+            Ok(serde_json::to_string_pretty(&serde_json::json!({"crawl": outcome, "passive": passive}))?)
+        }
+        "scan_passive" => {
+            let outcome = scanner::run_passive(state, args["limit"].as_i64().unwrap_or(5000))?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "scan_active" => {
+            let budget = args["budget"].as_u64()
+                .ok_or_else(|| anyhow::anyhow!("budget is required for active scanning"))?;
+            let urls: Vec<String> = args["urls"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let checks: Vec<String> = args["checks"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let outcome = scanner::run_active(state, &scanner::ActiveOptions {
+                urls, checks, budget: budget as usize,
+                delay_ms: args["delay_ms"].as_u64().unwrap_or(0),
+                param: args["param"].as_str().map(|s| s.to_string()),
+            }).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "discover" => {
+            let words: Vec<String> = match args["words"].as_array() {
+                Some(a) if !a.is_empty() => a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
+                _ => scanner::BUILTIN_WORDLIST.iter().map(|w| w.to_string()).collect(),
+            };
+            let outcome = scanner::discover(
+                state,
+                args["base_url"].as_str().unwrap_or(""),
+                &words,
+                args["concurrency"].as_u64().unwrap_or(10) as usize,
+                args["delay_ms"].as_u64().unwrap_or(0),
+            ).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "list_issues" => {
+            let findings = state.store.lock().unwrap().findings(
+                args["severity"].as_str(), args["host"].as_str(),
+                args["limit"].as_i64().unwrap_or(200))?;
+            Ok(serde_json::to_string_pretty(&findings)?)
+        }
+        "sitemap" => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let tree = state.store.lock().unwrap().sitemap_tree()?;
+            Ok(serde_json::to_string_pretty(&tree)?)
+        }
+        "organizer_add" => {
+            let id = state.store.lock().unwrap().organizer_add(
+                args["collection"].as_str().unwrap_or("default"),
+                args["history_id"].as_i64().unwrap_or(0),
+                args["note"].as_str().unwrap_or(""),
+                args["color"].as_str().unwrap_or(""),
+                args["tags"].as_str().unwrap_or(""))?;
+            Ok(format!("organizer item #{id} saved"))
+        }
+        "organizer_list" => {
+            let store = state.store.lock().unwrap();
+            let value = serde_json::json!({
+                "collections": store.organizer_collections()?,
+                "items": store.organizer_items(args["collection"].as_str())?,
+            });
+            Ok(serde_json::to_string_pretty(&value)?)
+        }
+        "ai_triage" => {
+            let id = args["issue_id"].as_i64().unwrap_or(0);
+            let finding = state.store.lock().unwrap().finding_one(id)?
+                .ok_or_else(|| anyhow::anyhow!("issue {id} not found"))?;
+            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::triage_prompt(&finding)).await
+        }
+        "ai_suggest_sitemap" => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let tree = state.store.lock().unwrap().sitemap_tree()?;
+            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::sitemap_prompt(&tree.to_string())).await
+        }
+        "ai_explain" => {
+            let id = args["id"].as_i64().unwrap_or(0);
+            let entry = state
+                .store
+                .lock()
+                .unwrap()
+                .history_one(id)?
+                .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
+            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::explain_prompt(&entry)).await
+        }
+        other => Err(anyhow::anyhow!("unknown tool {other}")),
+    }
+}
