@@ -13,7 +13,7 @@ use crate::state::AppState;
 use anyhow::Result;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, UdpSocket};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
 pub fn new_token(state: &Arc<AppState>, note: &str) -> Result<String> {
     let token = fumbo_core::store3::oast_token(note);
@@ -129,6 +129,104 @@ pub async fn serve_dns(socket: UdpSocket, state: Arc<AppState>) -> Result<()> {
             let _ = socket.send_to(&resp, addr).await;
         }
     }
+}
+
+
+/// Basic SMTP OAST listener: greets, accepts one message, records the
+/// token from the recipient address (<token>@domain) plus subject/body
+/// preview. Enough to catch mail-based callbacks (password reset mail,
+/// XXE-to-SMTP, SSRF to smtp). Not a mail server: nothing is relayed.
+pub async fn serve_smtp(listener: TcpListener, state: Arc<AppState>) -> Result<()> {
+    loop {
+        let (stream, addr) = listener.accept().await?;
+        let state = state.clone();
+        tokio::spawn(async move {
+            let _ = smtp_session(stream, addr, state).await;
+        });
+    }
+}
+
+async fn smtp_session(
+    mut stream: TcpStream,
+    addr: std::net::SocketAddr,
+    state: Arc<AppState>,
+) -> Result<()> {
+    use tokio::io::AsyncBufReadExt;
+    let (read_half, mut write_half) = stream.split();
+    let mut lines = tokio::io::BufReader::new(read_half).lines();
+    write_half.write_all(b"220 fumbo oast smtp ready\r\n").await?;
+    let mut token = String::new();
+    let mut detail = String::new();
+    let mut in_data = false;
+    loop {
+        let line = match tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            lines.next_line(),
+        )
+        .await
+        {
+            Ok(Ok(Some(line))) => line,
+            _ => break,
+        };
+        if in_data {
+            if line == "." {
+                in_data = false;
+                write_half.write_all(b"250 queued\r\n").await?;
+                if !token.is_empty() {
+                    let _ = state.store.lock().unwrap().oast_record(
+                        &token,
+                        "smtp",
+                        &addr.ip().to_string(),
+                        &detail.chars().take(900).collect::<String>(),
+                    );
+                }
+            } else {
+                if detail.len() < 900 {
+                    detail.push_str(&line);
+                    detail.push('\n');
+                }
+            }
+            continue;
+        }
+        let upper = line.to_uppercase();
+        if upper.starts_with("EHLO") || upper.starts_with("HELO") {
+            write_half.write_all(b"250 fumbo oast\r\n").await?;
+        } else if upper.starts_with("MAIL FROM") {
+            detail.push_str(&format!("{line}\n"));
+            write_half.write_all(b"250 ok\r\n").await?;
+        } else if upper.starts_with("RCPT TO") {
+            detail.push_str(&format!("{line}\n"));
+            // Recipient looks like <token@oast.example.com>.
+            if let Some(at) = line.find('@') {
+                let before = &line[..at];
+                let candidate: String = before
+                    .chars()
+                    .rev()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect();
+                if candidate.len() >= 8 {
+                    token = candidate.to_lowercase();
+                }
+            }
+            write_half.write_all(b"250 ok\r\n").await?;
+        } else if upper.starts_with("DATA") {
+            in_data = true;
+            write_half
+                .write_all(b"354 end with <CRLF>.<CRLF>\r\n")
+                .await?;
+        } else if upper.starts_with("QUIT") {
+            write_half.write_all(b"221 bye\r\n").await?;
+            break;
+        } else if upper.starts_with("RSET") || upper.starts_with("NOOP") {
+            write_half.write_all(b"250 ok\r\n").await?;
+        } else {
+            write_half.write_all(b"502 not implemented\r\n").await?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

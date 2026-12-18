@@ -1,0 +1,8 @@
+{
+  "name": "example-active",
+  "version": "1.0.0",
+  "description": "Proposes a template-injection style payload; Fumbo sends baseline/control/probe itself.",
+  "hooks": ["active", "match-replace"],
+  "command": ["python3", "plugin.py"],
+  "author": "Fumbo examples"
+}

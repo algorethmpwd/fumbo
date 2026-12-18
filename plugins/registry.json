@@ -1,0 +1,18 @@
+{
+  "plugins": [
+    {
+      "name": "example-passive",
+      "version": "1.0.0",
+      "description": "Flags internal hostnames and debug headers in responses.",
+      "source": "plugins/example-passive",
+      "hooks": ["passive"]
+    },
+    {
+      "name": "example-active",
+      "version": "1.0.0",
+      "description": "Expression injection payload proposal plus match-replace demo.",
+      "source": "plugins/example-active",
+      "hooks": ["active", "match-replace"]
+    }
+  ]
+}

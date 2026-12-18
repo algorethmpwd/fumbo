@@ -1,0 +1,46 @@
+# Release workflow, prepared for the maintainer to add as
+# .github/workflows/release.yml when the repo goes public.
+# It is kept in docs/ because the GitHub connector used during
+# development cannot push workflow files.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: fumbo-linux-x86_64
+            binary: target/release/fumbo
+          - os: macos-latest
+            asset: fumbo-macos-arm64
+            binary: target/release/fumbo
+          - os: windows-latest
+            asset: fumbo-windows-x86_64.exe
+            binary: target/release/fumbo.exe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --workspace --release
+      - name: Stage asset
+        shell: bash
+        run: cp "${{ matrix.binary }}" "${{ matrix.asset }}"
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}
+          generate_release_notes: true

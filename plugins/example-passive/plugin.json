@@ -1,0 +1,8 @@
+{
+  "name": "example-passive",
+  "version": "1.0.0",
+  "description": "Flags responses that mention internal hostnames or debug endpoints.",
+  "hooks": ["passive"],
+  "command": ["python3", "plugin.py"],
+  "author": "Fumbo examples"
+}

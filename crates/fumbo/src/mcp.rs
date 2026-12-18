@@ -1,6 +1,6 @@
 use crate::ai;
 use crate::state::AppState;
-use crate::{scanner, tools};
+use crate::{cdp, hunt, scanner, scanner4, tools};
 use anyhow::Result;
 use fumbo_core::{HistoryFilter, IntruderMode, Scope};
 use std::sync::Arc;
@@ -132,6 +132,27 @@ fn tool_definitions() -> serde_json::Value {
          "inputSchema": {"type": "object", "properties": {"history_id": {"type": "integer"}, "limit": {"type": "integer"}}}},
         {"name": "ai_hunt_suggest", "description": "BYOK AI hunt suggestions from issues plus sitemap. Suggestions only, redacted first.",
          "inputSchema": {"type": "object", "properties": {}}},
+
+        {"name": "hunt_start", "description": "Start an agent hunt with goal and hard request budget. Proposals need human approval before anything is sent. Args: goal, budget.",
+         "inputSchema": {"type": "object", "properties": {"goal": {"type": "string"}, "budget": {"type": "integer"}}, "required": ["goal", "budget"]}},
+        {"name": "hunt_propose", "description": "Queue a hunt proposal for human approval. Sends nothing. Args: hunt_id, title, url, checks (array), budget, rationale.",
+         "inputSchema": {"type": "object", "properties": {"hunt_id": {"type": "integer"}, "title": {"type": "string"}, "url": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}, "budget": {"type": "integer"}, "rationale": {"type": "string"}}, "required": ["hunt_id", "title", "url"]}},
+        {"name": "hunt_status", "description": "Hunt status: budget spent/remaining and proposal queue. Args: hunt_id.",
+         "inputSchema": {"type": "object", "properties": {"hunt_id": {"type": "integer"}}, "required": ["hunt_id"]}},
+        {"name": "hunt_approve", "description": "Approve one pending proposal and run it inside hunt budget and scope. Only call when the human approved. Args: proposal_id.",
+         "inputSchema": {"type": "object", "properties": {"proposal_id": {"type": "integer"}}, "required": ["proposal_id"]}},
+        {"name": "hunt_kill", "description": "Kill switch: stop a hunt so no proposal can run. Args: hunt_id.",
+         "inputSchema": {"type": "object", "properties": {"hunt_id": {"type": "integer"}}, "required": ["hunt_id"]}},
+        {"name": "search", "description": "Locator search across history, issues and site map. Args: query, limit.",
+         "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}},
+        {"name": "inspect", "description": "Inspector structured view of one history entry. Args: id.",
+         "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+        {"name": "logger", "description": "Logger: all tool traffic with source tags. Args: source, limit.",
+         "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}, "limit": {"type": "integer"}}}},
+        {"name": "browser_crawl", "description": "Browser-driven crawl with local Chromium via CDP, JS renders, scope-gated. Args: seeds (array), max_pages, wait_ms.",
+         "inputSchema": {"type": "object", "properties": {"seeds": {"type": "array", "items": {"type": "string"}}, "max_pages": {"type": "integer"}, "wait_ms": {"type": "integer"}}, "required": ["seeds"]}},
+        {"name": "authz_matrix", "description": "Per-user authorization matrix across stored session users. Args: url, budget (required).",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "budget": {"type": "integer"}}, "required": ["url", "budget"]}},
         {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
     ])
@@ -372,6 +393,91 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
             ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::explain_prompt(&entry)).await
         }
+        "hunt_start" => {
+            let id = state.store.lock().unwrap().hunt_create(
+                args["goal"].as_str().unwrap_or(""),
+                args["budget"].as_i64().unwrap_or(0),
+            )?;
+            Ok(format!("hunt {id} started; proposals need human approval"))
+        }
+        "hunt_propose" => {
+            let checks: Vec<String> = args["checks"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let id = state.store.lock().unwrap().hunt_propose(
+                args["hunt_id"].as_i64().unwrap_or(0),
+                args["title"].as_str().unwrap_or(""),
+                args["url"].as_str().unwrap_or(""),
+                &checks,
+                args["budget"].as_i64().unwrap_or(30),
+                args["rationale"].as_str().unwrap_or(""),
+                "agent",
+            )?;
+            Ok(format!("proposal {id} pending human approval; nothing sent"))
+        }
+        "hunt_status" => {
+            let status = hunt::hunt_status(state, args["hunt_id"].as_i64().unwrap_or(0))?;
+            Ok(serde_json::to_string_pretty(&status)?)
+        }
+        "hunt_approve" => {
+            let result = hunt::hunt_approve(state, args["proposal_id"].as_i64().unwrap_or(0), "agent").await?;
+            Ok(serde_json::to_string_pretty(&result)?)
+        }
+        "hunt_kill" => {
+            hunt::hunt_kill(state, args["hunt_id"].as_i64().unwrap_or(0), "agent")?;
+            Ok("hunt killed".to_string())
+        }
+        "search" => {
+            let store = state.store.lock().unwrap();
+            let hits = fumbo_core::phase4::locator_search(
+                args["query"].as_str().unwrap_or(""),
+                &store.history(&HistoryFilter { limit: Some(5000), ..Default::default() })?,
+                &store.findings(None, None, 10000)?,
+                &store.endpoints(None)?,
+                args["limit"].as_u64().unwrap_or(20) as usize,
+            );
+            Ok(serde_json::to_string_pretty(&hits)?)
+        }
+        "inspect" => {
+            let id = args["id"].as_i64().unwrap_or(0);
+            let entry = state.store.lock().unwrap().history_one(id)?
+                .ok_or_else(|| anyhow::anyhow!("history id {id} not found"))?;
+            Ok(serde_json::to_string_pretty(&fumbo_core::phase4::inspect_entry(&entry))?)
+        }
+        "logger" => {
+            let entries = state.store.lock().unwrap().history(&HistoryFilter {
+                limit: Some(args["limit"].as_i64().unwrap_or(100)), ..Default::default()
+            })?;
+            let source = args["source"].as_str();
+            let rows: Vec<_> = entries.iter()
+                .filter(|e| source.map(|s| e.source == s).unwrap_or(true))
+                .map(|e| serde_json::json!({
+                    "id": e.id, "ts": e.ts, "source": e.source, "method": e.method,
+                    "host": e.host, "path": e.path, "status": e.status,
+                    "duration_ms": e.duration_ms,
+                })).collect();
+            Ok(serde_json::to_string_pretty(&rows)?)
+        }
+        "browser_crawl" => {
+            let seeds: Vec<String> = args["seeds"].as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                .unwrap_or_default();
+            let outcome = cdp::browser_crawl(state, &cdp::BrowserCrawlOptions {
+                seeds,
+                max_pages: args["max_pages"].as_u64().unwrap_or(50) as usize,
+                wait_ms: args["wait_ms"].as_u64().unwrap_or(800),
+            }).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "authz_matrix" => {
+            let budget = args["budget"].as_u64()
+                .ok_or_else(|| anyhow::anyhow!("budget is required"))?;
+            let outcome = scanner4::authz_matrix(
+                state, args["url"].as_str().unwrap_or(""), budget as usize,
+            ).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+
         other => Err(anyhow::anyhow!("unknown tool {other}")),
     }
 }

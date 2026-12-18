@@ -56,6 +56,9 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
   <button class="tab" data-tab="oast">OAST <span id="oastcount"></span></button>
   <button class="tab" data-tab="api">API import</button>
   <button class="tab" data-tab="report">Report</button>
+  <button class="tab" data-tab="hunt">Hunt <span id="huntcount"></span></button>
+  <button class="tab" data-tab="logger">Logger</button>
+  <button class="tab" data-tab="search">Search</button>
   <input id="search" placeholder="search history">
   <select id="severity">
     <option value="">all severities</option>
@@ -72,7 +75,7 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
-let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report','hunt','logger','search'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -102,6 +105,9 @@ async function load(){
   if (tab === 'oast') return loadOast();
   if (tab === 'api') return loadApi();
   if (tab === 'report') return loadReport();
+  if (tab === 'hunt') return loadHunt();
+  if (tab === 'logger') return loadLogger();
+  if (tab === 'search') return loadSearch();
 }
 async function loadHistory(){
   const q = document.getElementById('search').value;
@@ -118,6 +124,7 @@ async function showHistory(id){
     <h4>Request</h4><pre>${esc(e.req_head)}\n${esc(e.req_body)}</pre>
     <h4>Response</h4><pre>${esc(e.resp_head)}\n${esc(e.resp_body)}</pre>
     <button onclick="organize(${e.id})">Save to Organizer</button>
+    <button onclick="inspectEntry(${e.id})">Inspector</button>
     <button onclick="ai(${e.id},'explain')">AI explain (BYOK)</button>
     <button onclick="ai(${e.id},'suggest')">AI suggest tests (BYOK)</button>
     <pre id="aiout"></pre>`;
@@ -228,6 +235,100 @@ async function aiHunt(){
   const res = await fetch('/api/ai/hunt-suggest', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
   const data = await res.json();
   out.textContent = data.result || data.error || JSON.stringify(data);
+}
+
+async function inspectEntry(id){
+  const data = await (await fetch('/api/inspect/' + id)).json();
+  detail.innerHTML = '<h3>Inspector #' + id + '</h3><pre>' + esc(JSON.stringify(data, null, 2)) + '</pre>';
+}
+async function loadLogger(){
+  const data = await (await fetch('/api/logger?limit=200')).json();
+  list.innerHTML = '<table><thead><tr><th>#</th><th>Source</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>ms</th></tr></thead><tbody>' +
+    data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.source)}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${e.duration_ms}</td></tr>`).join('') +
+    '</tbody></table>';
+  list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
+  detail.innerHTML = '<h3>Logger</h3><p>All tool traffic with source tags: proxy, crawler, scanner-active, repeater, intruder, session, browser-crawl and imports.</p>';
+}
+async function loadSearch(){
+  const saved = await (await fetch('/api/searches')).json();
+  list.innerHTML = `<div class="tree"><h3>Locator search</h3>
+    <input id="locatorq" placeholder="search history, issues, site map" size="40">
+    <button onclick="runSearch()">Search</button>
+    <button onclick="saveSearch()">Save search</button>
+    <p>Saved: ${saved.map(x => esc(x.name) + ' (' + esc(x.query) + ')').join(', ') || 'none'}</p>
+    <div id="searchout"></div></div>`;
+  detail.innerHTML = '<h3>Search</h3><p>One query across captured traffic, findings and the site map, with match context.</p>';
+}
+async function runSearch(){
+  const q = document.getElementById('locatorq').value;
+  const data = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+  const out = document.getElementById('searchout');
+  out.innerHTML = '<h4>History (' + data.history.length + ')</h4>' +
+    data.history.map(h => `<div>#${h.id} ${esc(h.method)} ${esc(h.host)}${esc(h.path)} ${esc(h.status)} in ${esc(h.matched_in)}: ${esc(h.snippet)}</div>`).join('') +
+    '<h4>Issues (' + data.issues.length + ')</h4>' +
+    data.issues.map(f => `<div class="sev-${esc(f.severity)}">#${f.id} ${esc(f.title)} ${esc(f.host)}${esc(f.path)}</div>`).join('') +
+    '<h4>Site map (' + data.sitemap.length + ')</h4>' +
+    data.sitemap.map(e => `<div>${esc(e.method)} ${esc(e.host)}${esc(e.path)} ?${(e.params || []).map(esc).join('&')}</div>`).join('');
+}
+async function saveSearch(){
+  const q = document.getElementById('locatorq').value;
+  const name = prompt('Name for this search', q);
+  if (!name) return;
+  await fetch('/api/searches', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:name, query:q})});
+  loadSearch();
+}
+async function loadHunt(){
+  const hunts = await (await fetch('/api/hunt')).json();
+  let html = `<div class="tree"><h3>Agent hunt mode</h3>
+    <p>AI proposes, you approve each batch. Nothing is sent without approval. Budget and audit log enforced.</p>
+    <input id="huntgoal" placeholder="goal, for example find auth bugs on target" size="44">
+    <input id="huntbudget" type="number" value="200" style="width:80px">
+    <button onclick="startHunt()">Start hunt</button></div>`;
+  for (const h of hunts) {
+    const status = await (await fetch('/api/hunt/' + h.id)).json();
+    html += `<div class="tree"><span class="host">Hunt #${h.id}</span> [${esc(h.status)}] spent ${h.spent}/${h.budget} - ${esc(h.goal)}
+      <button onclick="proposeAi(${h.id})">AI propose (BYOK)</button>
+      <button class="off" onclick="killHunt(${h.id})">Kill switch</button>`;
+    for (const p of status.proposals) {
+      html += `<div>#${p.id} [${esc(p.status)}] ${esc(p.title)} - ${esc(p.url)} checks=${esc(p.checks.join(','))} budget=${p.budget}` +
+        (p.status === 'pending'
+          ? ` <button onclick="approveProposal(${p.id})">Approve and run</button> <button class="off" onclick="rejectProposal(${p.id})">Reject</button>`
+          : '') +
+        (p.result ? `<div>${esc(p.result)}</div>` : '') + '</div>';
+    }
+    html += '</div>';
+  }
+  list.innerHTML = html;
+  const pending = hunts.length;
+  document.getElementById('huntcount').textContent = pending ? '(' + pending + ')' : '';
+  detail.innerHTML = '<h3>Hunt approval queue</h3><p>Every proposal, approval, rejection and run is in the audit log: fumbo hunt audit. MCP tools: hunt_start, hunt_propose, hunt_status, hunt_approve, hunt_kill.</p><pre id="huntout"></pre>';
+}
+async function startHunt(){
+  const goal = document.getElementById('huntgoal').value;
+  const budget = parseInt(document.getElementById('huntbudget').value || '200', 10);
+  await fetch('/api/hunt', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({goal:goal, budget:budget})});
+  loadHunt();
+}
+async function proposeAi(id){
+  const res = await fetch('/api/hunt/propose-ai', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hunt_id:id})});
+  const data = await res.json();
+  document.getElementById('huntout').textContent = data.error || ('queued proposals ' + data.proposal_ids.join(', '));
+  loadHunt();
+}
+async function approveProposal(id){
+  document.getElementById('huntout').textContent = 'running approved proposal...';
+  const res = await fetch('/api/hunt/approve', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({proposal_id:id})});
+  const data = await res.json();
+  document.getElementById('huntout').textContent = data.error || ('sent ' + data.requests_sent + ', findings ' + data.findings.length);
+  loadHunt();
+}
+async function rejectProposal(id){
+  await fetch('/api/hunt/reject', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({proposal_id:id})});
+  loadHunt();
+}
+async function killHunt(id){
+  await fetch('/api/hunt/kill', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({hunt_id:id})});
+  loadHunt();
 }
 async function organize(id){
   const note = prompt('Note for Organizer (collection: interesting)', '');

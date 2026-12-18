@@ -14,8 +14,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub mod apispec;
 pub mod findings;
 pub mod phase3;
+pub mod phase4;
 pub mod store2;
 pub mod store3;
+pub mod store4;
 pub mod web;
 
 pub fn now_secs() -> i64 {
@@ -398,6 +400,42 @@ impl Store {
                id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
                page_url TEXT NOT NULL DEFAULT '', sink TEXT NOT NULL DEFAULT '',
                source TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT ''
+             );
+             CREATE TABLE IF NOT EXISTS hunts (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, goal TEXT NOT NULL,
+               budget INTEGER NOT NULL, spent INTEGER NOT NULL DEFAULT 0,
+               status TEXT NOT NULL DEFAULT 'running', created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS hunt_proposals (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, hunt_id INTEGER NOT NULL,
+               title TEXT NOT NULL, url TEXT NOT NULL, checks TEXT NOT NULL DEFAULT '[]',
+               budget INTEGER NOT NULL DEFAULT 30, rationale TEXT NOT NULL DEFAULT '',
+               status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT '',
+               created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS audit_log (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+               hunt_id INTEGER NOT NULL DEFAULT 0, actor TEXT NOT NULL,
+               action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
+             );
+             CREATE TABLE IF NOT EXISTS session_users (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+               cookie TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+               created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS token_rules (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+               kind TEXT NOT NULL DEFAULT 'jsonpath', pattern TEXT NOT NULL,
+               header_name TEXT NOT NULL DEFAULT 'Authorization',
+               header_template TEXT NOT NULL DEFAULT 'Bearer {token}',
+               created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS token_values (
+               name TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS saved_searches (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+               query TEXT NOT NULL, created INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS intruder_results (
                id INTEGER PRIMARY KEY AUTOINCREMENT, attack_id TEXT NOT NULL,
@@ -831,6 +869,7 @@ pub struct SequencerReport {
     pub estimated_total_entropy_bits: f64,
     pub duplicates: usize,
     pub verdict: String,
+    pub fips_tests: Vec<crate::phase4::FipsTest>,
 }
 
 pub fn sequencer(tokens: &[String]) -> SequencerReport {
@@ -847,6 +886,7 @@ pub fn sequencer(tokens: &[String]) -> SequencerReport {
             estimated_total_entropy_bits: 0.0,
             duplicates: 0,
             verdict: "no tokens".to_string(),
+            fips_tests: Vec::new(),
         };
     }
     let lens: Vec<usize> = tokens.iter().map(|t| t.chars().count()).collect();
@@ -882,6 +922,7 @@ pub fn sequencer(tokens: &[String]) -> SequencerReport {
     } else {
         "strong: estimated entropy over 128 bits (statistical estimate only)".to_string()
     };
+    let fips_tests = crate::phase4::fips_tests(tokens);
     SequencerReport {
         count,
         min_len,
@@ -893,6 +934,7 @@ pub fn sequencer(tokens: &[String]) -> SequencerReport {
         estimated_total_entropy_bits: total_entropy,
         duplicates,
         verdict,
+        fips_tests,
     }
 }
 

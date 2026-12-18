@@ -37,10 +37,22 @@ pub fn config_path() -> PathBuf {
 }
 
 pub fn load_config() -> AiConfig {
-    std::fs::read_to_string(config_path())
+    let mut config: AiConfig = std::fs::read_to_string(config_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Environment overrides (handy for local Ollama and for tests).
+    // The key itself still only ever comes from env or keyring.
+    if let Ok(v) = std::env::var("FUMBO_AI_PROVIDER") {
+        config.provider = v;
+    }
+    if let Ok(v) = std::env::var("FUMBO_AI_MODEL") {
+        config.model = v;
+    }
+    if let Ok(v) = std::env::var("FUMBO_AI_BASE_URL") {
+        config.base_url = v;
+    }
+    config
 }
 
 pub fn save_config(config: &AiConfig) -> Result<PathBuf> {

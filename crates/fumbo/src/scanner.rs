@@ -91,6 +91,24 @@ pub async fn fetch_custom(
             if k.eq_ignore_ascii_case("host") { continue; }
             raw.push_str(&format!("{k}: {v}\r\n"));
         }
+        // Session token rules: apply extracted tokens (for example a
+        // Bearer token from a login response) unless the caller set
+        // that header explicitly.
+        {
+            let store = state.store.lock().unwrap();
+            if let Ok(rules) = store.token_rules() {
+                for rule in rules {
+                    if extra_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(&rule.header_name)) {
+                        continue;
+                    }
+                    if let Ok(Some(value)) = store.token_value(&rule.name) {
+                        let (name, header_value) =
+                            fumbo_core::phase4::apply_token_template(&rule, &value);
+                        raw.push_str(&format!("{name}: {header_value}\r\n"));
+                    }
+                }
+            }
+        }
         if let Some(b) = &current_body {
             raw.push_str(&format!(
                 "Content-Type: {}\r\nContent-Length: {}\r\n",
@@ -122,6 +140,18 @@ pub async fn fetch_custom(
         let history_id = {
             let store = state.store.lock().unwrap();
             let _ = store.store_cookies(&current.host, &set_cookies);
+            // Token extraction rules learn from every response.
+            if let Ok(rules) = store.token_rules() {
+                for rule in &rules {
+                    if let Some(value) = fumbo_core::phase4::extract_token(
+                        rule,
+                        &resp.head_text(),
+                        &resp.body_text(),
+                    ) {
+                        let _ = store.token_value_set(&rule.name, &value);
+                    }
+                }
+            }
             let id = store.add_history(
                 source,
                 &current.scheme,
@@ -702,6 +732,10 @@ const FILE_PARAMS: &[&str] = &[
 /// only reports when the probe behaves as the bug predicts and the control
 /// does not. Scope-gated, budget-capped, rate-limited.
 pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Result<ActiveOutcome> {
+    Box::pin(run_active_inner(state, options)).await
+}
+
+async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Result<ActiveOutcome> {
     if options.budget == 0 {
         return Err(anyhow!("active scan needs a request budget above zero"));
     }
@@ -716,6 +750,9 @@ pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Resul
             "sqli-bool".into(), "sqli-time".into(), "ssti".into(), "cmdi".into(),
             "ldap".into(), "xpath".into(), "crlf".into(), "cors".into(),
             "host-header".into(), "cache".into(), "ssrf".into(), "xxe".into(),
+            "deserialization".into(), "smuggling".into(), "race".into(),
+            "stored-xss".into(), "auth-bypass".into(), "prototype-pollution".into(),
+            "graphql-batch".into(), "hpp".into(), "second-order".into(),
         ]
     } else {
         options.checks.iter().map(|c| c.to_lowercase()).collect()
@@ -746,20 +783,56 @@ pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Resul
                     "xxe" => lpath.contains("xml") || lpath.contains("soap") || lpath.contains("api"),
                     "upload" => lpath.contains("upload") || ["file", "upload", "image", "avatar", "attachment"].contains(&lparam.as_str()),
                     "ldap" => ["user", "username", "name", "login", "uid", "search", "q"].contains(&lparam.as_str()),
+                    "race" => ["redeem", "coupon", "vote", "like", "transfer", "withdraw", "claim", "reward"].iter().any(|w| lpath.contains(w))
+                        || ["code", "coupon", "voucher"].contains(&lparam.as_str()),
+                    "stored-xss" => ["comment", "review", "post", "message", "guestbook", "feedback"].iter().any(|w| lpath.contains(w))
+                        || ["text", "comment", "name", "message", "body", "content"].contains(&lparam.as_str()),
+                    "auth-bypass" => ["admin", "account", "profile", "dashboard", "settings", "private"].iter().any(|w| lpath.contains(w)),
+                    "prototype-pollution" => lpath.contains("api") || lpath.contains("json")
+                        || ["json", "data", "config", "settings"].contains(&lparam.as_str()),
+                    "graphql-batch" => lpath.contains("graphql"),
+                    "deserialization" => ["data", "object", "viewstate", "serialized", "state", "token"].contains(&lparam.as_str())
+                        || lpath.contains("api"),
+                    "second-order" => ["name", "text", "comment", "search", "q", "message"].contains(&lparam.as_str()),
                     _ => true,
                 };
                 if !relevant {
                     continue;
                 }
             }
+            if crate::scanner4::is_phase4_check(check) {
+                let cost = crate::scanner4::check_cost(check);
+                if outcome.requests_sent + cost > options.budget {
+                    outcome.skipped.push(format!("budget of {} requests reached", options.budget));
+                    return Ok(outcome);
+                }
+                match Box::pin(crate::scanner4::run_phase4_check(
+                    state, check, &target.url, &target.param, &target.original, options,
+                )).await {
+                    Ok((sent, finding)) => {
+                        outcome.requests_sent += sent;
+                        outcome.tested.push(format!(
+                            "{} {} param {}", check, target.url.to_url_string(), target.param
+                        ));
+                        if let Some(finding) = finding {
+                            let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
+                            if let Some(stored) = state.store.lock().unwrap().finding_one(id)? {
+                                outcome.findings.push(stored);
+                            }
+                        }
+                    }
+                    Err(e) => outcome.skipped.push(format!("{check} on {}: {e:#}", target.url.path)),
+                }
+                continue;
+            }
             if crate::scanner3::is_phase3_check(check) {
                 if outcome.requests_sent + 3 > options.budget {
                     outcome.skipped.push(format!("budget of {} requests reached", options.budget));
                     return Ok(outcome);
                 }
-                match crate::scanner3::run_phase3_check(
+                match Box::pin(crate::scanner3::run_phase3_check(
                     state, check, &target.url, &target.param, &target.original, options,
-                ).await {
+                )).await {
                     Ok((sent, finding)) => {
                         outcome.requests_sent += sent;
                         outcome.tested.push(format!(

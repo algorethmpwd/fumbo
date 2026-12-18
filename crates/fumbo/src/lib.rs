@@ -10,3 +10,7 @@ pub mod ui;
 pub mod oast;
 pub mod scanner;
 pub mod scanner3;
+pub mod scanner4;
+pub mod plugins;
+pub mod hunt;
+pub mod cdp;
