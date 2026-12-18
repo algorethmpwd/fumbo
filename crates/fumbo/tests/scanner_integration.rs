@@ -321,6 +321,7 @@ async fn crawl_passive_active_discovery_end_to_end() {
             budget: 60,
             delay_ms: 0,
             param: None,
+            oast_base: None,
         },
     )
     .await
@@ -347,6 +348,7 @@ async fn crawl_passive_active_discovery_end_to_end() {
             budget: 2,
             delay_ms: 0,
             param: None,
+            oast_base: None,
         },
     )
     .await

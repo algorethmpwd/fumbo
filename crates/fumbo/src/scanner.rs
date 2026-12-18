@@ -46,6 +46,22 @@ pub async fn fetch(
     source: &str,
     follow_redirects: usize,
 ) -> Result<FetchResult> {
+    fetch_custom(state, method, url, body, content_type, source, follow_redirects, &[]).await
+}
+
+/// Fetch with extra/overriding headers (Host, Origin, Cookie, ...).
+/// Scope is still checked before any socket opens, on every hop.
+#[allow(clippy::too_many_arguments)]
+pub async fn fetch_custom(
+    state: &Arc<AppState>,
+    method: &str,
+    url: &Url,
+    body: Option<&str>,
+    content_type: Option<&str>,
+    source: &str,
+    follow_redirects: usize,
+    extra_headers: &[(String, String)],
+) -> Result<FetchResult> {
     let mut current = url.clone();
     let mut current_method = method.to_uppercase();
     let mut current_body = body.map(|b| b.to_string());
@@ -56,14 +72,24 @@ pub async fn fetch(
             .lock()
             .unwrap()
             .cookie_header(&current.scheme, &current.host, &current.path)?;
+        let host_override = extra_headers.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("host"))
+            .map(|(_, v)| v.clone());
         let mut raw = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Fumbo/0.1\r\nAccept: */*\r\n",
             current_method,
             current.path_and_query(),
-            current.authority()
+            host_override.unwrap_or_else(|| current.authority())
         );
+        let cookie_override = extra_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
         if let Some(cookie) = cookie {
-            raw.push_str(&format!("Cookie: {cookie}\r\n"));
+            if !cookie_override {
+                raw.push_str(&format!("Cookie: {cookie}\r\n"));
+            }
+        }
+        for (k, v) in extra_headers {
+            if k.eq_ignore_ascii_case("host") { continue; }
+            raw.push_str(&format!("{k}: {v}\r\n"));
         }
         if let Some(b) = &current_body {
             raw.push_str(&format!(
@@ -490,7 +516,31 @@ pub fn run_passive(state: &Arc<AppState>, limit: i64) -> Result<PassiveOutcome> 
     })?;
     let mut new_findings = 0;
     for entry in &entries {
-        for finding in passive_checks(entry) {
+        let mut entry_findings = passive_checks(entry);
+        if let Some(f) = fumbo_core::phase3::dom_finding(entry) {
+            entry_findings.push(f);
+        }
+        for token in fumbo_core::phase3::find_jwts(&format!("{}\n{}\n{}", entry.req_head, entry.req_body, entry.resp_body)) {
+            if let Ok(issues) = fumbo_core::phase3::jwt_checks(&token, &[]) {
+                for issue in issues {
+                    entry_findings.push(NewFinding {
+                        check_id: issue.check_id,
+                        title: issue.title,
+                        severity: issue.severity,
+                        confidence: "firm".into(),
+                        host: entry.host.clone(),
+                        path: entry.path.clone(),
+                        param: String::new(),
+                        evidence: issue.evidence,
+                        cwe: "CWE-347".into(),
+                        remediation: "Use strong random signing keys, short expiry, and reject alg none.".into(),
+                        history_id: entry.id,
+                        source: "passive".into(),
+                    });
+                }
+            }
+        }
+        for finding in entry_findings {
             let (_, created) = state.store.lock().unwrap().upsert_finding(&finding)?;
             if created {
                 new_findings += 1;
@@ -521,6 +571,8 @@ pub struct ActiveOptions {
     pub delay_ms: u64,
     /// Only test this parameter name when set.
     pub param: Option<String>,
+    /// OAST base URL for SSRF/XXE callbacks, e.g. http://127.0.0.1:18080
+    pub oast_base: Option<String>,
 }
 
 impl Default for ActiveOptions {
@@ -531,6 +583,7 @@ impl Default for ActiveOptions {
             budget: 100,
             delay_ms: 0,
             param: None,
+            oast_base: None,
         }
     }
 }
@@ -658,7 +711,12 @@ pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Resul
         ));
     }
     let checks: Vec<String> = if options.checks.is_empty() {
-        vec!["xss".into(), "sqli".into(), "redirect".into(), "traversal".into()]
+        vec![
+            "xss".into(), "sqli".into(), "redirect".into(), "traversal".into(),
+            "sqli-bool".into(), "sqli-time".into(), "ssti".into(), "cmdi".into(),
+            "ldap".into(), "xpath".into(), "crlf".into(), "cors".into(),
+            "host-header".into(), "cache".into(), "ssrf".into(), "xxe".into(),
+        ]
     } else {
         options.checks.iter().map(|c| c.to_lowercase()).collect()
     };
@@ -672,9 +730,52 @@ pub async fn run_active(state: &Arc<AppState>, options: &ActiveOptions) -> Resul
         return Ok(outcome);
     }
 
-    for target in &targets {
-        for check in &checks {
+    for check in &checks {
+        for target in &targets {
             let lparam = target.param.to_lowercase();
+            if check == "ssrf" && options.oast_base.is_none() {
+                continue;
+            }
+            // Relevance gating keeps budget and OAST waits for plausible
+            // targets. An explicit --param overrides gating.
+            if options.param.is_none() {
+                let lpath = target.url.path.to_lowercase();
+                let relevant = match check.as_str() {
+                    "ssrf" => ["url", "uri", "fetch", "redirect", "next", "callback", "webhook", "target", "dest", "image", "img", "link", "src"]
+                        .contains(&lparam.as_str()),
+                    "xxe" => lpath.contains("xml") || lpath.contains("soap") || lpath.contains("api"),
+                    "upload" => lpath.contains("upload") || ["file", "upload", "image", "avatar", "attachment"].contains(&lparam.as_str()),
+                    "ldap" => ["user", "username", "name", "login", "uid", "search", "q"].contains(&lparam.as_str()),
+                    _ => true,
+                };
+                if !relevant {
+                    continue;
+                }
+            }
+            if crate::scanner3::is_phase3_check(check) {
+                if outcome.requests_sent + 3 > options.budget {
+                    outcome.skipped.push(format!("budget of {} requests reached", options.budget));
+                    return Ok(outcome);
+                }
+                match crate::scanner3::run_phase3_check(
+                    state, check, &target.url, &target.param, &target.original, options,
+                ).await {
+                    Ok((sent, finding)) => {
+                        outcome.requests_sent += sent;
+                        outcome.tested.push(format!(
+                            "{} {} param {}", check, target.url.to_url_string(), target.param
+                        ));
+                        if let Some(finding) = finding {
+                            let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
+                            if let Some(stored) = state.store.lock().unwrap().finding_one(id)? {
+                                outcome.findings.push(stored);
+                            }
+                        }
+                    }
+                    Err(e) => outcome.skipped.push(format!("{check} on {}: {e:#}", target.url.path)),
+                }
+                continue;
+            }
             let relevant = match check.as_str() {
                 "redirect" => options.param.is_some() || REDIRECT_PARAMS.contains(&lparam.as_str()),
                 "traversal" => options.param.is_some() || FILE_PARAMS.contains(&lparam.as_str()),

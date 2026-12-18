@@ -11,8 +11,11 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod apispec;
 pub mod findings;
+pub mod phase3;
 pub mod store2;
+pub mod store3;
 pub mod web;
 
 pub fn now_secs() -> i64 {
@@ -291,6 +294,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub(crate) fn conn(&self) -> &Connection { &self.conn }
+}
+
+impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -372,6 +379,25 @@ impl Store {
                id INTEGER PRIMARY KEY CHECK (id = 1),
                login_history_ids TEXT NOT NULL DEFAULT '[]',
                check_url TEXT NOT NULL DEFAULT '', expected_text TEXT NOT NULL DEFAULT ''
+             );
+             CREATE TABLE IF NOT EXISTS oast_tokens (
+               token TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS oast_interactions (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+               token TEXT NOT NULL, protocol TEXT NOT NULL,
+               source_ip TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT ''
+             );
+             CREATE TABLE IF NOT EXISTS ws_frames (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+               history_id INTEGER NOT NULL DEFAULT 0, direction TEXT NOT NULL,
+               opcode INTEGER NOT NULL DEFAULT 1, payload TEXT NOT NULL DEFAULT '',
+               length INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS dom_reports (
+               id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+               page_url TEXT NOT NULL DEFAULT '', sink TEXT NOT NULL DEFAULT '',
+               source TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT ''
              );
              CREATE TABLE IF NOT EXISTS intruder_results (
                id INTEGER PRIMARY KEY AUTOINCREMENT, attack_id TEXT NOT NULL,

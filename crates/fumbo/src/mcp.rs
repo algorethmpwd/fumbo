@@ -116,6 +116,22 @@ fn tool_definitions() -> serde_json::Value {
          "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}}, "required": ["issue_id"]}},
         {"name": "ai_suggest_sitemap", "description": "Suggest next tests from the site map with the user BYOK AI provider. Redacted first.",
          "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "oast_token", "description": "Mint an OAST callback token for SSRF/XXE probes. Args: note.",
+         "inputSchema": {"type": "object", "properties": {"note": {"type": "string"}}}},
+        {"name": "oast_interactions", "description": "List OAST interactions. Args: token, limit.",
+         "inputSchema": {"type": "object", "properties": {"token": {"type": "string"}, "limit": {"type": "integer"}}}},
+        {"name": "report", "description": "Export findings report. Args: format (html|json|markdown).",
+         "inputSchema": {"type": "object", "properties": {"format": {"type": "string"}}}},
+        {"name": "import_api", "description": "Import OpenAPI/Postman/WSDL text into sitemap. Args: text, kind, base, send, budget.",
+         "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "kind": {"type": "string"}, "base": {"type": "string"}, "send": {"type": "boolean"}, "budget": {"type": "integer"}}, "required": ["text"]}},
+        {"name": "graphql_check", "description": "GraphQL introspection and suggestion checks. Args: url, budget (required).",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "budget": {"type": "integer"}}, "required": ["url", "budget"]}},
+        {"name": "param_mine", "description": "Discover hidden query/header/cookie params. Args: url, budget (required), delay_ms.",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "budget": {"type": "integer"}, "delay_ms": {"type": "integer"}}, "required": ["url", "budget"]}},
+        {"name": "ws_frames", "description": "List captured WebSocket frames. Args: history_id, limit.",
+         "inputSchema": {"type": "object", "properties": {"history_id": {"type": "integer"}, "limit": {"type": "integer"}}}},
+        {"name": "ai_hunt_suggest", "description": "BYOK AI hunt suggestions from issues plus sitemap. Suggestions only, redacted first.",
+         "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
     ])
@@ -232,6 +248,7 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
                 urls, checks, budget: budget as usize,
                 delay_ms: args["delay_ms"].as_u64().unwrap_or(0),
                 param: args["param"].as_str().map(|s| s.to_string()),
+                oast_base: args["oast_base"].as_str().map(|s| s.to_string()),
             }).await?;
             Ok(serde_json::to_string_pretty(&outcome)?)
         }
@@ -287,6 +304,63 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
             let tree = state.store.lock().unwrap().sitemap_tree()?;
             ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &ai::sitemap_prompt(&tree.to_string())).await
+        }
+        "oast_token" => {
+            let token = crate::oast::new_token(state, args["note"].as_str().unwrap_or("mcp"))?;
+            Ok(token)
+        }
+        "oast_interactions" => {
+            let items = state.store.lock().unwrap()
+                .oast_interactions(args["token"].as_str(), args["limit"].as_i64().unwrap_or(100))?;
+            Ok(serde_json::to_string_pretty(&items)?)
+        }
+        "report" => {
+            let store = state.store.lock().unwrap();
+            let findings = store.findings(None, None, 10000)?;
+            let data = fumbo_core::phase3::report_data(store.scope()?.patterns, findings);
+            Ok(match args["format"].as_str().unwrap_or("markdown") {
+                "json" => fumbo_core::phase3::report_json(&data),
+                "html" => fumbo_core::phase3::report_html(&data),
+                _ => fumbo_core::phase3::report_markdown(&data),
+            })
+        }
+        "import_api" => {
+            let requests = fumbo_core::apispec::parse_api_spec(
+                args["text"].as_str().unwrap_or(""),
+                args["kind"].as_str().unwrap_or("auto"),
+                args["base"].as_str())?;
+            let outcome = crate::scanner3::import_api(
+                state, requests,
+                args["send"].as_bool().unwrap_or(false),
+                args["budget"].as_u64().unwrap_or(100) as usize).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "graphql_check" => {
+            let budget = args["budget"].as_u64().unwrap_or(0) as usize;
+            if budget == 0 { return Err(anyhow::anyhow!("budget is required")); }
+            let outcome = crate::scanner3::graphql_check(
+                state, args["url"].as_str().unwrap_or(""), budget).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "param_mine" => {
+            let budget = args["budget"].as_u64().unwrap_or(0) as usize;
+            if budget == 0 { return Err(anyhow::anyhow!("budget is required")); }
+            let outcome = crate::scanner3::param_mine(
+                state, args["url"].as_str().unwrap_or(""), budget,
+                args["delay_ms"].as_u64().unwrap_or(0)).await?;
+            Ok(serde_json::to_string_pretty(&outcome)?)
+        }
+        "ws_frames" => {
+            let frames = state.store.lock().unwrap()
+                .ws_frames(args["history_id"].as_i64(), args["limit"].as_i64().unwrap_or(100))?;
+            Ok(serde_json::to_string_pretty(&frames)?)
+        }
+        "ai_hunt_suggest" => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let issues = state.store.lock().unwrap().findings(None, None, 200)?;
+            let tree = state.store.lock().unwrap().sitemap_tree()?;
+            ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT,
+                &ai::hunt_prompt(&serde_json::to_string(&issues)?, &tree.to_string())).await
         }
         "ai_explain" => {
             let id = args["id"].as_i64().unwrap_or(0);

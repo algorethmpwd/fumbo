@@ -233,3 +233,13 @@ pub fn sitemap_prompt(sitemap_json: &str) -> String {
         fumbo_core::redact_for_ai(&truncated)
     )
 }
+
+pub fn hunt_prompt(issues_json: &str, sitemap_json: &str) -> String {
+    let issues: String = issues_json.chars().take(8000).collect();
+    let sitemap: String = sitemap_json.chars().take(8000).collect();
+    let raw = format!("Findings so far:\n{issues}\n\nSite map:\n{sitemap}");
+    format!(
+        "You are planning the next hunt. From these findings and this site map, suggest the highest-value next tests in priority order. For each: bug class, exact path and parameter or header, payload idea, what response confirms it, and which Fumbo check to run (xss, sqli, sqli-bool, sqli-time, ssti, cmdi, ssrf, xxe, cors, host-header, cache, upload, graphql, param-mine, idor). Suggestions only: a human approves before anything is sent. Only suggest tests against in-scope hosts.\n\n{}",
+        fumbo_core::redact_for_ai(&raw)
+    )
+}

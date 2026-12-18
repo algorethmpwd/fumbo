@@ -1,7 +1,7 @@
 use crate::ai;
 use crate::client::Conn;
 use crate::state::{AppState, InterceptDecision};
-use crate::{scanner, tools};
+use crate::{oast, scanner, scanner3, tools};
 use anyhow::Result;
 use fumbo_core::{HistoryFilter, IntruderMode, Scope};
 use std::sync::Arc;
@@ -17,8 +17,13 @@ pub async fn serve_api(listener: TcpListener, state: Arc<AppState>) -> Result<()
             let mut conn = Conn::new(Box::new(stream));
             if let Ok(Some(req)) = conn.read_message(false, "").await {
                 let (status, content_type, body) = handle(&state, &req).await;
+                // The DOM extension reports from page origin; allow CORS
+                // for that one endpoint only, never the whole localhost API.
+                let cors = if req.target().starts_with("/api/dom-report") {
+                    "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n"
+                } else { "" };
                 let resp = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{cors}Connection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );
@@ -228,6 +233,7 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 urls, checks, budget: budget as usize,
                 delay_ms: body_json["delay_ms"].as_u64().unwrap_or(0),
                 param: body_json["param"].as_str().map(|s| s.to_string()),
+                oast_base: body_json["oast_base"].as_str().map(|s| s.to_string()),
             };
             match scanner::run_active(state, &options).await {
                 Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
@@ -334,6 +340,146 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                     json(serde_json::json!({"imported": count}))
                 }
                 Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+
+        ("GET", "/api/oast") => {
+            let token = query_param(&full_path, "token");
+            match state.store.lock().unwrap().oast_interactions(token.as_deref(), 200) {
+                Ok(items) => json(serde_json::json!({"interactions": items})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/oast/token") => {
+            let note = body_json["note"].as_str().unwrap_or("ui");
+            match oast::new_token(state, note) {
+                Ok(token) => json(serde_json::json!({"token": token})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/report") => {
+            let format = query_param(&full_path, "format").unwrap_or_else(|| "html".to_string());
+            let store = state.store.lock().unwrap();
+            match store.findings(None, None, 10000) {
+                Ok(findings) => {
+                    let scope = store.scope().map(|s| s.patterns).unwrap_or_default();
+                    let data = fumbo_core::phase3::report_data(scope, findings);
+                    match format.as_str() {
+                        "json" => json(serde_json::from_str::<serde_json::Value>(
+                            &fumbo_core::phase3::report_json(&data)).unwrap_or_default()),
+                        "markdown" | "md" => ("200 OK".to_string(), "text/markdown".to_string(),
+                            fumbo_core::phase3::report_markdown(&data)),
+                        _ => ("200 OK".to_string(), "text/html; charset=utf-8".to_string(),
+                            fumbo_core::phase3::report_html(&data)),
+                    }
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/import-api") => {
+            let text = body_json["text"].as_str().unwrap_or("");
+            let kind = body_json["kind"].as_str().unwrap_or("auto");
+            let base = body_json["base"].as_str();
+            let send = body_json["send"].as_bool().unwrap_or(false);
+            let budget = body_json["budget"].as_u64().unwrap_or(100) as usize;
+            match fumbo_core::apispec::parse_api_spec(text, kind, base) {
+                Ok(requests) => match scanner3::import_api(state, requests, send, budget).await {
+                    Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                    Err(e) => err_json(format!("{e:#}")),
+                },
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/graphql") => {
+            let url = body_json["url"].as_str().unwrap_or("");
+            let budget = body_json["budget"].as_u64().unwrap_or(0) as usize;
+            if budget == 0 {
+                return err_json("budget is required".to_string());
+            }
+            match scanner3::graphql_check(state, url, budget).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/param-mine") => {
+            let url = body_json["url"].as_str().unwrap_or("");
+            let budget = body_json["budget"].as_u64().unwrap_or(0) as usize;
+            if budget == 0 {
+                return err_json("budget is required".to_string());
+            }
+            match scanner3::param_mine(state, url, budget, body_json["delay_ms"].as_u64().unwrap_or(0)).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/ws") => {
+            let history_id = query_param(&full_path, "history_id").and_then(|v| v.parse().ok());
+            match state.store.lock().unwrap().ws_frames(history_id, 200) {
+                Ok(frames) => json(serde_json::json!({"frames": frames})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/dom") => {
+            match state.store.lock().unwrap().dom_reports(200) {
+                Ok(reports) => json(serde_json::json!({"reports": reports})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("OPTIONS", "/api/dom-report") => json(serde_json::json!({"ok": true})),
+        ("POST", "/api/dom-report") => {
+            let page_url = body_json["page_url"].as_str().unwrap_or("");
+            let sink = body_json["sink"].as_str().unwrap_or("");
+            let source = body_json["source"].as_str().unwrap_or("");
+            let detail = body_json["detail"].as_str().unwrap_or("");
+            // Only accept reports for in-scope hosts (or empty scope learning mode).
+            let host = fumbo_core::web::Url::parse(page_url).map(|u| u.host).unwrap_or_default();
+            if !state.proxy_in_scope(&host) {
+                return err_json(format!("page host {host} is out of scope"));
+            }
+            let store = state.store.lock().unwrap();
+            match store.dom_add_report(page_url, sink, source, detail) {
+                Ok(id) => {
+                    if !source.is_empty() && source != "unknown" {
+                        let _ = store.upsert_finding(&fumbo_core::findings::NewFinding {
+                            check_id: "dom-xss-runtime".into(),
+                            title: "DOM XSS flow reported by browser extension".into(),
+                            severity: "high".into(), confidence: "firm".into(),
+                            host: host.clone(), path: page_url.to_string(), param: String::new(),
+                            evidence: format!("sink {sink} received data from {source}: {}",
+                                detail.chars().take(200).collect::<String>()),
+                            cwe: "CWE-79".into(),
+                            remediation: "Use textContent or sanitize before HTML sinks; deploy Trusted Types.".into(),
+                            history_id: 0, source: "dom-extension".into(),
+                        });
+                    }
+                    json(serde_json::json!({"ok": true, "id": id}))
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/poc/csrf") => {
+            let id = body_json["history_id"].as_i64().unwrap_or(0);
+            match state.store.lock().unwrap().history_one(id) {
+                Ok(Some(entry)) => ("200 OK".to_string(), "text/html; charset=utf-8".to_string(),
+                    fumbo_core::phase3::csrf_poc(&entry)),
+                Ok(None) => err_json(format!("history id {id} not found")),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/hunt-suggest") => {
+            let _ = state.store.lock().unwrap().sync_endpoints_from_history(&state.scope());
+            let issues = state.store.lock().unwrap().findings(None, None, 200);
+            let tree = state.store.lock().unwrap().sitemap_tree();
+            match (issues, tree) {
+                (Ok(issues), Ok(tree)) => {
+                    let prompt = ai::hunt_prompt(
+                        &serde_json::to_string(&issues).unwrap_or_default(), &tree.to_string());
+                    match ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await {
+                        Ok(result) => json(serde_json::json!({"result": result, "note": "suggestions only, nothing sent to targets"})),
+                        Err(e) => err_json(format!("{e:#}")),
+                    }
+                }
+                _ => err_json("could not load issues or sitemap".to_string()),
             }
         }
         ("POST", "/api/ai/triage") => {

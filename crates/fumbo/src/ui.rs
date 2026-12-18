@@ -53,6 +53,9 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
   <button class="tab" data-tab="issues">Issues <span id="issuecount"></span></button>
   <button class="tab" data-tab="organizer">Organizer</button>
   <button class="tab" data-tab="intercept">Intercept <span id="pendingcount"></span></button>
+  <button class="tab" data-tab="oast">OAST <span id="oastcount"></span></button>
+  <button class="tab" data-tab="api">API import</button>
+  <button class="tab" data-tab="report">Report</button>
   <input id="search" placeholder="search history">
   <select id="severity">
     <option value="">all severities</option>
@@ -69,7 +72,7 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
-let tab = ['history','sitemap','issues','organizer','intercept'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
+let tab = ['history','sitemap','issues','organizer','intercept','oast','api','report'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'history';
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -87,6 +90,8 @@ async function load(){
     bar.style.display = 'block';
     bar.textContent = pending.length + ' request(s) held by intercept. Open the Intercept tab.';
   } else { bar.style.display = 'none'; }
+  const oast = await (await fetch('/api/oast')).json();
+  document.getElementById('oastcount').textContent = oast.interactions.length ? '(' + oast.interactions.length + ')' : '';
   const issues = await (await fetch('/api/issues?limit=500')).json();
   document.getElementById('issuecount').textContent = issues.length ? '(' + issues.length + ')' : '';
   if (tab === 'history') return loadHistory();
@@ -94,6 +99,9 @@ async function load(){
   if (tab === 'issues') return loadIssues(issues);
   if (tab === 'organizer') return loadOrganizer();
   if (tab === 'intercept') return loadIntercept(pending);
+  if (tab === 'oast') return loadOast();
+  if (tab === 'api') return loadApi();
+  if (tab === 'report') return loadReport();
 }
 async function loadHistory(){
   const q = document.getElementById('search').value;
@@ -163,6 +171,63 @@ async function loadIntercept(pending){
      <button onclick="decide(${p.id},'forward')">Forward</button>
      <button onclick="decide(${p.id},'drop')">Drop</button>
      <pre>${esc(p.raw)}</pre></div>`).join('');
+}
+
+async function loadOast(){
+  const data = await (await fetch('/api/oast')).json();
+  document.getElementById('oastcount').textContent = data.interactions.length ? '(' + data.interactions.length + ')' : '';
+  list.innerHTML = '<div class="tree"><button onclick="mintToken()">Mint callback token</button> <span id="tokenout"></span>' +
+    '<p>Run listeners with: fumbo serve --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353, or fumbo oast serve on a VPS with your domain.</p></div>' +
+    '<table><thead><tr><th>#</th><th>Protocol</th><th>Token</th><th>From</th><th>Detail</th></tr></thead><tbody>' +
+    data.interactions.map(i => `<tr><td>${i.id}</td><td>${esc(i.protocol)}</td><td>${esc(i.token)}</td><td>${esc(i.source_ip)}</td><td>${esc(String(i.detail).split('\n')[0])}</td></tr>`).join('') +
+    '</tbody></table>';
+  detail.innerHTML = '<h3>OAST interactions</h3><p>Out-of-band callbacks from SSRF, XXE and blind checks. A callback proves the target fetched your URL.</p>';
+}
+async function mintToken(){
+  const data = await (await fetch('/api/oast/token', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({note:'ui'})})).json();
+  document.getElementById('tokenout').textContent = data.token || data.error;
+}
+function loadApi(){
+  list.innerHTML = `<div class="tree">
+    <p>Paste an OpenAPI 3 JSON/YAML, Postman collection, or WSDL. Import builds site map entries; sending is scope-gated and budget-capped.</p>
+    <textarea id="apispec" rows="16" style="width:96%;background:#0d1117;color:#d7dee8;border:1px solid #39424f;border-radius:6px" placeholder="{\"openapi\":\"3.0.0\", ...}"></textarea><br>
+    <input id="apibase" placeholder="base URL override (optional)" size="34">
+    <label><input type="checkbox" id="apisend"> send requests</label>
+    <button onclick="importApi()">Import API</button>
+    <pre id="apiout"></pre></div>`;
+  detail.innerHTML = '<h3>API import</h3><p>GraphQL: fumbo graphql &lt;url&gt; --budget 10. Param mining: fumbo param-mine &lt;url&gt; --budget 80.</p>';
+}
+async function importApi(){
+  const out = document.getElementById('apiout');
+  out.textContent = 'importing...';
+  const res = await fetch('/api/import-api', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text: document.getElementById('apispec').value,
+      base: document.getElementById('apibase').value || null,
+      send: document.getElementById('apisend').checked, budget: 100})});
+  const data = await res.json();
+  out.textContent = data.error || ('imported ' + data.imported + ', sent ' + data.sent + ', skipped ' + data.skipped_out_of_scope + '\n' +
+    data.requests.map(r => r.method + ' ' + r.url).join('\n'));
+}
+async function loadReport(){
+  const oast = await (await fetch('/api/oast')).json();
+  document.getElementById('oastcount').textContent = oast.interactions.length ? '(' + oast.interactions.length + ')' : '';
+  const issues = await (await fetch('/api/issues?limit=500')).json();
+  const counts = {};
+  issues.forEach(f => counts[f.severity] = (counts[f.severity] || 0) + 1);
+  list.innerHTML = '<div class="tree"><h3>Report</h3><p>' + issues.length + ' findings: ' +
+    ['critical','high','medium','low','info'].map(s => s + ' ' + (counts[s] || 0)).join(', ') + '</p>' +
+    '<p><a style="color:#7fd4ff" href="/api/report?format=html" target="_blank">HTML report</a> - ' +
+    '<a style="color:#7fd4ff" href="/api/report?format=markdown" target="_blank">Markdown</a> - ' +
+    '<a style="color:#7fd4ff" href="/api/report?format=json" target="_blank">JSON</a></p>' +
+    '<button onclick="aiHunt()">AI hunt suggestions (BYOK, suggestions only)</button><pre id="aiout"></pre></div>';
+  detail.innerHTML = '<h3>Reporting</h3><p>Reports include severity summary, evidence and history ids. CLI: fumbo report --format html --out report.html</p>';
+}
+async function aiHunt(){
+  const out = document.getElementById('aiout');
+  out.textContent = 'Asking your AI provider with redacted issues and site map...';
+  const res = await fetch('/api/ai/hunt-suggest', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
+  const data = await res.json();
+  out.textContent = data.result || data.error || JSON.stringify(data);
 }
 async function organize(id){
   const note = prompt('Note for Organizer (collection: interesting)', '');

@@ -17,16 +17,23 @@ Only test systems you own or have written permission to test.
 
 ## Status
 
-Phase 2 scanner foundation is working and tested on top of the MVP core:
+Phase 3 full scanner is working and tested on top of the Phase 2 foundation:
 MITM proxy for HTTP, HTTPS and HTTP/2, history in a SQLite project file,
 scope enforcement, Repeater, Intruder (all four attack types), Decoder,
 Comparer, Sequencer, match and replace, intercept hold/forward/drop,
 crawler with site map, passive checks, first active checks with negative
 controls, content discovery, authenticated session handling, Organizer,
 HAR import/export, localhost API plus tabbed web UI, MCP stdio server, and
-a BYOK AI layer with findings triage. OAST, DOM tooling, the full scanner
-catalog and the plugin system are next phases. See the parity matrix
-below - nothing is marked done unless it is tested.
+a BYOK AI layer. Phase 3 adds the expanded active catalog (boolean and
+time-based blind SQLi, SSTI, command injection, SSRF and XXE via a
+self-hosted OAST server, LDAP/XPath hints, CRLF, CORS, host header, cache
+poisoning hint, upload hint), JWT checks, IDOR helper, parameter mining,
+OpenAPI/Postman/WSDL import, GraphQL checks, DOM extension and snippet,
+CSRF/clickjacking PoC generation, custom check rules, filter expressions,
+HTML/JSON/Markdown reporting, WebSocket frame capture and rule edit, and
+AI hunt suggestions. The plugin system, agent hunt mode and desktop app
+are Phase 4. See the parity matrix below - nothing is marked done unless
+it is tested.
 
 ## Build and run
 
@@ -178,6 +185,96 @@ and the control does not. The same operations exist in the localhost API
 `discover`, `list_issues`, `sitemap`, `organizer_add`, `organizer_list`,
 `ai_triage`, `ai_suggest_sitemap`).
 
+
+Phase 3 commands:
+
+```bash
+# Expanded active catalog (baseline/control/probe, budget required)
+fumbo scan-active "https://target/item?id=1" --check sqli-bool --check sqli-time --budget 30 --scope target
+fumbo scan-active "https://target/tpl?name=x" --check ssti --check cmdi --budget 30 --scope target
+fumbo scan-active "https://target/fetch?url=x" --check ssrf --oast-base http://127.0.0.1:18080 --budget 10 --scope target
+fumbo scan-active "https://target/xml?x=1" --check xxe --oast-base http://127.0.0.1:18080 --budget 10 --scope target
+# Also: ldap, xpath, crlf, cors, host-header, cache, upload, cmdi-time
+
+# Self-hosted OAST (Collaborator equivalent). Local lab:
+fumbo serve --scope target --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353
+fumbo oast token --note ssrf-test
+fumbo oast list
+# On a VPS with your own domain: point the A record and NS delegation at
+# the box, then run the listeners on the standard ports (needs root or
+# setcap on Linux):
+fumbo oast serve --http-addr 0.0.0.0:80 --dns-addr 0.0.0.0:53 --domain oast.example.com
+# Callbacks then look like http://<token>.oast.example.com/ and DNS
+# queries for <token>.oast.example.com. Interactions are stored in the
+# project file; SSRF/XXE checks poll them automatically.
+
+# API scanning
+fumbo import-api openapi.json --scope target --send --budget 100
+fumbo import-api openapi.yaml --base https://target --scope target
+fumbo import-api collection.postman.json --scope target --send --budget 100
+fumbo import-api service.wsdl --scope target
+fumbo graphql https://target/graphql --budget 10 --scope target
+
+# Parameter discovery, IDOR, JWT
+fumbo param-mine "https://target/page" --budget 120 --scope target
+fumbo idor "https://target/account?id=1" --cookie-a "session=A" --cookie-b "session=B" --budget 10 --scope target
+fumbo jwt <token>                       # offline: alg none, expiry, weak secret
+fumbo jwt <token> --wordlist words.txt
+
+# PoC generation (Clickbandit equivalent)
+fumbo poc csrf 42 --out csrf-poc.html    # auto-submit form from history
+fumbo poc frame https://target/ --out frame-test.html
+
+# Custom checks (BChecks-like) and filter expressions (Bambdas-like)
+fumbo checks run my-checks.json "https://target/search?q=x" --budget 50 --scope target
+fumbo checks run my-checks.toml --scope target
+fumbo filter 'status == 200 && body contains "admin"'
+fumbo filter 'method == POST && length > 1000 || header:x-cache contains HIT'
+
+# Reporting, WebSocket frames, DOM
+fumbo report --format html --out report.html
+fumbo report --format markdown --out report.md
+fumbo report --format json --out report.json
+fumbo ws list                            # captured WebSocket frames
+fumbo dom list                           # DOM extension reports
+fumbo dom snippet                        # injectable DOM reporter JS
+fumbo ai hunt-suggest                    # BYOK suggestions only, nothing sent
+```
+
+Custom check rule files are JSON (array, or `{"checks": [...]}`) or a small
+TOML subset with `[[check]]` tables. Fields: `name`, `severity`,
+`confidence`, `match_regex`, `location` (response, request, headers),
+`payload` (empty means passive only), `cwe`, `remediation`. Active custom
+checks send baseline, control and probe and only report when the probe
+matches and the others do not.
+
+Filter expressions support `status`, `method`, `host`, `path`, `length`,
+`duration`, `body`, `req`, `resp`, `header:<name>` with `==`, `!=`, `>`,
+`<`, `>=`, `<=`, `contains`, `matches`, combined with `&&`, `||` and
+parentheses. This is the Bambdas-like slice: match/replace rules plus
+response filtering. Arbitrary scripting is Phase 4 with WASM plugins.
+
+The DOM extension lives in `extension/` (Manifest V3, plain JS, load
+unpacked). It hooks innerHTML, outerHTML, document.write and
+insertAdjacentHTML and reports flows to the local API, which only accepts
+in-scope hosts. Honest limits: substring taint tracking, those four sinks
+only, not yet proven in a real browser by CI. The same code prints with
+`fumbo dom snippet` for devtools use. Server-side passive checks also flag
+scripts containing both DOM sources and sinks as tentative hints.
+
+WebSocket frames are captured after the handshake (client and server,
+opcode and payload), listed with `fumbo ws list` or `/api/ws`, and client
+text frames can be edited live with a match/replace rule whose target is
+`websocket` (`fumbo rules add --target websocket --part all hello jambo`).
+Hold-and-edit intercept for individual frames is not built yet.
+
+API import notes: OpenAPI 3 JSON and a YAML subset (nested maps, lists,
+scalars; no anchors or multiline strings - convert those to JSON first),
+Postman collection v2, and basic WSDL (operations become SOAP POST
+skeletons; types are not resolved). Imported requests land in the site
+map; `--send` sends them scope-gated within the budget, then passive
+checks run.
+
 Intruder payload positions are marked with section signs in the request
 file, for example `GET /?id=` + section-sign + `1` + section-sign +
 ` HTTP/1.1`. Modes: `sniper`, `battering-ram`, `pitchfork`, `cluster-bomb`.
@@ -200,6 +297,7 @@ fumbo ai suggest 42                # suggest next tests and payloads
 fumbo ai payloads sql-injection --count 30
 fumbo ai triage 19                 # triage a scanner finding by issue id
 fumbo ai suggest-sitemap           # highest-value tests from the site map
+fumbo ai hunt-suggest              # hunt plan from issues + site map, suggestions only
 
 # Local Ollama: no key, no data leaves the machine
 fumbo ai config --provider openai-compatible --model llama3.1 --base-url http://localhost:11434/v1
@@ -232,7 +330,7 @@ planned means a named phase delivers it.
 |---|---|---|
 | Proxy: HTTP intercept, history | done | MVP. HTTP/1.1, absolute-form and origin-form |
 | Proxy: HTTPS MITM with local CA | done | MVP. On-the-fly leaf certs, IP and DNS SANs |
-| Proxy: WebSockets | partial | Handshake captured, frames pass through. Frame intercept/edit planned Phase 3 |
+| Proxy: WebSockets | partial | Phase 3: handshake plus frame capture both directions, list via CLI/API/MCP, client text frame edit via websocket match/replace rules. Hold-and-edit per frame not built |
 | Proxy: HTTP/2 | done | Phase 2. ALPN h2 MITM with stream translation into the internal model; upstream client negotiates h2 for Repeater, crawler and scanner, HTTP/1.1 fallback. Tested against a local h2 origin both ways |
 | Intercept hold/edit/forward/drop | done | MVP. API and UI, 120s auto-forward |
 | Match and replace | done | MVP. Regex, request/response, head/body |
@@ -242,31 +340,31 @@ planned means a named phase delivers it.
 | Intruder: 4 attack types, full speed | done | MVP. Free, no throttling, concurrency limit, results saved |
 | Decoder | done | MVP. Base64, URL, hex, HTML, MD5, SHA1, SHA256, JWT |
 | Comparer | done | MVP. Line diff, files or history responses |
-| Sequencer | partial | MVP: entropy, charset, duplicates. Bit-level FIPS tests Phase 3 |
+| Sequencer | partial | MVP: entropy, charset, duplicates. Bit-level FIPS tests Phase 4 |
 | Project files | done | MVP. SQLite `.fumbo` file, free |
-| Search / Locator | partial | Host/method/status/text search plus parameter inventory in the site map. Saved searches and advanced search Phase 3 |
-| Logger | partial | All traffic in history with source tags (proxy, crawler, scanner-active, discovery, session). Dedicated log view Phase 3 |
+| Search / Locator | partial | Phase 3: host/method/status/text search plus filter expressions over history. Saved searches Phase 4 |
+| Logger | partial | All traffic in history with source tags. Dedicated log view Phase 4 |
 | Organizer | done | Phase 2. Collections, notes, colors, tags. CLI, API, UI tab |
-| Inspector | partial | Request/response detail in UI. Decoded parameter editor Phase 3 |
-| Engagement tools (CSRF PoC, target analysis) | planned | Phase 3 |
-| Scanner: crawler | partial | Phase 2: scope-checked BFS, robots/sitemap, link/form/script/JS endpoint extraction, dedup, param inventory. Browser-driven crawl for JS-heavy SPAs Phase 3 |
-| Scanner: active audit checks | partial | Phase 2: reflected XSS, error-based SQLi, open redirect, path traversal, each with baseline/control/probe and a hard request budget. Phase 3: SSRF, XXE, SSTI, command injection, upload, deserialization, auth/session, CORS, cache, smuggling helpers and the rest of the catalog |
-| Scanner: passive checks | done | Phase 2. Security headers, cookie flags, CORS, verbose errors, directory listing, secrets in responses, mixed content, cacheable sensitive responses, version disclosure, redirect/reflection/CSRF hints, password over HTTP, Basic auth over HTTP. Deduped, severity/confidence/CWE/remediation |
-| Authenticated scanning, session handling, macros | partial | Phase 2: per-project cookie jar, login macro from recorded history ids, validity check, auto re-login before crawl/scan/discovery. Token extraction and per-user sessions Phase 3 |
-| Content discovery | partial | Phase 2: wordlist path discovery with soft-404 clustering, built-in list plus user wordlist. Parameter discovery Phase 3 |
-| API scanning: OpenAPI, GraphQL, SOAP | planned | Phase 3. Import definitions, audit operations |
-| Collaborator / OAST | planned | Phase 3, self-hosted and free: DNS, HTTP, SMTP callbacks |
-| DOM Invader | planned | Phase 3. Chromium extension for DOM XSS and client-side bugs |
-| Clickbandit (clickjacking PoC) | planned | Phase 3 |
-| BChecks-like custom scan checks | planned | Phase 3. Simple rule language, shareable |
-| Bambdas-like scripting | planned | Phase 3. Small scripts for filters, columns, actions |
+| Inspector | partial | Request/response detail in UI. Decoded parameter editor Phase 4 |
+| Engagement tools (CSRF PoC, target analysis) | partial | Phase 3: CSRF PoC from history, clickjacking frame page, IDOR two-session helper. Target analysis Phase 4 |
+| Scanner: crawler | partial | Phase 2 BFS crawl as before. Browser-driven crawl for JS-heavy SPAs Phase 4 |
+| Scanner: active audit checks | partial | Phase 3 catalog, all baseline/control/probe with hard budget: reflected XSS, error/boolean/time SQLi, SSTI, command injection output and time, SSRF and XXE via OAST, LDAP/XPath error hints, CRLF header injection, CORS reflected origin, host header injection, cache poisoning hint, upload hint, open redirect, path traversal, JWT offline checks, IDOR helper, GraphQL introspection/suggestions. Still missing: deserialization, request smuggling, race conditions, stored XSS confirmation, auth bypass catalog - Phase 4 |
+| Scanner: passive checks | done | Phase 2 set plus Phase 3 DOM source/sink hints and JWT issues found in traffic. Deduped, severity/confidence/CWE/remediation |
+| Authenticated scanning, session handling, macros | partial | Phase 2 session handling plus Phase 3 IDOR two-session compare. Token extraction and per-user session matrix Phase 4 |
+| Content discovery | partial | Phase 2 path discovery plus Phase 3 parameter mining (hidden query/header/cookie params via response diffing with controls) |
+| API scanning: OpenAPI, GraphQL, SOAP | partial | Phase 3: OpenAPI 3 JSON and YAML subset, Postman v2, WSDL operation skeletons, import to site map, optional budgeted send, GraphQL introspection and field suggestions. Deep schema fuzzing Phase 4 |
+| Collaborator / OAST | partial | Phase 3 self-hosted HTTP and DNS listeners, unique tokens, SQLite interaction log, CLI/API/MCP, used by SSRF/XXE checks. SMTP callbacks and public hosted instance Phase 4. DNS live path unit-tested; sandbox UDP blocked a live loopback proof |
+| DOM Invader | partial | Phase 3: MV3 extension plus injectable snippet hooking four sinks with substring taint from hash/search/referrer, reports to local API, in-scope only; server-side sink/source hints. Not yet proven in a real browser, no postMessage/clobbering coverage |
+| Clickbandit (clickjacking PoC) | done | Phase 3: CSRF auto-submit PoC from captured request plus clickjacking frame test page, CLI and API |
+| BChecks-like custom scan checks | partial | Phase 3: JSON/TOML rule files, passive regex plus active payload checks with controls. No condition language or shared store yet |
+| Bambdas-like scripting | partial | Phase 3: filter expression language over history plus match/replace rules including websocket frames. Arbitrary scripts Phase 4 with WASM |
 | Extensions (BApp equivalent) | planned | Phase 4. WASM plugins plus Python/JS hooks, open store |
-| Reporting | planned | Phase 3. HTML/XML/JSON findings reports |
-| Agents / MCP | done | stdio MCP: history, repeater, intruder, scope, decoder, crawl, passive/active scan (budget required), discovery, issues, site map, organizer, AI explain/triage/suggest |
-| BYOK AI bug-finding help | partial | Explain, suggest tests, payload generation, findings triage, site-map suggestions, redaction, keyring. Agent hunt mode Phase 4. OpenAI-compatible path verified against a local mock; Anthropic and Gemini shapes implemented, untested without keys |
+| Reporting | done | Phase 3: HTML, JSON and Markdown reports with severity summary, evidence and history ids. CLI, API and UI tab |
+| Agents / MCP | done | Phase 3 MCP adds OAST token/interactions, report, API import, GraphQL check, param mining, WebSocket frames, AI hunt suggestions. 25 tools |
+| BYOK AI bug-finding help | partial | Phase 3 adds hunt-suggest from issues plus site map, suggestions only with human approval, nothing auto-sent. Agent hunt mode Phase 4. Anthropic/Gemini shapes still untested without keys |
 | Scope at the socket | done | MVP for active tools; proxy passthrough/refuse modes |
 | Agent approval queue, budgets, audit log | planned | Phase 4, with agent hunt mode |
-| Self-hosted OAST | planned | Phase 3 |
+| Self-hosted OAST | done | Phase 3, see Collaborator row. Free, runs on your VPS or laptop |
 | WASM plugins | planned | Phase 4 |
 | Import/export HAR, Burp XML, ZAP, Caido | partial | Phase 2: HAR 1.2 export and import. Burp XML, ZAP and Caido import Phase 4 |
 | Desktop app (Tauri) | planned | Phase 4. MVP UI is embedded web UI on localhost |
@@ -281,13 +379,16 @@ planned means a named phase delivers it.
   with negative controls, authenticated session handling with login
   macros, content discovery, HAR import/export, AI triage and site-map
   suggestions.
-- Phase 3: full active scanner coverage, API scanning (OpenAPI, GraphQL,
-  SOAP), self-hosted OAST, DOM extension, Clickbandit, CSRF PoC, custom
-  check rules, scripting, reporting, WebSocket frame intercept,
-  browser-driven crawl, parameter discovery.
+- Phase 3 (delivered): expanded active catalog, self-hosted OAST,
+  API scanning, parameter mining, DOM extension and snippet, Clickbandit
+  and CSRF PoC, custom check rules, filter expressions, reporting,
+  WebSocket frame capture and rule edit, JWT checks, IDOR helper, AI
+  hunt suggestions.
 - Phase 4: WASM plugin system and store, agent hunt mode with approval
   queue, request budgets, kill switch and audit log, Tauri desktop app,
-  Burp XML / ZAP / Caido import.
+  Burp XML / ZAP / Caido import, browser-driven crawl, deserialization
+  and request smuggling checks, race conditions, SMTP OAST, sequencer
+  FIPS tests, per-frame WebSocket hold/edit.
 
 ## Architecture
 
@@ -297,15 +398,21 @@ Rust workspace, two crates:
   Comparer, Sequencer, Intruder planning, match/replace, AI redaction,
   URL handling and HTML/JS extraction, passive checks and findings,
   site map, Organizer, cookie jar and session config, HAR import/export,
-  soft-404 clustering. No sockets, fully unit tested.
+  soft-404 clustering, JWT checks, reporting, PoC generation, custom
+  check rules, filter expressions, DOM scanning, API spec parsing
+  (OpenAPI/Postman/WSDL), OAST/WebSocket/DOM store. No sockets, unit
+  tested.
 - `fumbo`: the single binary. Custom MITM proxy on tokio and rustls
   (chosen over hudsucker/rama so scope, intercept and history hooks sit
   exactly where Fumbo needs them, and the dependency surface stays small
   and cross-platform), HTTP/2 via the h2 crate translated into the same
   internal message model, CA handling with rcgen, scanner engine
-  (crawler, passive runner, active checks, discovery, session handling),
-  localhost API with embedded tabbed UI, MCP stdio server, BYOK AI layer
-  with OS keyring.
+  (crawler, passive runner, active checks including the Phase 3 catalog,
+  discovery, parameter mining, GraphQL, IDOR, session handling), OAST
+  HTTP/DNS listeners, localhost API with embedded tabbed UI (History,
+  Site map, Issues, Organizer, Intercept, OAST, API import, Report),
+  MCP stdio server, BYOK AI layer with OS keyring. The DOM extension in
+  `extension/` is plain JS with no build step.
 
 Dependencies are mainstream and free-licensed only. `Cargo.lock` is
 committed. CI builds and tests on Ubuntu, macOS and Windows, and uploads a
@@ -346,9 +453,15 @@ headers, weak cookie flags, soft-404 pages) proving crawl, passive
 findings with dedup, active findings with baseline/control/probe,
 content discovery, session re-login, Organizer and HAR roundtrip; and a
 local HTTP/2 origin proving upstream h2 client negotiation and proxy h2
-MITM translation. Unit tests cover URL handling, HTML/JS extraction,
-passive checks, findings dedup, site map, cookie jar, soft-404
-clustering and HAR.
+MITM translation; and a Phase 3 vulnerable fixture proving boolean/time
+SQLi, SSTI, command injection, SSRF and XXE OAST callbacks, LDAP/XPath,
+CRLF, CORS, host header, cache and upload findings, parameter mining,
+GraphQL checks, IDOR compare, OpenAPI import and send, and WebSocket
+frame capture with rule edit through the proxy. Unit tests cover URL
+handling, HTML/JS extraction, passive checks, findings dedup, site map,
+cookie jar, soft-404 clustering, HAR, JWT weak secrets, reporting, PoC
+generation, custom checks, filter expressions, API spec parsing and DNS
+packet handling.
 
 ## License
 

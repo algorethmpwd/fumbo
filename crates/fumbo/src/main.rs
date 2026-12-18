@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use fumbo::ai;
 use fumbo::ca::{self, Ca};
 use fumbo::state::{AppState, OutOfScope};
-use fumbo::{api, mcp, proxy, scanner, tools};
+use fumbo::{api, mcp, oast, proxy, scanner, scanner3, tools};
 use fumbo_core::{HistoryFilter, IntruderMode, Scope, Store};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -38,6 +38,12 @@ enum Command {
         /// Start with intercept on.
         #[arg(long)]
         intercept: bool,
+        /// Also run the OAST HTTP listener on this address, e.g. 127.0.0.1:18080
+        #[arg(long)]
+        oast_http: Option<String>,
+        /// Also run the OAST DNS listener (UDP) on this address, e.g. 127.0.0.1:15353
+        #[arg(long)]
+        oast_dns: Option<String>,
     },
     /// Run the MCP stdio server for agents (ASTA, Claude Code, Codex).
     Mcp,
@@ -153,7 +159,7 @@ enum Command {
     ScanActive {
         /// Target URLs with query parameters. Empty uses crawl/history inventory.
         urls: Vec<String>,
-        /// Checks: xss, sqli, redirect, traversal. Repeatable, empty means all.
+        /// Checks: xss, sqli, sqli-bool, sqli-time, ssti, cmdi, cmdi-time, ssrf, xxe, ldap, xpath, crlf, cors, host-header, cache, upload, redirect, traversal. Repeatable, empty means all.
         #[arg(long = "check")]
         checks: Vec<String>,
         /// Hard request budget. Required.
@@ -163,6 +169,9 @@ enum Command {
         delay_ms: u64,
         #[arg(long)]
         param: Option<String>,
+        /// OAST base URL for ssrf/xxe callbacks, e.g. http://127.0.0.1:18080
+        #[arg(long)]
+        oast_base: Option<String>,
         #[arg(long = "scope")]
         scope: Vec<String>,
         #[arg(long)]
@@ -210,6 +219,108 @@ enum Command {
     Har {
         #[command(subcommand)]
         action: HarAction,
+    },
+
+    /// Self-hosted OAST (Collaborator equivalent): HTTP + DNS callbacks.
+    Oast {
+        #[command(subcommand)]
+        action: OastAction,
+    },
+    /// Export a findings report: html, json or markdown.
+    Report {
+        #[arg(long, default_value = "html")]
+        format: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Import OpenAPI 3 (JSON/YAML), Postman or WSDL into the site map.
+    ImportApi {
+        file: PathBuf,
+        /// auto, openapi, postman or wsdl
+        #[arg(long, default_value = "auto")]
+        kind: String,
+        /// Override the base URL from the spec.
+        #[arg(long)]
+        base: Option<String>,
+        /// Also send the imported requests (scope-gated, budget-capped).
+        #[arg(long)]
+        send: bool,
+        #[arg(long, default_value_t = 100)]
+        budget: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// GraphQL introspection and field-suggestion checks.
+    Graphql {
+        url: String,
+        #[arg(long, required = true)]
+        budget: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// Param Miner: discover hidden query/header/cookie parameters.
+    ParamMine {
+        url: String,
+        #[arg(long, required = true)]
+        budget: usize,
+        #[arg(long, default_value_t = 0)]
+        delay_ms: u64,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// IDOR helper: compare one URL across two sessions and anonymous.
+    Idor {
+        url: String,
+        /// Cookie header for user A (test account; recorded in history).
+        #[arg(long)]
+        cookie_a: String,
+        #[arg(long)]
+        cookie_b: String,
+        #[arg(long, required = true)]
+        budget: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// Clickbandit equivalent: CSRF and clickjacking PoC pages.
+    Poc {
+        #[command(subcommand)]
+        action: PocAction,
+    },
+    /// Custom checks (BChecks-like JSON/TOML rule files).
+    Checks {
+        #[command(subcommand)]
+        action: ChecksAction,
+    },
+    /// Bambdas-like filter over history. Example: status == 200 && body contains "admin"
+    Filter {
+        expr: String,
+        #[arg(long, default_value_t = 5000)]
+        limit: i64,
+    },
+    /// Offline JWT checks: alg none, expiry, weak HMAC secret.
+    Jwt {
+        token: String,
+        /// Extra dictionary words file for the weak-secret check.
+        #[arg(long)]
+        wordlist: Option<PathBuf>,
+    },
+    /// Captured WebSocket frames.
+    Ws {
+        #[command(subcommand)]
+        action: WsAction,
+    },
+    /// DOM reports from the browser extension or injected snippet.
+    Dom {
+        #[command(subcommand)]
+        action: DomAction,
     },
     /// BYOK AI: bring your own key, stored in OS keyring or env only.
     Ai {
@@ -304,6 +415,84 @@ enum HarAction {
     Import { file: PathBuf },
 }
 
+
+#[derive(Subcommand)]
+enum OastAction {
+    /// Run OAST listeners standalone. On a VPS use 0.0.0.0:80 and 0.0.0.0:53 with your domain delegated.
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:18080")]
+        http_addr: String,
+        #[arg(long, default_value = "127.0.0.1:15353")]
+        dns_addr: String,
+        /// Your OAST domain, for printing callback URLs. Example: oast.example.com
+        #[arg(long)]
+        domain: Option<String>,
+    },
+    /// Mint a unique callback token.
+    Token {
+        #[arg(long, default_value = "manual")]
+        note: String,
+    },
+    /// List recorded interactions.
+    List {
+        #[arg(long)]
+        token: Option<String>,
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
+    },
+}
+
+#[derive(Subcommand)]
+enum PocAction {
+    /// CSRF auto-submit form PoC from a captured history request.
+    Csrf {
+        history_id: i64,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Clickjacking frame test page for a URL.
+    Frame {
+        url: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum ChecksAction {
+    /// Run custom checks: passive over history, active payloads on URLs.
+    Run {
+        file: PathBuf,
+        urls: Vec<String>,
+        #[arg(long, default_value_t = 100)]
+        budget: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum WsAction {
+    List {
+        #[arg(long)]
+        history_id: Option<i64>,
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
+    },
+}
+
+#[derive(Subcommand)]
+enum DomAction {
+    List {
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
+    },
+    /// Print the injectable DOM sink/source snippet (paste in devtools or a test page).
+    Snippet,
+}
+
 #[derive(Subcommand)]
 enum AiAction {
     /// Show or update AI provider config. The key is never stored in config.
@@ -328,6 +517,8 @@ enum AiAction {
     Triage { issue_id: i64 },
     /// Suggest next tests from the site map. Redacted first.
     SuggestSitemap,
+    /// Hunt suggestions from issues plus site map. Suggestions only, nothing is sent to targets.
+    HuntSuggest,
     /// Generate an Intruder payload list for a bug class.
     Payloads {
         /// For example: sql-injection, xss, path-traversal, ssrf
@@ -417,6 +608,8 @@ async fn main() -> Result<()> {
             out_of_scope,
             insecure_upstream,
             intercept,
+            oast_http,
+            oast_dns,
         } => {
             let mode = match out_of_scope.as_str() {
                 "refuse" => OutOfScope::Refuse,
@@ -443,6 +636,28 @@ async fn main() -> Result<()> {
                 println!("WARNING: scope is empty. Proxy intercepts everything; active tools (Repeater, Intruder) will refuse until you set scope.");
             } else {
                 println!("Scope: {:?}", state.scope().patterns);
+            }
+            if let Some(addr) = &oast_http {
+                let listener = tokio::net::TcpListener::bind(addr).await
+                    .with_context(|| format!("binding OAST HTTP {addr}"))?;
+                println!("Fumbo OAST HTTP listening on {addr} (callbacks: http://{addr}/<token>/...)");
+                let oast_state = state.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = oast::serve_http(listener, oast_state).await {
+                        eprintln!("OAST HTTP error: {e:#}");
+                    }
+                });
+            }
+            if let Some(addr) = &oast_dns {
+                let socket = tokio::net::UdpSocket::bind(addr).await
+                    .with_context(|| format!("binding OAST DNS {addr}"))?;
+                println!("Fumbo OAST DNS listening on {addr} (queries: <token>.<your-domain>)");
+                let oast_state = state.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = oast::serve_dns(socket, oast_state).await {
+                        eprintln!("OAST DNS error: {e:#}");
+                    }
+                });
             }
             let api_state = state.clone();
             tokio::spawn(async move {
@@ -698,11 +913,11 @@ async fn main() -> Result<()> {
             for f in state.store.lock().unwrap().findings(None, None, 100)? { print_finding(&f); }
             Ok(())
         }
-        Command::ScanActive { urls, checks, budget, delay_ms, param, scope, insecure_upstream } => {
+        Command::ScanActive { urls, checks, budget, delay_ms, param, oast_base, scope, insecure_upstream } => {
             let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
             apply_scope_patterns(&state, &scope)?;
             let outcome = scanner::run_active(&state, &scanner::ActiveOptions {
-                urls, checks, budget, delay_ms, param,
+                urls, checks, budget, delay_ms, param, oast_base,
             }).await?;
             println!("active scan sent {} requests, tested {} check/param pairs", outcome.requests_sent, outcome.tested.len());
             for t in &outcome.tested { println!("  tested: {t}"); }
@@ -843,6 +1058,194 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+
+        Command::Oast { action } => match action {
+            OastAction::Serve { http_addr, dns_addr, domain } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                let http_listener = tokio::net::TcpListener::bind(&http_addr).await
+                    .with_context(|| format!("binding OAST HTTP {http_addr}"))?;
+                let dns_socket = tokio::net::UdpSocket::bind(&dns_addr).await
+                    .with_context(|| format!("binding OAST DNS {dns_addr}"))?;
+                println!("Fumbo OAST HTTP on {http_addr}, DNS on {dns_addr}");
+                match &domain {
+                    Some(d) => println!("Callbacks: http://<token>.{d}/ and DNS <token>.{d}. Point the domain A record and NS delegation at this host."),
+                    None => println!("Callbacks: http://{http_addr}/<token>/... Mint tokens with: fumbo oast token"),
+                }
+                let dns_state = state.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = oast::serve_dns(dns_socket, dns_state).await {
+                        eprintln!("OAST DNS error: {e:#}");
+                    }
+                });
+                oast::serve_http(http_listener, state).await
+            }
+            OastAction::Token { note } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                let token = oast::new_token(&state, &note)?;
+                println!("{token}");
+                println!("HTTP callback path: /{token}/...   DNS label: {token}.<your-oast-domain>");
+                Ok(())
+            }
+            OastAction::List { token, limit } => {
+                let store = Store::open(&cli.project)?;
+                for i in store.oast_interactions(token.as_deref(), limit)? {
+                    println!("#{} {} {} token={} from {} {}", i.id, i.ts, i.protocol, i.token, i.source_ip,
+                        i.detail.lines().next().unwrap_or(""));
+                }
+                Ok(())
+            }
+        },
+        Command::Report { format, out } => {
+            let store = Store::open(&cli.project)?;
+            let findings = store.findings(None, None, 10000)?;
+            let data = fumbo_core::phase3::report_data(store.scope()?.patterns, findings);
+            let text = match format.as_str() {
+                "json" => fumbo_core::phase3::report_json(&data),
+                "markdown" | "md" => fumbo_core::phase3::report_markdown(&data),
+                "html" => fumbo_core::phase3::report_html(&data),
+                other => return Err(anyhow::anyhow!("unknown report format {other}. Use html, json or markdown")),
+            };
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &text)?;
+                    println!("report with {} findings written to {}", data.total, path.display());
+                }
+                None => println!("{text}"),
+            }
+            Ok(())
+        }
+        Command::ImportApi { file, kind, base, send, budget, scope, insecure_upstream } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+            apply_scope_patterns(&state, &scope)?;
+            let text = std::fs::read_to_string(&file)
+                .with_context(|| format!("reading {}", file.display()))?;
+            let requests = fumbo_core::apispec::parse_api_spec(&text, &kind, base.as_deref())?;
+            let outcome = scanner3::import_api(&state, requests, send, budget).await?;
+            println!("imported {} API requests into the site map, sent {}, skipped {} (out of scope or over budget)",
+                outcome.imported, outcome.sent, outcome.skipped_out_of_scope);
+            for r in &outcome.requests {
+                println!("  {} {} params={:?}", r.method, r.url, r.params);
+            }
+            if send {
+                let passive = scanner::run_passive(&state, 5000)?;
+                println!("passive checks: {} new findings, {} total", passive.new_findings, passive.total_findings);
+            }
+            Ok(())
+        }
+        Command::Graphql { url, budget, scope, insecure_upstream } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+            apply_scope_patterns(&state, &scope)?;
+            let outcome = scanner3::graphql_check(&state, &url, budget).await?;
+            println!("graphql check sent {} requests, introspection={}, suggestions={}, types={:?}",
+                outcome.requests_sent, outcome.introspection, outcome.suggestions, outcome.types);
+            for f in &outcome.findings {
+                println!("[{}] {} - {}", f.severity, f.title, f.evidence);
+            }
+            Ok(())
+        }
+        Command::ParamMine { url, budget, delay_ms, scope, insecure_upstream } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+            apply_scope_patterns(&state, &scope)?;
+            let outcome = scanner3::param_mine(&state, &url, budget, delay_ms).await?;
+            println!("param mining sent {} requests, found {} candidates", outcome.requests_sent, outcome.found.len());
+            for f in &outcome.found {
+                println!("  {} {} status={:?} length={} history #{}", f.kind, f.name, f.status, f.length, f.history_id);
+            }
+            Ok(())
+        }
+        Command::Idor { url, cookie_a, cookie_b, budget, scope, insecure_upstream } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+            apply_scope_patterns(&state, &scope)?;
+            let outcome = scanner3::idor_compare(&state, &url, &cookie_a, &cookie_b, budget).await?;
+            println!("idor compare: A={:?} B={:?} anonymous={:?} similar={}",
+                outcome.status_a, outcome.status_b, outcome.status_none, outcome.similar);
+            match &outcome.finding {
+                Some(f) => println!("[{}|{}] {} - {}", f.severity, f.confidence, f.title, f.evidence),
+                None => println!("no IDOR hint. Confirm manually with object ids you do not own."),
+            }
+            Ok(())
+        }
+        Command::Poc { action } => {
+            let (html, out) = match action {
+                PocAction::Csrf { history_id, out } => {
+                    let store = Store::open(&cli.project)?;
+                    let entry = store.history_one(history_id)?
+                        .ok_or_else(|| anyhow::anyhow!("history id {history_id} not found"))?;
+                    (fumbo_core::phase3::csrf_poc(&entry), out)
+                }
+                PocAction::Frame { url, out } => (fumbo_core::phase3::frame_poc(&url), out),
+            };
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &html)?;
+                    println!("PoC written to {}", path.display());
+                }
+                None => println!("{html}"),
+            }
+            Ok(())
+        }
+        Command::Checks { action } => match action {
+            ChecksAction::Run { file, urls, budget, scope, insecure_upstream } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                apply_scope_patterns(&state, &scope)?;
+                let text = std::fs::read_to_string(&file)?;
+                let checks = fumbo_core::phase3::parse_custom_checks(&text)?;
+                let outcome = scanner3::run_custom_checks(&state, &checks, &urls, budget).await?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                Ok(())
+            }
+        },
+        Command::Filter { expr, limit } => {
+            let store = Store::open(&cli.project)?;
+            let entries = store.history(&HistoryFilter { limit: Some(limit), ..Default::default() })?;
+            let mut matched = 0;
+            for e in &entries {
+                if fumbo_core::phase3::filter_matches(&expr, e)? {
+                    matched += 1;
+                    println!("#{}\t{}\t{}://{}:{}{}\t{:?}", e.id, e.method, e.scheme, e.host, e.port, e.path, e.status);
+                }
+            }
+            println!("{matched} of {} entries match", entries.len());
+            Ok(())
+        }
+        Command::Jwt { token, wordlist } => {
+            let words = match &wordlist {
+                Some(path) => read_lines(path)?,
+                None => Vec::new(),
+            };
+            let issues = fumbo_core::phase3::jwt_checks(&token, &words)?;
+            if issues.is_empty() {
+                println!("no JWT issues found by offline checks (alg, expiry, weak secret dictionary)");
+            }
+            for issue in &issues {
+                println!("[{}] {} ({}) - {}", issue.severity, issue.title, issue.check_id, issue.evidence);
+            }
+            Ok(())
+        }
+        Command::Ws { action } => match action {
+            WsAction::List { history_id, limit } => {
+                let store = Store::open(&cli.project)?;
+                for f in store.ws_frames(history_id, limit)? {
+                    println!("#{} {} history #{} {} opcode={} len={} {}",
+                        f.id, f.ts, f.history_id, f.direction, f.opcode, f.length,
+                        f.payload.chars().take(120).collect::<String>());
+                }
+                Ok(())
+            }
+        },
+        Command::Dom { action } => match action {
+            DomAction::List { limit } => {
+                let store = Store::open(&cli.project)?;
+                for r in store.dom_reports(limit)? {
+                    println!("#{} {} {} sink={} source={} {}", r.id, r.ts, r.page_url, r.sink, r.source, r.detail);
+                }
+                Ok(())
+            }
+            DomAction::Snippet => {
+                println!("{}", include_str!("../assets/dom-snippet.js"));
+                Ok(())
+            }
+        },
         Command::Ai { action } => match action {
             AiAction::Config {
                 provider,
@@ -920,6 +1323,18 @@ async fn main() -> Result<()> {
                 let tree = state.store.lock().unwrap().sitemap_tree()?;
                 let prompt = ai::sitemap_prompt(&tree.to_string());
                 println!("--- redacted prompt that will be sent ---\n{prompt}\n--- AI reply ---");
+                let reply = ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await?;
+                println!("{reply}");
+                Ok(())
+            }
+            AiAction::HuntSuggest => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                state.store.lock().unwrap().sync_endpoints_from_history(&state.scope())?;
+                let issues = state.store.lock().unwrap().findings(None, None, 200)?;
+                let tree = state.store.lock().unwrap().sitemap_tree()?;
+                let prompt = ai::hunt_prompt(
+                    &serde_json::to_string(&issues)?, &tree.to_string());
+                println!("--- redacted prompt that will be sent ---\n{prompt}\n--- AI reply (suggestions only, nothing sent to targets) ---");
                 let reply = ai::chat(&ai::load_config(), ai::SYSTEM_PROMPT, &prompt).await?;
                 println!("{reply}");
                 Ok(())

@@ -123,6 +123,7 @@ pub struct Exchange {
     pub upstream: Option<Conn>,
     pub keep_alive: bool,
     pub is_upgrade: bool,
+    pub history_id: i64,
 }
 
 fn simple_response(status: u16, text: &str) -> HttpMessage {
@@ -155,6 +156,7 @@ pub async fn exchange(
             upstream: None,
             keep_alive: false,
             is_upgrade: false,
+            history_id: 0,
         });
     }
 
@@ -166,6 +168,7 @@ pub async fn exchange(
                     upstream: None,
                     keep_alive: !close_after,
                     is_upgrade: false,
+                    history_id: 0,
                 });
             }
             InterceptDecision::Forward(Some(edited)) => {
@@ -234,22 +237,25 @@ pub async fn exchange(
                 upstream: None,
                 keep_alive: !close_after,
                 is_upgrade: false,
+                history_id: 0,
             });
         }
     };
+    let mut history_id = 0;
     if in_scope {
         let rules = state.rules();
         fumbo_core::apply_rules(&mut resp, &rules, "response");
         let note = if is_upgrade { "websocket upgrade" } else { "" };
-        let _ = state.store.lock().unwrap().add_history(
+        history_id = state.store.lock().unwrap().add_history(
             "proxy", scheme, host, port, &req, Some(&resp), duration_ms, note,
-        );
+        ).unwrap_or(0);
     }
     Ok(Exchange {
         response: resp,
         upstream,
         keep_alive: !close_after,
         is_upgrade,
+        history_id,
     })
 }
 
@@ -266,10 +272,11 @@ async fn forward_one(
     let mut result = exchange(state, scheme, host, port, req).await?;
     conn.write_all(&result.response.to_bytes()).await?;
     if result.is_upgrade && result.response.status() == Some(101) {
-        // WebSocket pass-through after the handshake. Frame-level intercept
-        // is on the roadmap; the handshake is in history.
+        // WebSocket frame capture after the handshake: frames are parsed,
+        // recorded, optionally edited by websocket match/replace rules,
+        // and forwarded. Handshake is in history as result.history_id.
         if let Some(upstream) = result.upstream.as_mut() {
-            tunnel_with_leftovers(conn, upstream).await;
+            ws_pump(conn, upstream, state, result.history_id).await;
         }
         return Ok(false);
     }
@@ -394,17 +401,6 @@ async fn tunnel(a: Conn, b: Conn) {
     let _ = tokio::io::copy_bidirectional(&mut a_stream, &mut b_stream).await;
 }
 
-async fn tunnel_with_leftovers(client: &mut Conn, upstream: &mut Conn) {
-    let client_left = client.leftover();
-    let upstream_left = upstream.leftover();
-    if !client_left.is_empty() {
-        let _ = upstream.stream.write_all(&client_left).await;
-    }
-    if !upstream_left.is_empty() {
-        let _ = client.stream.write_all(&upstream_left).await;
-    }
-    let _ = tokio::io::copy_bidirectional(&mut client.stream, &mut upstream.stream).await;
-}
 
 async fn serve_ca_page(conn: &mut Conn, state: &Arc<AppState>) -> Result<()> {
     let body = format!(
@@ -417,4 +413,155 @@ async fn serve_ca_page(conn: &mut Conn, state: &Arc<AppState>) -> Result<()> {
         body
     );
     conn.write_all(resp.as_bytes()).await
+}
+
+// ------------------------------------------------------------ WebSocket frames
+
+/// Parse one WebSocket frame from the front of `buf`.
+/// Returns (fin, opcode, unmasked payload, bytes consumed).
+pub fn parse_ws_frame(buf: &[u8]) -> Option<(bool, u8, Vec<u8>, usize)> {
+    if buf.len() < 2 {
+        return None;
+    }
+    let fin = buf[0] & 0x80 != 0;
+    let opcode = buf[0] & 0x0f;
+    let masked = buf[1] & 0x80 != 0;
+    let mut len = (buf[1] & 0x7f) as usize;
+    let mut pos = 2;
+    if len == 126 {
+        if buf.len() < pos + 2 { return None; }
+        len = u16::from_be_bytes([buf[pos], buf[pos + 1]]) as usize;
+        pos += 2;
+    } else if len == 127 {
+        if buf.len() < pos + 8 { return None; }
+        len = u64::from_be_bytes(buf[pos..pos + 8].try_into().ok()?) as usize;
+        pos += 8;
+    }
+    if len > 16 * 1024 * 1024 {
+        return None;
+    }
+    let mask = if masked {
+        if buf.len() < pos + 4 { return None; }
+        let m = [buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]];
+        pos += 4;
+        Some(m)
+    } else {
+        None
+    };
+    if buf.len() < pos + len {
+        return None;
+    }
+    let mut payload = buf[pos..pos + len].to_vec();
+    if let Some(mask) = mask {
+        for (i, byte) in payload.iter_mut().enumerate() {
+            *byte ^= mask[i % 4];
+        }
+    }
+    Some((fin, opcode, payload, pos + len))
+}
+
+pub fn encode_ws_frame(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
+    let mut out = vec![0x80 | opcode];
+    let mask_bit = if masked { 0x80 } else { 0 };
+    if payload.len() < 126 {
+        out.push(mask_bit | payload.len() as u8);
+    } else if payload.len() <= 0xffff {
+        out.push(mask_bit | 126);
+        out.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+    } else {
+        out.push(mask_bit | 127);
+        out.extend_from_slice(&(payload.len() as u64).to_be_bytes());
+    }
+    if masked {
+        let mask = [0x46u8, 0x75, 0x6d, 0x62]; // "Fumb"
+        out.extend_from_slice(&mask);
+        out.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+    } else {
+        out.extend_from_slice(payload);
+    }
+    out
+}
+
+async fn ws_pump(client: &mut Conn, upstream: &mut Conn, state: &Arc<AppState>, history_id: i64) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut client_buf: Vec<u8> = client.leftover();
+    let mut upstream_buf: Vec<u8> = upstream.leftover();
+    let mut client_chunk = [0u8; 16384];
+    let mut upstream_chunk = [0u8; 16384];
+    loop {
+        // Drain complete frames first.
+        let mut progressed = true;
+        while progressed {
+            progressed = false;
+            if let Some((_fin, opcode, payload, consumed)) = parse_ws_frame(&client_buf) {
+                client_buf.drain(..consumed);
+                progressed = true;
+                let mut final_payload = payload.clone();
+                // Websocket match/replace rules edit client text frames.
+                if opcode == 1 {
+                    let mut text = String::from_utf8_lossy(&payload).into_owned();
+                    for rule in state.rules().iter().filter(|r| r.enabled && r.target == "websocket") {
+                        if let Ok(re) = regex::Regex::new(&rule.pattern) {
+                            text = re.replace_all(&text, rule.replacement.as_str()).into_owned();
+                        }
+                    }
+                    final_payload = text.into_bytes();
+                }
+                let _ = state.store.lock().unwrap()
+                    .ws_add_frame(history_id, "client", opcode as i64, &final_payload);
+                let frame = encode_ws_frame(opcode, &final_payload, true);
+                if upstream.stream.write_all(&frame).await.is_err() {
+                    return;
+                }
+            }
+            if let Some((_fin, opcode, payload, consumed)) = parse_ws_frame(&upstream_buf) {
+                upstream_buf.drain(..consumed);
+                progressed = true;
+                let _ = state.store.lock().unwrap()
+                    .ws_add_frame(history_id, "server", opcode as i64, &payload);
+                let frame = encode_ws_frame(opcode, &payload, false);
+                if client.stream.write_all(&frame).await.is_err() {
+                    return;
+                }
+            }
+        }
+        tokio::select! {
+            read = client.stream.read(&mut client_chunk) => {
+                match read {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => client_buf.extend_from_slice(&client_chunk[..n]),
+                }
+            }
+            read = upstream.stream.read(&mut upstream_chunk) => {
+                match read {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => upstream_buf.extend_from_slice(&upstream_chunk[..n]),
+                }
+            }
+        }
+        if client_buf.len() > 32 * 1024 * 1024 || upstream_buf.len() > 32 * 1024 * 1024 {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod ws_tests {
+    use super::*;
+
+    #[test]
+    fn ws_frame_roundtrip() {
+        let frame = encode_ws_frame(1, b"hello fumbo", true);
+        let (fin, opcode, payload, consumed) = parse_ws_frame(&frame).unwrap();
+        assert!(fin);
+        assert_eq!(opcode, 1);
+        assert_eq!(payload, b"hello fumbo");
+        assert_eq!(consumed, frame.len());
+        let big = vec![b'x'; 300];
+        let frame = encode_ws_frame(2, &big, false);
+        let (_, opcode, payload, _) = parse_ws_frame(&frame).unwrap();
+        assert_eq!(opcode, 2);
+        assert_eq!(payload.len(), 300);
+        assert!(parse_ws_frame(&frame[..5]).is_none());
+    }
 }

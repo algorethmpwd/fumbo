@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Fumbo DOM Reporter",
+  "version": "0.1.0",
+  "description": "Reports DOM XSS sink/source flows to your local Fumbo instance. Only use on sites you are authorized to test.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:8090/*"],
+  "action": { "default_title": "Fumbo DOM Reporter", "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}
