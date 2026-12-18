@@ -3,6 +3,7 @@ pub const INDEX_HTML: &str = r#"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Fumbo</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%237fd4ff'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23ff8c42' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23ff8c42' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   body { background:#101418; color:#d7dee8; font-family:ui-monospace,Menlo,Consolas,monospace; margin:0; }
   header { background:#161c24; padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
