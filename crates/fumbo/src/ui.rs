@@ -2,6 +2,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#222022">
 <title>Fumbo</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222022'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23c3d809'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23c3d809' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23c3d809' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -42,10 +43,13 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #menubar{display:flex;align-items:center;gap:2px;background:#222022;color:#ececec;border-bottom:2px solid #c3d809;padding:0 0 0 10px;height:40px;flex:none;position:relative;z-index:40;-webkit-app-region:drag}
   #menubar button{-webkit-app-region:no-drag}
   #menubar .menu>button{color:#ececec}
-  #wincontrols{display:flex;margin-left:10px;align-self:stretch}
+  #wincontrols{display:none;margin-left:10px;align-self:stretch}
   #wincontrols button{background:none;border:0;border-radius:0;color:#ececec;width:46px;min-height:0;font-size:13px}
   #wincontrols button:hover{background:#383438}
   #wincontrols button.close:hover{background:#c42b1c;color:#fff}
+  body.frameless #wincontrols{display:flex}
+  .rz{position:fixed;z-index:90;display:none} body.frameless .rz{display:block}
+  .rz.e{right:0;top:0;width:6px;height:100%;cursor:ew-resize} .rz.s{left:0;bottom:0;height:6px;width:100%;cursor:ns-resize} .rz.se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize} .rz.w{left:0;top:0;width:6px;height:100%;cursor:ew-resize}
   #menubar .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;margin-right:14px;color:#fff;letter-spacing:.2px}
   #menubar .brand em{font-style:normal;color:#c3d809}
   #menubar .brand svg{display:block}
@@ -103,8 +107,8 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #statusbar .dot.off{background:var(--faint)}
   #statusbar .right{margin-left:auto;display:flex;gap:16px}
   #updatebtn{display:none;background:var(--accent,#c3d809);color:var(--on-accent,#222022);border:0;border-radius:3px;padding:2px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
-  #updatepanel,#whatsnew{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
-  #updatepanel h3,#whatsnew h3{margin:0 0 8px;font-size:14px}
+  #updatepanel,#whatsnew,#donatepanel,#capanel,#scopepanel{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #updatepanel h3,#whatsnew h3,#donatepanel h3,#capanel h3,#scopepanel h3{margin:0 0 8px;font-size:14px}
   #updatepanel pre,#whatsnew pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
   /* labs */
   .labgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:12px}
@@ -118,6 +122,15 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   .scorebar{height:8px;background:var(--panel3);border-radius:4px;overflow:hidden;margin:8px 0 4px}
   .scorebar i{display:block;height:100%;background:var(--accent)}
   .labactions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .setwrap{padding:12px;display:flex;flex-direction:column;gap:12px;max-width:860px}
+  .setcard{background:var(--panel);border:1px solid var(--border2);border-radius:6px;padding:12px 14px}
+  .setcard h3{margin:0 0 8px;font-size:14px}
+  .setrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .setrow label{width:110px;color:var(--muted);font-size:12px}
+  .setrow input,.setrow select{flex:1;min-width:180px}
+  details.help{color:var(--muted);font-size:12px;margin-top:6px}
+  details.help summary{cursor:pointer;color:var(--faint)}
+  table.mini{border-collapse:collapse;width:100%} table.mini td,table.mini th{border-bottom:1px solid var(--border2);padding:4px 6px;text-align:left;font-size:12px}
   .labhead{padding:14px 14px 0}.labhead h3{margin:0;font-size:16px}.labhead p{color:var(--muted);margin:4px 0 0}
   /* tables */
   table{width:100%;border-collapse:collapse;font-size:12px}
@@ -234,12 +247,17 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   <div class="menu"><button data-menu>Help</button><div class="dropdown">
     <button onclick="toast('Ctrl+R Repeater - Ctrl+Enter Send - / Search - 1-9 tools - right-click a history row for actions')">Keyboard shortcuts</button>
     <button onclick="gotoTab('more')">Academy lessons</button>
+    <button onclick="togglePanel('capanel')">CA setup wizard</button>
+    <button onclick="togglePanel('donatepanel')">Donate</button>
     <button onclick="toast('Fumbo: free intercepting proxy and scanner. Scope is enforced before any socket opens.')">About Fumbo</button>
   </div></div>
   <span class="right"><span id="menu-scope"></span><span id="menu-version"></span></span>
-  <span id="wincontrols"><button title="Minimize (use the window controls)" onclick="toast('Fumbo runs hidden in the background; close the window to stop it')">&#8211;</button><button title="Maximize" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">&#9634;</button><button class="close" title="Close Fumbo" onclick="window.close()">&#10005;</button></span>
+  <span id="wincontrols"><button title="Minimize" onclick="winCtl('min')">&#8211;</button><button title="Maximize / restore" onclick="winCtl('max')">&#9634;</button><button class="close" title="Close Fumbo" onclick="winCtl('close')">&#10005;</button></span>
 </div>
 <div id="toolbar">
+  <button id="scopebtn" class="primary tbtn" onclick="togglePanel('scopepanel')" title="Add or remove scope hosts">Scope</button>
+  <input id="scopeadd" placeholder="add host e.g. *.example.com" size="24" spellcheck="false" onkeydown="if(event.key==='Enter')addScope()">
+  <button onclick="addScope()">Add</button>
   <span id="scope"></span><span class="sep"></span>
   <input id="seed" placeholder="seed URL or host" size="30" spellcheck="false">
   <button id="crawl" class="primary tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>Crawl + passive</button>
@@ -255,6 +273,8 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
     <option>low</option><option>info</option>
   </select>
   <button id="refresh" class="tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg>Refresh</button>
+  <button class="tbtn" onclick="togglePanel('capanel')">CA setup</button>
+  <button class="tbtn" onclick="togglePanel('donatepanel')" style="color:var(--accent);font-weight:700">Donate</button>
   <span id="statusline" role="status" aria-live="polite"></span>
 </div>
 <div id="work">
@@ -272,6 +292,34 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 </main>
 </div>
 </div>
+
+<div id="scopepanel"><h3>Scope</h3>
+<p id="scopewarn" style="color:var(--warn)"></p>
+<div id="scopelist"></div>
+<div class="setrow"><input id="scopeadd2" placeholder="host or *.example.com" onkeydown="if(event.key==='Enter')addScope('scopeadd2')"><button class="primary" onclick="addScope('scopeadd2')">Add to scope</button></div>
+<p class="muted">Saved in the project. Active tools refuse anything outside scope.
+Wildcard <code>*.example.com</code> covers subdomains. Only test what you own or may test.</p>
+<button onclick="togglePanel('scopepanel')">Close</button></div>
+<div id="donatepanel"><h3>Donate - keep Fumbo free</h3>
+<p>Fumbo is free and open source. Support Sam:</p>
+<div class="setrow"><b style="width:110px">M-Pesa Till</b><code>4402875</code><button onclick="copyText('4402875')">Copy</button></div>
+<div class="setrow"><b style="width:110px">BTC</b><code style="word-break:break-all">15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk</code><button onclick="copyText('15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk')">Copy</button></div>
+<div class="setrow"><b style="width:110px">USDT TRC20</b><code style="word-break:break-all">TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs</code><button onclick="copyText('TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs')">Copy</button></div>
+<div class="setrow"><b style="width:110px">USDT ERC20</b><code style="word-break:break-all">0x8c0b61567ab141f129fa114d0d74951b37290ac1</code><button onclick="copyText('0x8c0b61567ab141f129fa114d0d74951b37290ac1')">Copy</button></div>
+<div class="setrow"><b style="width:110px">USDT BEP20</b><code style="word-break:break-all">0x8c0b61567ab141f129fa114d0d74951b37290ac1</code><button onclick="copyText('0x8c0b61567ab141f129fa114d0d74951b37290ac1')">Copy</button></div>
+<img alt="BTC QR" width="140" src="/api/qr?text=bitcoin:15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk">
+<p class="muted">Check the network before sending crypto. Transfers cannot be reversed.</p>
+<button onclick="togglePanel('donatepanel')">Close</button></div>
+<div id="capanel"><h3>CA setup wizard</h3>
+<ol>
+<li>Proxy: <code>127.0.0.1:8080</code> (HTTP). Recommended: FoxyProxy extension, profile <b>Fumbo</b>, pattern <code>*</code> or your scope hosts, proxy 127.0.0.1:8080.</li>
+<li>Download CA: <a href="/ca.pem">ca.pem</a> or browse <code>http://fumbo.local/ca.pem</code> through the proxy.</li>
+<li>Install it as a trusted root: Chrome/Edge Settings, Privacy, Security, Manage certificates, Trusted Root. Firefox Settings, Privacy, View Certificates, Authorities, Import, trust for websites. Windows certmgr.msc Trusted Root. macOS Keychain Access, System, Always Trust. Android Settings, Security, Install certificate (CA). iOS install profile, then Settings, General, About, Certificate Trust Settings, enable.</li>
+<li>Verify: open an HTTPS site in scope, it must appear in Proxy / History with no warning.</li>
+</ol>
+<details class="help"><summary>Cert warning?</summary>CA not trusted in that browser (Firefox has its own store), wrong proxy port, or site uses pinning. Re-import ca.pem, restart browser, check FoxyProxy profile is on.</details>
+<p><a href="https://algorethmpwd.github.io/fumbo/#docs" target="_blank">Full CA docs</a></p>
+<button onclick="togglePanel('capanel')">Close</button></div>
 <div id="statusbar">
   <span id="sb-proxy"><span class="dot"></span>Proxy 127.0.0.1:8080</span>
   <span id="sb-scope">Scope: -</span>
@@ -289,7 +337,24 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <div id="ctxmenu"></div>
 <div id="toasts"></div>
 
+<div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div><div class="rz s" data-rz="s"></div><div class="rz se" data-rz="se"></div>
 <script>
+// One title bar only: the dark menu bar IS the title bar inside the
+// native frameless window (?frameless=1, set by fumbo-desktop).
+// In a plain browser / Chrome app window the native bar is the only
+// one and the in-page window controls stay hidden.
+if (new URLSearchParams(location.search).get('frameless') === '1') document.body.classList.add('frameless');
+function winCtl(a){ if (window.ipc) window.ipc.postMessage(a); }
+document.getElementById('menubar').addEventListener('mousedown', e => {
+  if (!document.body.classList.contains('frameless')) return;
+  if (e.target.closest('button,a,input,select,.dropdown')) return;
+  winCtl('drag');
+});
+document.getElementById('menubar').addEventListener('dblclick', e => {
+  if (e.target.closest('button,a,input,select')) return;
+  winCtl('max');
+});
+document.querySelectorAll('.rz').forEach(el => el.addEventListener('mousedown', e => { e.preventDefault(); winCtl('resize:' + el.dataset.rz); }));
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
 const ALL_TABS = ['dashboard','history','sitemap','repeater','intruder','issues','collaborator','decoder','comparer','sequencer','organizer','hunt','labs','scoreboard','graph','phone','bounty','more','intercept','api','report','logger','search'];
@@ -409,6 +474,9 @@ function updateStatusbar(st, histCount, issueCount, oastCount){
   document.getElementById('sb-version').textContent = 'Fumbo ' + (st.version || '');
   document.getElementById('menu-version').textContent = 'v' + (st.version || '');
   document.getElementById('menu-scope').textContent = scope;
+  currentScope = st.scope || [];
+  renderScope();
+  if (!currentScope.length && !window.__scopeWarned) { window.__scopeWarned = true; togglePanel('scopepanel'); }
 }
 
 function colorHttp(text){
@@ -532,11 +600,15 @@ function treeHtml(node){
 }
 async function loadSitemap(){
   const data = await (await fetch('/api/sitemap')).json();
-  if (!data.hosts.length) { list.innerHTML = '<div class="empty">No site map. Crawl a seed or proxy traffic.</div>'; return; }
-  list.innerHTML = '<div class="tree">' + data.hosts.map(h =>
+  const scopeBox = '<div class="tree"><h3>Scope</h3><div id="scopelist"></div>' +
+    '<div class="setrow"><input id="scopeadd2" placeholder="host or *.example.com" onkeydown="if(event.key===\'Enter\')addScope(\'scopeadd2\')"><button class="primary" onclick="addScope(\'scopeadd2\')">Add</button></div>' +
+    (currentScope.length ? '' : '<p style="color:var(--warn)">Scope empty: active tools refuse everything.</p>') + '</div>';
+  if (!data.hosts.length) { list.innerHTML = scopeBox + '<div class="empty">No site map. Crawl a seed or proxy traffic.</div>'; renderScope(); return; }
+  list.innerHTML = scopeBox + '<div class="tree">' + data.hosts.map(h =>
     `<div><span class="host">${esc(h.host)}</span> ${h.endpoint_count} endpoints ${h.in_scope ? '' : '<span class="oos">out of scope</span>'}${treeHtml(h.tree)}</div>`
   ).join('') + '</div>';
-  detail.innerHTML = '<h3>Site map</h3><p>Hosts, paths, methods, parameters and statuses from crawl plus history.</p><button onclick="aiSitemap()">AI suggest tests from site map (BYOK)</button><pre id="aiout"></pre>';
+  renderScope();
+  detail.innerHTML = '<h3>Target</h3><p>Scope left, site map below.</p><button onclick="aiSitemap()">AI suggest tests from site map (BYOK)</button><pre id="aiout"></pre>';
 }
 async function loadIssues(all){
   const sev = document.getElementById('severity').value;
@@ -754,7 +826,7 @@ function loadIntruder(){
     <h4>Payloads (one per line)</h4><textarea id="int-payloads" rows="6">${esc(r.payloads)}</textarea><br>
     <button class="primary" onclick="intStart()">Start attack</button> <span id="int-status"></span>
     <div id="int-results">${intResultsHtml(r.results)}</div></div>`;
-  detail.innerHTML = '<h3>Intruder</h3><p>Sniper: one position at a time. Battering Ram: same payload everywhere. Pitchfork: payload lists in step. Cluster Bomb: every combination.</p>';
+  detail.innerHTML = '<h3>Intruder</h3><p>Mark positions, pick mode, attack.</p><details class=help><summary>Modes</summary>Sniper one at a time. Battering Ram same everywhere. Pitchfork in step. Cluster Bomb all combos.</details>';
 }
 function intResultsHtml(results){
   if (!results.length) return '<p>No results yet.</p>';
@@ -801,7 +873,7 @@ async function loadCollaborator(){
     <table><thead><tr><th>#</th><th>Protocol</th><th>Token</th><th>From</th><th>Detail</th></tr></thead><tbody>
     ${data.interactions.map(i => `<tr><td>${i.id}</td><td>${esc(i.protocol)}</td><td>${esc(i.token)}</td><td>${esc(i.source_ip)}</td><td>${esc(String(i.detail).split('\n')[0])}</td></tr>`).join('')}
     </tbody></table></div>`;
-  detail.innerHTML = '<h3>Collaborator</h3><p>Also called OAST. HTTP, DNS and SMTP callbacks are recorded with token, source and detail. Scanner SSRF and XXE checks use this automatically.</p>';
+  detail.innerHTML = '<h3>Collaborator</h3><p>Callback server (OAST).</p><details class=help><summary>Help</summary>HTTP, DNS, SMTP callbacks with token and source. SSRF/XXE checks use it automatically.</details>';
 }
 function collabPayloadHtml(d){
   return `<p>Payload URL (copy into the target):<br><input id="collab-url" value="${esc(d.payload_url)}" size="60" readonly>
@@ -830,7 +902,7 @@ function loadDecoder(){
     <button class="primary" onclick="decRun()">Decode / encode</button>
     <button class="off" onclick="document.getElementById('dec-input').value=document.getElementById('dec-output').value">Output to input</button>
     <h4>Output</h4><textarea id="dec-output" rows="6" readonly></textarea></div>`;
-  detail.innerHTML = '<h3>Decoder</h3><p>Chain operations with Output to input, like Burp Decoder.</p>';
+  detail.innerHTML = '<h3>Decoder</h3><p>Encode / decode, chainable.</p>';
 }
 async function decRun(){
   const res = await fetch('/api/decoder', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -844,7 +916,7 @@ function loadComparer(){
     <div class="pane"><h4>Right</h4><textarea id="cmp-right" rows="12"></textarea></div></div>
     <button onclick="cmpRun()">Compare</button>
     <h4>Diff (- left only, + right only)</h4><pre id="cmp-out"></pre></div>`;
-  detail.innerHTML = '<h3>Comparer</h3><p>Paste two responses to spot what changed between users, payloads or sessions.</p>';
+  detail.innerHTML = '<h3>Comparer</h3><p>Diff two responses.</p>';
 }
 async function cmpRun(){
   const res = await fetch('/api/comparer', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -858,7 +930,7 @@ function loadSequencer(){
     <textarea id="seq-input" rows="12" placeholder="one session token or reset code per line"></textarea><br>
     <button onclick="seqRun()">Analyse randomness</button>
     <h4>Analysis</h4><pre id="seq-out"></pre></div>`;
-  detail.innerHTML = '<h3>Sequencer</h3><p>Entropy, charset, duplicates and FIPS-style bit tests on your token samples.</p>';
+  detail.innerHTML = '<h3>Sequencer</h3><p>Token randomness tests.</p>';
 }
 async function seqRun(){
   const res = await fetch('/api/sequencer', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -934,7 +1006,7 @@ async function loadLogger(){
     data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.source)}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${e.duration_ms}</td></tr>`).join('') +
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
-  detail.innerHTML = '<h3>Logger</h3><p>All tool traffic with source tags: proxy, crawler, scanner-active, repeater, intruder, session, browser-crawl and imports.</p>';
+  detail.innerHTML = '<h3>Logger</h3><p>All tool traffic, tagged by source.</p>';
 }
 async function loadSearch(){
   const saved = await (await fetch('/api/searches')).json();
@@ -944,7 +1016,7 @@ async function loadSearch(){
     <button onclick="saveSearch()">Save search</button>
     <p>Saved: ${saved.map(x => esc(x.name) + ' (' + esc(x.query) + ')').join(', ') || 'none'}</p>
     <div id="searchout"></div></div>`;
-  detail.innerHTML = '<h3>Search</h3><p>One query across captured traffic, findings and the site map, with match context.</p>';
+  detail.innerHTML = '<h3>Search</h3><p>Traffic, findings, site map.</p>';
 }
 async function runSearch(){
   const q = document.getElementById('locatorq').value;
@@ -1285,7 +1357,7 @@ async function loadGraph(){
       (n.issue_id ? `<p><button onclick="gotoTab('issues');setTimeout(() => showIssue(${n.issue_id}), 60)">Open issue #${n.issue_id}</button> ` +
         `<button class="off" onclick="gotoTab('bounty');setTimeout(() => { const sel = document.getElementById('bounty-issue'); if (sel) { sel.value = '${n.issue_id}'; genBounty(); } }, 80)">Write bounty report</button></p>` : '');
   });
-  detail.innerHTML = '<h3>Attack graph</h3><p>Hosts to pages to params to findings, severity colored. Export: fumbo graph --out graph.json</p>';
+  detail.innerHTML = '<h3>Attack graph</h3><p>Click a node for detail.</p>';
 }
 
 function graphPng(){
@@ -1363,8 +1435,51 @@ async function markFp(id){
   load();
 }
 
+
+let currentScope = [];
+function togglePanel(id){
+  const el = document.getElementById(id);
+  const show = el.style.display !== 'block';
+  ['donatepanel','capanel','scopepanel'].forEach(x => document.getElementById(x).style.display = 'none');
+  el.style.display = show ? 'block' : 'none';
+  if (show && id === 'scopepanel') renderScope();
+}
+function copyText(t){ navigator.clipboard.writeText(t).then(() => toast('copied')); }
+async function refreshScope(){
+  const d = await (await fetch('/api/scope')).json();
+  currentScope = d.scope || [];
+  renderScope();
+}
+function renderScope(){
+  const warn = document.getElementById('scopewarn');
+  if (warn) warn.textContent = currentScope.length ? '' : 'Scope is empty: active tools will refuse everything. Add a host first.';
+  const list = document.getElementById('scopelist');
+  if (list) list.innerHTML = currentScope.length
+    ? currentScope.map(h => '<div class="setrow"><code>' + esc(h) + '</code><button class="off" onclick="removeScope(\'' + esc(h) + '\')">Remove</button></div>').join('')
+    : '<p class="muted">No scope hosts yet.</p>';
+  const btn = document.getElementById('scopebtn');
+  if (btn) btn.textContent = currentScope.length ? 'Scope (' + currentScope.length + ')' : 'Scope: add host';
+}
+async function saveScope(){
+  const d = await (await fetch('/api/scope', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scope: currentScope})})).json();
+  currentScope = d.scope || currentScope;
+  renderScope(); load();
+}
+async function addScope(inputId){
+  const el = document.getElementById(inputId || 'scopeadd');
+  let host = el.value.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+  if (!host) { togglePanel('scopepanel'); return; }
+  if (!currentScope.includes(host)) currentScope.push(host);
+  el.value = '';
+  await saveScope();
+  toast('scope: ' + currentScope.join(', '));
+}
+async function removeScope(host){
+  currentScope = currentScope.filter(h => h !== host);
+  await saveScope();
+}
 async function loadMore(){
-  const [plugins, profiles, schedules, tls, ws, academy, analysis] = await Promise.all([
+  const [plugins, profiles, schedules, tls, ws, academy, analysis, aicfg] = await Promise.all([
     fetch('/api/plugins').then(r => r.json()),
     fetch('/api/profiles').then(r => r.json()),
     fetch('/api/schedules').then(r => r.json()),
@@ -1372,47 +1487,99 @@ async function loadMore(){
     fetch('/api/ws/pending').then(r => r.json()),
     fetch('/api/academy').then(r => r.json()),
     fetch('/api/analysis').then(r => r.json()),
+    fetch('/api/ai/config').then(r => r.json()).catch(() => ({})),
   ]);
   const reg = (plugins.registry && plugins.registry.plugins) || [];
-  let html = '<div class="tree"><h3>BYOK local AI (Ollama / LM Studio)</h3>' +
-    '<p>Local models first: no key, no data leaves this machine, Fumbo works fully with no AI at all. Cloud BYOK keys live in the OS keyring or env, never in the project.</p>' +
-    '<button onclick="detectAi()">Detect local AI</button> <span id="ai-status"></span><div id="ai-models"></div></div>';
-  html += '<div class="tree"><h3>Plugin store (static registry, checksum pinned)</h3>' +
-    '<p>' + esc(plugins.warning || '') + '</p>' +
-    reg.map(p => `<div>${esc(p.name)} ${esc(p.version)} hooks=${esc((p.hooks || []).join(','))} sha256=${esc((p.sha256 || 'unpinned').slice(0, 16))}... ${esc(p.description)} <button onclick="pluginInstall('${esc(p.name)}')">Install / update</button> <button class="off" onclick="pluginRemove('${esc(p.name)}')">Remove</button></div>`).join('') +
-    '<p>Installed: ' + (plugins.installed.map(p => esc(p.name)).join(', ') || 'none') + '</p></div>';
-  html += '<div class="tree"><h3>Scan profiles and schedules</h3>' +
-    profiles.profiles.map(p => `<div>${esc(p.name)} budget=${p.budget} checks=${esc(p.checks.join(','))} - ${esc(p.description)}</div>`).join('') +
-    '<input id="profileseed" placeholder="seed URL for profile run" size="36"> <button onclick="runProfile()">Run quick profile</button>' +
-    '<p>Schedules: ' + (schedules.schedules.map(s => '#' + s.id + ' ' + esc(s.name) + ' ' + esc(s.cron) + ' ' + esc(s.profile)).join('; ') || 'none') + '</p>' +
-    '<p>CI export: <a  href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> - <a  href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></p></div>';
-  html += '<div class="tree"><h3>Updates</h3>' +
-    '<p>Opt-in only, never silent. Check reads the release feed; Install downloads the installer, verifies its SHA-256, then launches it.</p>' +
-    '<input id="updatefeed" placeholder="update feed URL (blank = GitHub releases)" size="52"> ' +
-    '<button onclick="updateCheck()">Check for updates</button> ' +
-    '<button onclick="updateInstall()">Download + verify + install</button></div>';
-  html += '<div class="tree"><h3>Browser, TLS, upstream</h3>' +
-    '<button onclick="launchBrowser()">Launch isolated browser via Fumbo proxy</button>' +
-    '<p>TLS versions ' + esc(tls.versions || 'both') + ', ALPN ' + esc((tls.alpn || []).join(',')) +
-    ', upstream ' + esc(tls.upstream_proxy || '(none)') + ', client cert ' + esc(tls.client_cert_pem ? 'set' : 'none') + '</p>' +
-    '<input id="upstream" placeholder="upstream http://host:port or socks5://host:port" size="44" value="' + esc(tls.upstream_proxy || '') + '"> <button onclick="saveUpstream()">Save upstream</button></div>';
-  html += '<div class="tree"><h3>WebSocket hold-and-edit</h3><p>Hold is ' + (ws.hold ? 'ON' : 'off') +
-    ', ' + ws.pending.length + ' frame(s) held.</p>' +
+  const prov = aicfg.provider || 'openai-compatible';
+  const sel = v => prov === v ? ' selected' : '';
+  let html = '<div class="setwrap">';
+  // AI
+  html += '<section class="setcard"><h3>AI (bring your own key)</h3>' +
+    '<div class="setrow"><label>Provider</label><select id="ai-provider" onchange="aiPreset()">' +
+    '<option value="openai-compatible"' + sel('openai-compatible') + '>OpenAI-compatible</option>' +
+    '<option value="anthropic"' + sel('anthropic') + '>Anthropic</option>' +
+    '<option value="gemini"' + sel('gemini') + '>Gemini</option>' +
+    '<option value="ollama"' + sel('ollama') + '>Ollama (local)</option>' +
+    '<option value="lmstudio"' + sel('lmstudio') + '>LM Studio (local)</option></select></div>' +
+    '<div class="setrow"><label>Model</label><input id="ai-model" placeholder="e.g. gpt-4o-mini, claude-sonnet-4-5, llama3.1" value="' + esc(aicfg.model || '') + '"></div>' +
+    '<div class="setrow"><label>Base URL</label><input id="ai-base" value="' + esc(aicfg.base_url || '') + '"></div>' +
+    '<div class="setrow"><label>API key</label><input id="ai-key" type="password" autocomplete="off" placeholder="' + (aicfg.has_key ? 'saved in OS keyring - type to replace' : 'paste key, stored in OS keyring only') + '"></div>' +
+    '<div class="setrow"><button class="primary" onclick="saveAi()">Save</button>' +
+    '<button onclick="testAi()">Test connection</button>' +
+    '<button class="off" onclick="detectAi()">Detect local AI</button><span id="ai-status">' + esc(aicfg.key_status || '') + '</span></div>' +
+    '<div id="ai-models"></div>' +
+    '<details class="help"><summary>How AI is used</summary>Triage, suggest, hunt proposals. Secrets redacted before sending. Local providers send nothing out. Fumbo works with no AI.</details>' +
+    '<div class="setrow" style="margin-top:10px"><input id="ai-cmd" placeholder="Ask AI: list issues / triage issue 3 / propose scan of https://host" onkeydown="if(event.key===\'Enter\')aiCommand()">' +
+    '<button class="primary" onclick="aiCommand()">Ask</button></div><pre id="ai-cmd-out"></pre></section>';
+  // Plugins
+  html += '<section class="setcard"><h3>Plugins</h3><table class="mini"><tr><th>Name</th><th>Version</th><th></th></tr>' +
+    reg.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.version) + '</td><td><button onclick="pluginInstall(\'' + esc(p.name) + '\')">Install</button> <button class="off" onclick="pluginRemove(\'' + esc(p.name) + '\')">Remove</button></td></tr>').join('') +
+    '</table><p>Installed: ' + (plugins.installed.map(p => esc(p.name)).join(', ') || 'none') + '</p>' +
+    '<details class="help"><summary>Help</summary>Signed registry, checksum pinned. ' + esc(plugins.warning || '') + '</details></section>';
+  // Profiles
+  html += '<section class="setcard"><h3>Profiles</h3><table class="mini"><tr><th>Name</th><th>Budget</th><th>Checks</th></tr>' +
+    profiles.profiles.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + p.budget + '</td><td>' + esc(p.checks.join(', ')) + '</td></tr>').join('') + '</table>' +
+    '<div class="setrow"><input id="profileseed" placeholder="seed URL (in scope)"><button onclick="runProfile()">Run quick</button></div>' +
+    '<details class="help"><summary>Schedules + CI</summary>' +
+    (schedules.schedules.map(x => '#' + x.id + ' ' + esc(x.name) + ' ' + esc(x.cron)).join('; ') || 'No schedules.') +
+    ' <a href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> <a href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></details></section>';
+  // Updates
+  html += '<section class="setcard"><h3>Updates</h3>' +
+    '<div class="setrow"><button onclick="updateCheck()">Check</button><button onclick="updateInstall()">Download + install</button></div>' +
+    '<details class="help"><summary>Help</summary>Never silent. SHA-256 verified before launch. <input id="updatefeed" placeholder="feed URL (blank = GitHub)" size="40"></details><pre id="moreout"></pre></section>';
+  // Advanced, collapsed
+  html += '<section class="setcard"><h3>Advanced</h3>' +
+    '<details class="help"><summary>Browser / TLS / upstream</summary>' +
+    '<div class="setrow"><button onclick="launchBrowser()">Launch browser via proxy</button></div>' +
+    '<p>TLS ' + esc(tls.versions || 'both') + ', upstream ' + esc(tls.upstream_proxy || '(none)') + '</p>' +
+    '<div class="setrow"><input id="upstream" placeholder="http://host:port or socks5://host:port" value="' + esc(tls.upstream_proxy || '') + '"><button onclick="saveUpstream()">Save</button></div></details>' +
+    '<details class="help"><summary>WebSocket hold (' + ws.pending.length + ' held)</summary>' +
     '<button onclick="wsHold(' + (!ws.hold) + ')">' + (ws.hold ? 'Turn hold off' : 'Turn hold on') + '</button>' +
-    ws.pending.map(f => `<div>#${f.id} ${esc(f.direction)} opcode=${f.opcode} <pre>${esc(f.payload)}</pre><button onclick="wsDecide(${f.id},'forward')">Forward</button> <button class="off" onclick="wsDecide(${f.id},'drop')">Drop</button></div>`).join('') +
-    '</div>';
-  html += '<div class="tree"><h3>Target analysis</h3><p>Hosts ' + esc((analysis.hosts || []).join(', ') || 'none') +
-    ', endpoints ' + analysis.endpoint_count + ', params ' + analysis.param_count +
-    ', tech ' + esc((analysis.technologies || []).join(', ') || 'unknown') + '</p>' +
-    '<p>Top risks: ' + esc((analysis.top_risks || []).join('; ') || 'none yet') + '</p>' +
-    '<p><a  href="/api/analysis?format=markdown" target="_blank">Full analysis markdown</a> - ' +
-    '<a  href="/api/project/export" target="_blank">Export project (team merge)</a></p></div>';
-  html += '<div class="tree"><h3>Academy lessons (labs)</h3>' +
-    academy.lessons.map(l => `<div>${l.done ? '[done]' : '[ ]'} ${esc(l.title)} - lab ${esc(l.lab)}, expected ${esc(l.expected_check)}<br>${esc(l.goal)}</div>`).join('') +
-    '</div>';
-  html += '<div class="tree"><h3>More tools</h3><p>Clickjacking recorder: fumbo poc clickjack-recorder URL. HTTP/2 frames: fumbo h2 frames/build. OAST self-host: fumbo oast deploy. Inspector editor: open a history item, or fumbo inspect-edit ID --param q=value --send.</p><pre id="moreout"></pre></div>';
+    ws.pending.map(f => '<div>#' + f.id + ' ' + esc(f.direction) + ' <pre>' + esc(f.payload) + '</pre><button onclick="wsDecide(' + f.id + ',\'forward\')">Forward</button> <button class="off" onclick="wsDecide(' + f.id + ',\'drop\')">Drop</button></div>').join('') + '</details>' +
+    '<details class="help"><summary>Target analysis</summary><p>Hosts ' + esc((analysis.hosts || []).join(', ') || 'none') +
+    ' - endpoints ' + analysis.endpoint_count + ' - params ' + analysis.param_count +
+    ' - tech ' + esc((analysis.technologies || []).join(', ') || 'unknown') + '</p>' +
+    '<p><a href="/api/analysis?format=markdown" target="_blank">Markdown</a> <a href="/api/project/export" target="_blank">Export project</a></p></details>' +
+    '<details class="help"><summary>Academy</summary>' +
+    academy.lessons.map(l => '<div>' + (l.done ? '[done]' : '[ ]') + ' ' + esc(l.title) + ' - lab ' + esc(l.lab) + '</div>').join('') + '</details>' +
+    '</section></div>';
   list.innerHTML = html;
-  detail.innerHTML = '<h3>More</h3><p>Plugin store, profiles, schedules, browser launcher, TLS/upstream, WebSocket hold, target analysis, Academy. Honest partials are named in the README parity matrix.</p>';
+  detail.innerHTML = '<h3>Settings</h3><p>AI, plugins, profiles, updates.</p>';
+}
+function aiPreset(){
+  const p = document.getElementById('ai-provider').value;
+  const base = {'openai-compatible':'https://api.openai.com/v1','anthropic':'https://api.anthropic.com',
+    'gemini':'https://generativelanguage.googleapis.com','ollama':'http://127.0.0.1:11434/v1',
+    'lmstudio':'http://127.0.0.1:1234/v1'}[p];
+  if (base) document.getElementById('ai-base').value = base;
+}
+function aiForm(){
+  return {provider: document.getElementById('ai-provider').value,
+    model: document.getElementById('ai-model').value.trim(),
+    base_url: document.getElementById('ai-base').value.trim(),
+    api_key: document.getElementById('ai-key').value.trim()};
+}
+async function saveAi(){
+  const res = await fetch('/api/ai/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(aiForm())});
+  const d = await res.json();
+  document.getElementById('ai-key').value = '';
+  document.getElementById('ai-status').textContent = d.error || ('saved: ' + d.provider + ' ' + d.model + (d.key_stored ? ' - key in OS keyring' : '') + ' - ' + d.key_status);
+}
+async function testAi(){
+  const st = document.getElementById('ai-status');
+  st.textContent = 'testing...';
+  const res = await fetch('/api/ai/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(aiForm())});
+  const d = await res.json();
+  st.textContent = d.error ? ('failed: ' + d.error) : ('connected: ' + d.provider + ' ' + d.model + ' ' + d.latency_ms + 'ms - ' + d.reply);
+}
+async function aiCommand(){
+  const out = document.getElementById('ai-cmd-out');
+  const msg = document.getElementById('ai-cmd').value.trim();
+  if (!msg) return;
+  out.textContent = 'thinking...';
+  const res = await fetch('/api/ai/command', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: msg})});
+  const d = await res.json();
+  out.textContent = d.error || (d.reply + '\n[tool: ' + d.tool + ']\n' + JSON.stringify(d.tool_result, null, 2));
 }
 
 async function detectAi(){
@@ -1563,7 +1730,7 @@ function dismissWhatsNew(){
   document.getElementById('whatsnew').style.display = 'none';
 }
 renderToolstrip();
-load();
+load().then(() => { const t = new URLSearchParams(location.search).get('tab'); if (t && ALL_TABS.includes(t)) gotoTab(t); });
 checkForUpdateQuiet();
 maybeShowWhatsNew();
 setInterval(checkForUpdateQuiet, 6 * 60 * 60 * 1000);

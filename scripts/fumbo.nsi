@@ -3,7 +3,7 @@
 ;   makensis -DVERSION=0.8.1 scripts/fumbo.nsi
 ; CI (release.yml) does exactly that on the Windows runner.
 !ifndef VERSION
-  !define VERSION "0.8.2"
+  !define VERSION "0.8.3"
 !endif
 Name "Fumbo ${VERSION}"
 OutFile "fumbo-${VERSION}-setup.exe"

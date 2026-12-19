@@ -109,6 +109,90 @@ fn find_browser() -> Option<PathBuf> {
     None
 }
 
+/// Native frameless window (Windows): tao window with NO native
+/// decorations, so there is exactly ONE title bar - Fumbo's own dark
+/// menu bar with lime icon, drag, minimize/maximize/close and edge
+/// resize, all wired over wry IPC. No white native bar, no terminal.
+/// Returns Err if WebView2/tao cannot start, caller falls back to the
+/// chromeless browser app window (native bar only, in-page controls
+/// hidden, still one bar).
+#[cfg(windows)]
+fn run_frameless(url: &str) -> Result<(), String> {
+    use tao::dpi::{LogicalPosition, LogicalSize};
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoopBuilder};
+    use tao::window::{Icon, ResizeDirection, WindowBuilder};
+    use wry::{Rect, WebViewBuilder};
+
+    let event_loop = EventLoopBuilder::<String>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+    let icon = Icon::from_rgba(
+        include_bytes!("../../assets/fumbo-64.rgba").to_vec(),
+        64,
+        64,
+    )
+    .ok();
+    let window = WindowBuilder::new()
+        .with_title("Fumbo")
+        .with_decorations(false)
+        .with_inner_size(LogicalSize::new(1440.0, 900.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 560.0))
+        .with_window_icon(icon)
+        .build(&event_loop)
+        .map_err(|e| format!("tao window: {e}"))?;
+    let frameless_url = format!("{url}?frameless=1");
+    let webview = WebViewBuilder::new()
+        .with_url(&frameless_url)
+        .with_ipc_handler(move |req| {
+            let _ = proxy.send_event(req.body().clone());
+        })
+        .build(&window)
+        .map_err(|e| format!("wry webview (WebView2 missing?): {e}"))?;
+    log_line("frameless native window opened (one dark title bar)");
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::UserEvent(msg) => match msg.as_str() {
+                "drag" => {
+                    let _ = window.drag_window();
+                }
+                "min" => window.set_minimized(true),
+                "max" => window.set_maximized(!window.is_maximized()),
+                "close" => *control_flow = ControlFlow::Exit,
+                "resize:e" => {
+                    let _ = window.drag_resize_window(ResizeDirection::East);
+                }
+                "resize:w" => {
+                    let _ = window.drag_resize_window(ResizeDirection::West);
+                }
+                "resize:s" => {
+                    let _ = window.drag_resize_window(ResizeDirection::South);
+                }
+                "resize:se" => {
+                    let _ = window.drag_resize_window(ResizeDirection::SouthEast);
+                }
+                _ => {}
+            },
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *control_flow = ControlFlow::Exit,
+            Event::WindowEvent {
+                event: WindowEvent::Resized(size),
+                ..
+            } => {
+                let scale = window.scale_factor();
+                let _ = webview.set_bounds(Rect {
+                    position: LogicalPosition::new(0.0, 0.0).into(),
+                    size: LogicalSize::new(size.width as f64 / scale, size.height as f64 / scale)
+                        .into(),
+                });
+            }
+            _ => {}
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let check_only = args.iter().any(|a| a == "--check");
@@ -186,6 +270,22 @@ fn main() {
             let _ = c.kill();
         }
         return;
+    }
+    // Preferred (Windows): native frameless window, one dark title
+    // bar. FUMBO_NO_FRAMELESS=1 forces the browser app window.
+    #[cfg(windows)]
+    {
+        if std::env::var_os("FUMBO_NO_FRAMELESS").is_none() {
+            match run_frameless(&url) {
+                Ok(()) => {
+                    if let Some(mut c) = child {
+                        let _ = c.kill();
+                    }
+                    return;
+                }
+                Err(e) => log_line(&format!("frameless failed, browser fallback: {e}")),
+            }
+        }
     }
     // Chromeless app window when a Chromium-family browser exists.
     let profile = std::env::temp_dir().join("fumbo-desktop-profile");

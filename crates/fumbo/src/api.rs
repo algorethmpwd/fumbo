@@ -128,6 +128,13 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
+        ("GET", "/api/qr") => {
+            let text = query_param(&full_path, "text").unwrap_or_default();
+            match crate::phone::qr_svg(&text) {
+                Ok(svg) => ("200 OK".to_string(), "image/svg+xml".to_string(), svg),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
         ("GET", "/api/scope") => json(serde_json::json!({"scope": state.scope().patterns})),
         ("POST", "/api/scope") => {
             let patterns: Vec<String> = body_json["scope"]
@@ -1324,6 +1331,232 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             {
                 Ok(out) => json(out),
                 Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/ai/config") => {
+            let c = ai::load_config();
+            json(serde_json::json!({"provider": c.provider, "model": c.model,
+                "base_url": c.base_url, "key_status": ai::key_status(&c),
+                "has_key": ai::resolve_key(&c).is_some(),
+                "providers": ["openai-compatible","anthropic","gemini","ollama","lmstudio"]}))
+        }
+        ("POST", "/api/ai/config") => {
+            // Save provider/model/base URL. The API key, if given, goes
+            // straight to the OS keyring and is never returned or logged.
+            let mut c = ai::load_config();
+            if let Some(v) = body_json["provider"].as_str() {
+                c.provider = v.to_string();
+            }
+            if let Some(v) = body_json["model"].as_str() {
+                c.model = v.trim().to_string();
+            }
+            if let Some(v) = body_json["base_url"].as_str() {
+                if !v.trim().is_empty() {
+                    c.base_url = v.trim().trim_end_matches('/').to_string();
+                }
+            }
+            match c.provider.as_str() {
+                "ollama" if body_json["base_url"].as_str().unwrap_or("").is_empty() => {
+                    c.base_url = "http://127.0.0.1:11434/v1".into()
+                }
+                "lmstudio" if body_json["base_url"].as_str().unwrap_or("").is_empty() => {
+                    c.base_url = "http://127.0.0.1:1234/v1".into()
+                }
+                "anthropic" if body_json["base_url"].as_str().unwrap_or("").is_empty() => {
+                    c.base_url = "https://api.anthropic.com".into()
+                }
+                "gemini" if body_json["base_url"].as_str().unwrap_or("").is_empty() => {
+                    c.base_url = "https://generativelanguage.googleapis.com".into()
+                }
+                _ => {}
+            }
+            c.key_ref = c.provider.clone();
+            let key = body_json["api_key"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let stored = if key.is_empty() {
+                Ok(false)
+            } else {
+                ai::store_key_in_keyring(&c.key_ref, &key).map(|_| true)
+            };
+            match stored.and_then(|stored| ai::save_config(&c).map(|_| stored)) {
+                Ok(stored) => json(serde_json::json!({"ok": true, "provider": c.provider,
+                    "model": c.model, "base_url": c.base_url, "key_stored": stored,
+                    "key_status": ai::key_status(&c)})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/test") => {
+            // Test connection with the saved config, or unsaved overrides
+            // from the form. A key typed in the form is used once for
+            // this call only unless Save was pressed (keyring).
+            let mut c = ai::load_config();
+            if let Some(v) = body_json["provider"].as_str() {
+                c.provider = v.to_string();
+            }
+            if let Some(v) = body_json["model"].as_str() {
+                if !v.trim().is_empty() {
+                    c.model = v.trim().to_string();
+                }
+            }
+            if let Some(v) = body_json["base_url"].as_str() {
+                if !v.trim().is_empty() {
+                    c.base_url = v.trim().trim_end_matches('/').to_string();
+                }
+            }
+            let form_key = body_json["api_key"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let started = std::time::Instant::now();
+            let result = if form_key.is_empty() {
+                ai::chat(&c, "You are a connection test.", "Reply with exactly: OK").await
+            } else {
+                ai::chat_with_key(
+                    &c,
+                    "You are a connection test.",
+                    "Reply with exactly: OK",
+                    Some(&form_key),
+                )
+                .await
+            };
+            match result {
+                Ok(reply) => json(serde_json::json!({"ok": true, "provider": c.provider,
+                    "model": c.model, "latency_ms": started.elapsed().as_millis() as u64,
+                    "reply": reply.chars().take(120).collect::<String>()})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/ai/command") => {
+            // AI command box: the model picks ONE allowlisted Fumbo tool
+            // as JSON. Read-only tools run at once. Anything that would
+            // send traffic becomes a hunt proposal that a human must
+            // approve (scope + budget checked here, zero traffic sent).
+            let message = body_json["message"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if message.is_empty() {
+                err_json("message is required".into())
+            } else {
+                let scope = state.scope();
+                let system = format!("{} Reply with ONLY one JSON object, no markdown: \
+                    {{\"reply\":\"short answer\",\"tool\":\"none|status|list_issues|triage|hunt_propose\",\
+                    \"args\":{{\"issue_id\":0,\"goal\":\"\",\"url\":\"\",\"checks\":[\"xss\"],\"budget\":30}}}}. \
+                    Use hunt_propose for any crawl or active scan request; it needs human approval. \
+                    In-scope hosts: {:?}. Never propose out-of-scope URLs.",
+                    ai::SYSTEM_PROMPT, scope.patterns);
+                match ai::chat(
+                    &ai::load_config(),
+                    &system,
+                    &fumbo_core::redact_for_ai(&message),
+                )
+                .await
+                {
+                    Err(e) => err_json(format!("{e:#}")),
+                    Ok(raw) => {
+                        let start = raw.find('{').unwrap_or(0);
+                        let end = raw.rfind('}').map(|i| i + 1).unwrap_or(raw.len());
+                        let parsed: serde_json::Value = serde_json::from_str(&raw[start..end])
+                            .unwrap_or(
+                                serde_json::json!({"reply": raw, "tool": "none", "args": {}}),
+                            );
+                        let reply = parsed["reply"].as_str().unwrap_or("").to_string();
+                        let tool = parsed["tool"].as_str().unwrap_or("none").to_string();
+                        let args = parsed["args"].clone();
+                        let tool_result: serde_json::Value = match tool.as_str() {
+                            "status" => {
+                                let store = state.store.lock().unwrap();
+                                serde_json::json!({"scope": scope.patterns,
+                                    "issues": store.findings(None, None, 5000).map(|v| v.len()).unwrap_or(0),
+                                    "history": store.history(&HistoryFilter{limit: Some(100000), ..Default::default()}).map(|v| v.len()).unwrap_or(0)})
+                            }
+                            "list_issues" => {
+                                let issues = state
+                                    .store
+                                    .lock()
+                                    .unwrap()
+                                    .findings(None, None, 50)
+                                    .unwrap_or_default();
+                                serde_json::json!({"issues": issues.iter().map(|f| serde_json::json!(
+                                    {"id": f.id, "check": f.check_id, "severity": f.severity,
+                                     "host": f.host, "path": f.path})).collect::<Vec<_>>()})
+                            }
+                            "triage" => {
+                                let id = args["issue_id"].as_i64().unwrap_or(0);
+                                let found = state.store.lock().unwrap().finding_one(id);
+                                match found {
+                                    Ok(Some(f)) => match ai::chat(
+                                        &ai::load_config(),
+                                        ai::SYSTEM_PROMPT,
+                                        &ai::triage_prompt(&f),
+                                    )
+                                    .await
+                                    {
+                                        Ok(t) => serde_json::json!({"issue_id": id, "triage": t}),
+                                        Err(e) => serde_json::json!({"error": format!("{e:#}")}),
+                                    },
+                                    _ => {
+                                        serde_json::json!({"error": format!("issue {id} not found")})
+                                    }
+                                }
+                            }
+                            "hunt_propose" => {
+                                let url = args["url"].as_str().unwrap_or("").to_string();
+                                let budget = args["budget"].as_i64().unwrap_or(30).clamp(1, 500);
+                                let host = fumbo_core::parse_absolute_target(&url)
+                                    .map(|t| t.1)
+                                    .unwrap_or_default();
+                                if host.is_empty() || !scope.allows(&host) {
+                                    serde_json::json!({"error": format!("refused: {url} is not in scope"), "sent": 0})
+                                } else {
+                                    let checks: Vec<String> = args["checks"]
+                                        .as_array()
+                                        .map(|a| {
+                                            a.iter()
+                                                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                                .collect()
+                                        })
+                                        .unwrap_or_else(|| vec!["xss".to_string()]);
+                                    let store = state.store.lock().unwrap();
+                                    match store
+                                        .hunt_create(
+                                            args["goal"].as_str().unwrap_or("AI hunt"),
+                                            budget,
+                                        )
+                                        .and_then(|hid| {
+                                            store
+                                                .hunt_propose(
+                                                    hid,
+                                                    "AI proposal",
+                                                    &url,
+                                                    &checks,
+                                                    budget,
+                                                    &reply,
+                                                    "ai",
+                                                )
+                                                .map(|pid| (hid, pid))
+                                        }) {
+                                        Ok((hid, pid)) => {
+                                            serde_json::json!({"hunt_id": hid, "proposal_id": pid,
+                                            "status": "pending_approval", "budget": budget, "sent": 0,
+                                            "note": "nothing sent; approve in Hunt tab"})
+                                        }
+                                        Err(e) => serde_json::json!({"error": format!("{e:#}")}),
+                                    }
+                                }
+                            }
+                            _ => serde_json::json!({}),
+                        };
+                        json(
+                            serde_json::json!({"reply": reply, "tool": tool, "tool_result": tool_result}),
+                        )
+                    }
+                }
             }
         }
         ("GET", "/api/ai/detect") => {

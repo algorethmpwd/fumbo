@@ -102,7 +102,13 @@ fn signed_registry_verifies_and_tamper_refused() {
     let crlf = std::fs::read(&registry)
         .unwrap()
         .iter()
-        .flat_map(|b| if *b == b'\n' { vec![b'\r', b'\n'] } else { vec![*b] })
+        .flat_map(|b| {
+            if *b == b'\n' {
+                vec![b'\r', b'\n']
+            } else {
+                vec![*b]
+            }
+        })
         .collect::<Vec<u8>>();
     std::fs::write(dir.join("registry.json"), &crlf).unwrap();
     assert!(fumbo::gaps::load_registry(&dir.join("registry.json")).is_ok());

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.8.3 - one title bar, clean Settings, AI panel, MCP docs
+
+- One title bar only: Windows desktop app is a native frameless
+  window (tao + wry/WebView2, free), Fumbo dark menu bar is the
+  title bar with lime icon, drag, minimize/maximize/close and edge
+  resize. No white native bar, no terminal. Browser fallback keeps
+  the native bar only, in-page controls hidden.
+- Decluttered UI: short labels, tables/cards, detail behind
+  expandable help. Settings is AI / Plugins / Profiles / Updates,
+  advanced collapsed. No more text walls.
+- AI Settings panel: provider picker (OpenAI-compatible, Anthropic,
+  Gemini, Ollama, LM Studio), model, base URL, API key saved to the
+  OS keyring only (never shown or logged), Test connection, local
+  detect, and an Ask box that can call Fumbo tools safely: read-only
+  tools run at once, scans become hunt proposals needing approval,
+  scope and budget enforced, zero traffic before approval.
+- Donate button in app (toolbar and Help): M-Pesa Till and crypto
+  copy buttons with QR, same as the website.
+- Scope is visible: prominent Scope button and add-host input in the
+  top bar, scope manager in Target tab, wildcard support, saved in
+  the project, empty-scope warning and first-run prompt.
+- CA setup wizard in app (Help / CA setup) and docs: download CA,
+  Chrome/Edge, Firefox, Windows, macOS, Android/iOS steps, proxy
+  127.0.0.1:8080, FoxyProxy profile, verify in History,
+  troubleshooting cert warnings.
+- Website: MCP section with copy-paste Claude/Codex/generic agent
+  setup, Docs section (quickstart, proxy CA, scanner,
+  Repeater/Intruder, Collaborator, MCP, AI BYOK, labs, FAQ).
+
 ## 0.8.2 - app icon, no terminal, premium website, CI fixes
 
 - Proper Fumbo app icon everywhere: lime F + magnifier on dark,

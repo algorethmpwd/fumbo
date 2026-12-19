@@ -53,3 +53,10 @@ http.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 rustls.workspace = true
+
+# Native frameless desktop window on Windows only (tao + wry/WebView2,
+# both free/MIT-Apache). Linux/macOS keep the chromeless browser app
+# window, so no WebKitGTK build dependency there.
+[target.'cfg(windows)'.dependencies]
+tao = "0.34"
+wry = "0.53"

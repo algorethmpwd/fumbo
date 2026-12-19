@@ -104,7 +104,7 @@ body.light header{background:rgba(244,245,246,.8)}
  .hero h1{font-size:36px}.hero::after{font-size:56px;top:44px;opacity:.7}
  .combo{width:118px;height:118px;bottom:-46px;font-size:12px}}
 </style></head><body><div class="shapes" aria-hidden="true"><i class="s1" data-speed="0.25"></i><i class="s2" data-speed="-0.4"></i><i class="s3" data-speed="0.55"></i><i class="s4" data-speed="-0.2"></i></div>
-<header><a class="brand" href="#" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a href="#download">Download</a><a href="#scoreboard">Scoreboard</a><a href="#features">Features</a><a href="#quickstart">Quickstart</a><a href="#donate">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.2 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
+<header><a class="brand" href="#" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a href="#download">Download</a><a href="#scoreboard">Scoreboard</a><a href="#features">Features</a><a href="#quickstart">Quickstart</a><a href="#mcp">MCP / Agents</a><a href="#docs">Docs</a><a href="#donate">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.3 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
 <main>
 <section class="hero"><div class="kicker hero-in">Fumbo - free - open source - Rust</div>
 <img class="hero-logo" src="favicon.svg" alt="Fumbo logo" width="128" height="128"><h1 class="hero-in decode" data-text="Solve web app mysteries.">Solve web app mysteries.</h1>
@@ -115,7 +115,7 @@ scope enforced before any socket opens, a free full-speed Intruder and scanner,
 self-hosted Collaborator, WASM plugins, phone proxy, attack graph, bounty
 writer, and bring-your-own-key AI including local Ollama and LM Studio.
 Agent-native through MCP, CLI and a localhost API.</p>
-<p class="hero-in"><a class="btn magnetic" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo-0.8.2-setup.exe">Download for Windows (.exe)</a>
+<p class="hero-in"><a class="btn magnetic" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-setup.exe">Download for Windows (.exe)</a>
 <a class="btn ghost" href="#download">All downloads</a>
 <a class="btn ghost magnetic" href="#donate">Donate</a></p>
 <p class="muted">Only test systems you own or have written permission to test.</p>
@@ -138,16 +138,17 @@ Agent-native through MCP, CLI and a localhost API.</p>
 <div class="fan" id="fan" aria-label="Tools">
 <span>Proxy</span><span>Repeater</span><span>Intruder</span><span>Scanner</span><span>Collaborator</span><span>Decoder</span><span>Hunt</span><span>Labs</span><span>Graph</span><span>Bounty</span>
 </div>
-<h2 id="download">Download v0.8.2</h2>
+<h2 id="download">Download v0.8.3</h2>
 <table><tr><th>Platform</th><th>File</th><th>SHA-256</th></tr>
-<tr><td>Windows installer</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo-0.8.2-setup.exe">fumbo-0.8.2-setup.exe</a></td><td><code>3e17f1f21e2c91d99fe5e0b4eb893263dd424beae8207ba44c97b13656c79e33</code></td></tr>
-<tr><td>Windows portable</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo-0.8.2-windows-portable.zip">fumbo-0.8.2-windows-portable.zip</a></td><td><code>434cfea7b2ad5db0ef8639ab41f939400daa42aade2d08b1bc093341580c7576</code></td></tr>
-<tr><td>macOS disk image</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo-0.8.2-macos.dmg">fumbo-0.8.2-macos.dmg</a></td><td><code>6f434c330ef2fea7be0860e0db03a73940099719585a77b825e493a24f87b43b</code></td></tr> <tr><td>Linux (Debian/Ubuntu)</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo_0.8.2_amd64.deb">fumbo_0.8.2_amd64.deb</a></td><td><code>133cae323f7948b63417b316de7fb7f1643f00ecdaaaddef0b4e9d7cc623bfa2</code></td></tr>
-<tr><td>Linux tarball</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/fumbo-0.8.2-linux-x86_64.tar.gz">fumbo-0.8.2-linux-x86_64.tar.gz</a></td><td><code>b5cdc522f0ecff63d3e7328e122d6d2f60ddba1588d731bd46ac15812b062ccd</code></td></tr>
+<tr><td>Windows installer</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-setup.exe">fumbo-0.8.3-setup.exe</a></td><td><code>c9a5a7762d0d091ad05df50e7a403f36b9ee62c77a88e3863f36c4b0134b2974</code></td></tr>
+<tr><td>Windows portable</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-windows-portable.zip">fumbo-0.8.3-windows-portable.zip</a></td><td><code>1f7536914bc82cbc81f76f51566d6588cec9cdd388c08540e3d53442b471f279</code></td></tr>
+<tr><td>Linux (Debian/Ubuntu)</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo_0.8.3_amd64.deb">fumbo_0.8.3_amd64.deb</a></td><td><code>f1a8b266d9c93aa8ce2f012a1037a7824bbebefdac61bd94b932bb873b81acb0</code></td></tr>
+<tr><td>Linux tarball</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-linux-x86_64.tar.gz">fumbo-0.8.3-linux-x86_64.tar.gz</a></td><td><code>19a72c1dbf7be5a74b9f819cdf1c532fd0a371963a8bf58b491c60a432ef6837</code></td></tr>
+<tr><td>macOS disk image</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-macos.dmg">fumbo-0.8.3-macos.dmg</a> (<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-macos.zip">zip</a>)</td><td>built by release CI - verify in SHA256SUMS below</td></tr>
 </table>
 <p class="muted">Per-user installer, no admin needed. Builds are unsigned, so
 Windows SmartScreen may warn; verify the SHA-256 above (also in
-<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.2/SHA256SUMS">SHA256SUMS</a>) before running. Updates:
+<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/SHA256SUMS">SHA256SUMS</a>) before running. Updates:
 Settings &gt; Updates in the app, or <code>fumbo update install --yes</code> -
 downloads, verifies SHA-256, launches the installer. Never silent.</p>
 
@@ -193,6 +194,80 @@ CLI:  fumbo serve --scope example.com --scope "*.example.com"
       fumbo update check
       fumbo lab list</pre>
 
+
+<h2 id="mcp">MCP - let your AI agent drive Fumbo</h2>
+<p>75 tools over stdio MCP: proxy, Repeater, Intruder, scanner, Collaborator, hunt.
+Scope is enforced before any socket opens, active traffic needs your approval,
+every call has a budget and lands in the audit log.</p>
+<pre>fumbo --project hunt.fumbo serve --scope example.com --scope "*.example.com"
+fumbo --project hunt.fumbo mcp</pre>
+<div class="grid">
+<div class="card"><b>Claude Code / Claude Desktop</b><pre>{"mcpServers":{"fumbo":{"command":"fumbo","args":["--project","hunt.fumbo","mcp"]}}}</pre>
+<button class="copy" data-copy='{"mcpServers":{"fumbo":{"command":"fumbo","args":["--project","hunt.fumbo","mcp"]}}}'>Copy config</button>
+<p class="muted">Claude Code: <code>claude mcp add fumbo -- fumbo --project hunt.fumbo mcp</code></p></div>
+<div class="card"><b>Codex</b><pre>[mcp_servers.fumbo]
+command = "fumbo"
+args = ["--project", "hunt.fumbo", "mcp"]</pre>
+<button class="copy" data-copy="[mcp_servers.fumbo]
+command = "fumbo"
+args = ["--project", "hunt.fumbo", "mcp"]">Copy config</button>
+<p class="muted">Add to <code>~/.codex/config.toml</code>.</p></div>
+<div class="card"><b>Any MCP client</b><pre>command: fumbo
+args: --project hunt.fumbo mcp
+transport: stdio JSON-RPC</pre>
+<p class="muted">Windows: full path to <code>fumbo.exe</code>. Then ask your agent:
+"hunt_start, propose tests, wait for my approval".</p></div>
+</div>
+<p class="muted">Safety gates: scope default-deny, hunt proposals send zero traffic until
+you approve, hard request budgets, kill switch, redacted audit log.
+Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/AGENT-MCP.md">AGENT-MCP.md</a></p>
+
+<h2 id="docs">Docs</h2>
+<details><summary><b>Quickstart</b></summary><pre>Install, open Fumbo, set scope in the wizard, download the CA,
+launch the isolated browser, browse your target.
+CLI: fumbo serve --scope example.com</pre></details>
+<details open><summary><b>Proxy + CA setup wizard</b></summary>
+<ol>
+<li>Set proxy <code>127.0.0.1:8080</code>. Recommended: <b>FoxyProxy</b> extension,
+profile <b>Fumbo</b>, HTTP proxy 127.0.0.1 port 8080, patterns <code>*</code> or only your scope hosts.</li>
+<li>Download the CA: click <b>CA cert</b> in Fumbo, or browse
+<code>http://fumbo.local/ca.pem</code> through the proxy.</li>
+<li>Trust it: <b>Chrome/Edge</b> Settings &gt; Privacy and security &gt; Security &gt;
+Manage certificates &gt; Trusted Root Certification Authorities &gt; Import.
+<b>Firefox</b> Settings &gt; Privacy &amp; Security &gt; View Certificates &gt; Authorities &gt;
+Import, trust to identify websites. <b>Windows</b> certmgr.msc &gt; Trusted Root &gt; Import.
+<b>macOS</b> Keychain Access &gt; System &gt; import, Always Trust.
+<b>Android</b> Settings &gt; Security &gt; Install a certificate &gt; CA certificate.
+<b>iOS</b> install the profile, then Settings &gt; General &gt; About &gt;
+Certificate Trust Settings &gt; enable Fumbo CA.</li>
+<li>Verify: open an HTTPS site in scope. No warning, and it appears in Proxy / History.</li>
+</ol>
+<p><b>Cert warning?</b> Firefox uses its own store, import there too. Check FoxyProxy
+profile is enabled, port is 8080, restart the browser after importing.
+Pinned apps will still refuse, that is expected.</p>
+<p>Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/CA-SETUP.md">CA-SETUP.md</a></p></details>
+<details><summary><b>Scanner</b></summary><p>Crawl + passive finds header/cookie issues.
+Active scan runs budget-capped checks (XSS, SQLi, SSTI, SSRF, CORS and more),
+each finding needs baseline/control/probe evidence before it is verified.</p></details>
+<details><summary><b>Repeater / Intruder</b></summary><p>Right-click any history row, Send to Repeater,
+edit raw, Ctrl+Enter to send. Intruder: mark positions, Sniper / Battering Ram /
+Pitchfork / Cluster Bomb, full speed, scope-checked before every socket.</p></details>
+<details><summary><b>Collaborator (OAST)</b></summary><p>Generate a payload host, watch HTTP/DNS/SMTP
+callbacks land with token and source. Self-host with <code>fumbo oast deploy</code>.</p></details>
+<details><summary><b>MCP / agents</b></summary><p>See the MCP section above.
+75 tools, approval queue, budgets, kill switch, audit log.</p></details>
+<details><summary><b>AI (BYOK)</b></summary><p>Settings &gt; AI: pick OpenAI-compatible, Anthropic,
+Gemini, Ollama or LM Studio, set model and key (OS keyring only, never shown),
+Test connection, then triage issues or use the Ask box. Secrets are redacted
+before anything is sent. Local models send nothing out.</p></details>
+<details><summary><b>Labs</b></summary><p>Built-in vulnerable shop/API/auth labs on localhost,
+plus the public scoreboard: Juice Shop 5/5, DVGA 4/4, DVWA 5/5 recall.</p></details>
+<details><summary><b>FAQ</b></summary><p><b>Free?</b> Yes, MIT open source.
+<b>Windows SmartScreen?</b> Unsigned build, click More info, Run anyway; verify SHA-256.
+<b>Terminal?</b> No, the desktop app opens directly; CLI is optional.
+<b>Legal?</b> Only test systems you own or have written permission to test.</p></details>
+<p class="muted">Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/GUIDE.md">GUIDE.md</a></p>
+
 <h2 id="donate">Donate</h2>
 <p>Fumbo is free and open source under the MIT licence. If it saves you a
 commercial licence, consider supporting Sam, its author. Check the network
@@ -205,7 +280,7 @@ before sending crypto; transfers cannot be reversed.</p>
 <div class="card"><b>USDT - BEP20</b><br><code>0x8c0b61567ab141f129fa114d0d74951b37290ac1</code><br><button class="copy" data-copy="0x8c0b61567ab141f129fa114d0d74951b37290ac1">Copy BEP20</button></div>
 </div>
 </main>
-<footer><img class="footer-logo" src="favicon.svg" alt="Fumbo logo" width="28" height="28"><b>Fumbo</b><span>v0.8.2</span> - MIT licence, copyright Sam (algorethmpwd) and contributors.
+<footer><img class="footer-logo" src="favicon.svg" alt="Fumbo logo" width="28" height="28"><b>Fumbo</b><span>v0.8.3</span> - MIT licence, copyright Sam (algorethmpwd) and contributors.
 Clean-room implementation; not affiliated with any commercial proxy vendor.
 <a href="https://github.com/algorethmpwd/fumbo">Source on GitHub</a></footer>
 <script>
@@ -222,7 +297,7 @@ document.querySelectorAll('button.copy').forEach(function(b){
 (function(){
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Terminal typing runs with or without GSAP; reduced motion shows it full.
-  var lines = ['$ fumbo serve --scope example.com','Proxy 127.0.0.1:8080  UI http://127.0.0.1:8090','Scope enforced before any socket opens.','$ fumbo update check','current 0.8.2  latest 0.8.2  update_available=false'];
+  var lines = ['$ fumbo serve --scope example.com','Proxy 127.0.0.1:8080  UI http://127.0.0.1:8090','Scope enforced before any socket opens.','$ fumbo update check','current 0.8.3  latest 0.8.3  update_available=false'];
   var term = document.getElementById('termbody');
   if (reduced) { term.textContent = lines.join('\n'); }
   else {
