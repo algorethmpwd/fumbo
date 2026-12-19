@@ -56,6 +56,7 @@ jobs:
           Description: Free intercepting proxy and web security toolkit
           EOF
           dpkg-deb --build dist/pkg "dist/fumbo_${VERSION}_amd64.deb"
+          rm -rf dist/pkg
           tar -czf "dist/fumbo-${VERSION}-linux-x86_64.tar.gz" -C target/release fumbo fumbo-desktop
       - name: Package macOS
         if: runner.os == 'macOS'
@@ -104,13 +105,13 @@ jobs:
         shell: bash
         run: |
           test -d artifacts
-          ls -la artifacts
+          find artifacts -mindepth 2 -type f \( -name 'fumbo-*' -o -name 'fumbo_*' \) -exec mv -f {} artifacts/ \; ; find artifacts -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + ; ls -la artifacts
       - name: SHA256SUMS + latest.json update feed
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           cd artifacts
-          sha256sum * > SHA256SUMS
+          for f in $(find . -maxdepth 1 -type f ! -name SHA256SUMS | sort); do sha256sum "${f#./}"; done > SHA256SUMS
           cat SHA256SUMS
           cd ..
           awk "/^## ${VERSION} /{flag=1;next} /^## /{flag=0} flag" CHANGELOG.md > /tmp/notes.md || true
