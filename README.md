@@ -65,7 +65,7 @@ Fumbo checks for new releases and shows a small **Update available** button in t
 
 ## Donate
 
-Fumbo is free and open source. If it saves you a paid licence, consider supporting Sam, its author. Check the network before sending crypto; transfers cannot be reversed.
+Fumbo is free and open source. If it saves you a paid licence, consider supporting algorethmpwd, its author. Check the network before sending crypto; transfers cannot be reversed.
 
 - M-Pesa Till: `4402875`
 - BTC (Bitcoin): `15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk`
@@ -75,4 +75,4 @@ Fumbo is free and open source. If it saves you a paid licence, consider supporti
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Sam (algorethmpwd) and Fumbo contributors.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 algorethmpwd and Fumbo contributors.

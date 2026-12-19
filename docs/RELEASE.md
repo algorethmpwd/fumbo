@@ -53,5 +53,5 @@ download, verify the checksum, and replace the binary yourself.
 
 ## If signing ever becomes free
 
-If Sam later gets signing certificates, sign in the release scripts
+If algorethmpwd later gets signing certificates, sign in the release scripts
 and keep publishing checksums. Until then, no fake signing claims.

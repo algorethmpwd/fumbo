@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MCP and agents - Fumbo</title>
+<meta name="description" content="Drive Fumbo from Claude Code, Codex or any MCP client: 75 tools, scope enforced before any socket, approval queue, budgets, kill switch and audit log.">
+<link rel="canonical" href="https://algorethmpwd.github.io/fumbo/mcp.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Fumbo">
+<meta property="og:title" content="MCP and agents - Fumbo"><meta property="og:description" content="Drive Fumbo from Claude Code, Codex or any MCP client: 75 tools, scope enforced before any socket, approval queue, budgets, kill switch and audit log.">
+<meta property="og:url" content="https://algorethmpwd.github.io/fumbo/mcp.html"><meta property="og:image" content="https://algorethmpwd.github.io/fumbo/favicon.svg">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="MCP and agents - Fumbo"><meta name="twitter:description" content="Drive Fumbo from Claude Code, Codex or any MCP client: 75 tools, scope enforced before any socket, approval queue, budgets, kill switch and audit log.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="apple-touch-icon" href="favicon.svg">
+<link rel="stylesheet" href="assets/site.css"></head>
+<body data-page="mcp"><div class="shapes" aria-hidden="true"><i class="s1" data-speed="0.25"></i><i class="s2" data-speed="-0.4"></i><i class="s3" data-speed="0.55"></i><i class="s4" data-speed="-0.2"></i></div>
+<header><a class="brand" href="index.html" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.4 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
+<main>
+<div class="pagehead"><h1>MCP / Agents</h1><p class="lede">Copy-paste setup for Claude Code, Codex and any MCP client, with scope, approval, budget and kill-switch gates.</p></div><h2 >MCP - let your AI agent drive Fumbo</h2>
+<p>75 tools over stdio MCP: proxy, Repeater, Intruder, scanner, Collaborator, hunt.
+Scope is enforced before any socket opens, active traffic needs your approval,
+every call has a budget and lands in the audit log.</p>
+<pre>fumbo --project hunt.fumbo serve --scope example.com --scope "*.example.com"
+fumbo --project hunt.fumbo mcp</pre>
+<div class="grid">
+<div class="card"><b>Claude Code / Claude Desktop</b><pre>{"mcpServers":{"fumbo":{"command":"fumbo","args":["--project","hunt.fumbo","mcp"]}}}</pre>
+<button class="copy" data-copy='{"mcpServers":{"fumbo":{"command":"fumbo","args":["--project","hunt.fumbo","mcp"]}}}'>Copy config</button>
+<p class="muted">Claude Code: <code>claude mcp add fumbo -- fumbo --project hunt.fumbo mcp</code></p></div>
+<div class="card"><b>Codex</b><pre>[mcp_servers.fumbo]
+command = "fumbo"
+args = ["--project", "hunt.fumbo", "mcp"]</pre>
+<button class="copy" data-copy="[mcp_servers.fumbo]
+command = "fumbo"
+args = ["--project", "hunt.fumbo", "mcp"]">Copy config</button>
+<p class="muted">Add to <code>~/.codex/config.toml</code>.</p></div>
+<div class="card"><b>Any MCP client</b><pre>command: fumbo
+args: --project hunt.fumbo mcp
+transport: stdio JSON-RPC</pre>
+<p class="muted">Windows: full path to <code>fumbo.exe</code>. Then ask your agent:
+"hunt_start, propose tests, wait for my approval".</p></div>
+</div>
+<p class="muted">Safety gates: scope default-deny, hunt proposals send zero traffic until
+you approve, hard request budgets, kill switch, redacted audit log.
+Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/AGENT-MCP.md">AGENT-MCP.md</a></p>
+</main>
+<footer><img class="footer-logo" src="favicon.svg" alt="Fumbo logo" width="28" height="28"><b>Fumbo</b><span>v0.8.4</span> - MIT licence, copyright algorethmpwd and contributors. Clean-room implementation; not affiliated with any commercial proxy vendor.
+<nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">Source on GitHub</a></nav></footer>
+<div id="wipe"></div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="assets/site.js"></script></body></html>

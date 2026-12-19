@@ -775,7 +775,7 @@ packet handling.
 ## Donate
 
 Fumbo is free and open source. If it saves you a Burp Pro licence,
-consider supporting Sam, its author. Check the network before sending
+consider supporting algorethmpwd, its author. Check the network before sending
 crypto; transfers cannot be reversed.
 
 - M-Pesa Till: `4402875`
@@ -786,5 +786,5 @@ crypto; transfers cannot be reversed.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Sam (algorethmpwd)
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 algorethmpwd
 and Fumbo contributors.

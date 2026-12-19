@@ -1878,7 +1878,7 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             let store = state.store.lock().unwrap();
             match store.comment_add(
                 body_json["finding_id"].as_i64().unwrap_or(0),
-                body_json["author"].as_str().unwrap_or("sam"),
+                body_json["author"].as_str().unwrap_or("algorethmpwd"),
                 body_json["body"].as_str().unwrap_or(""),
                 body_json["assignee"].as_str().unwrap_or(""),
             ) {

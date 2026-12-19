@@ -303,7 +303,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 Wildcard <code>*.example.com</code> covers subdomains. Only test what you own or may test.</p>
 <button onclick="togglePanel('scopepanel')">Close</button></div>
 <div id="donatepanel"><h3>Donate - keep Fumbo free</h3>
-<p>Fumbo is free and open source. Support Sam:</p>
+<p>Fumbo is free and open source. Support algorethmpwd:</p>
 <div class="setrow"><b style="width:110px">M-Pesa Till</b><code>4402875</code><button onclick="copyText('4402875')">Copy</button></div>
 <div class="setrow"><b style="width:110px">BTC</b><code style="word-break:break-all">15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk</code><button onclick="copyText('15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk')">Copy</button></div>
 <div class="setrow"><b style="width:110px">USDT TRC20</b><code style="word-break:break-all">TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs</code><button onclick="copyText('TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs')">Copy</button></div>
@@ -1429,7 +1429,7 @@ async function loadComments(id){
 async function addComment(id){
   const body = document.getElementById('commentbody').value;
   const assignee = document.getElementById('commentassignee').value;
-  await fetch('/api/comments', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({finding_id:id, author:'sam', body:body, assignee:assignee})});
+  await fetch('/api/comments', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({finding_id:id, author:'algorethmpwd', body:body, assignee:assignee})});
   loadComments(id);
 }
 async function markFp(id){

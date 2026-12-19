@@ -1207,7 +1207,7 @@ enum TeamAction {
     Comment {
         issue_id: i64,
         body: String,
-        #[arg(long, default_value = "sam")]
+        #[arg(long, default_value = "algorethmpwd")]
         author: String,
         #[arg(long, default_value = "")]
         assignee: String,

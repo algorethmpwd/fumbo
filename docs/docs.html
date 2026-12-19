@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs - Fumbo</title>
+<meta name="description" content="Fumbo docs: quickstart, proxy and CA setup with FoxyProxy, scanner, Repeater and Intruder, Collaborator, MCP, BYOK AI, labs and FAQ.">
+<link rel="canonical" href="https://algorethmpwd.github.io/fumbo/docs.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Fumbo">
+<meta property="og:title" content="Docs - Fumbo"><meta property="og:description" content="Fumbo docs: quickstart, proxy and CA setup with FoxyProxy, scanner, Repeater and Intruder, Collaborator, MCP, BYOK AI, labs and FAQ.">
+<meta property="og:url" content="https://algorethmpwd.github.io/fumbo/docs.html"><meta property="og:image" content="https://algorethmpwd.github.io/fumbo/favicon.svg">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Docs - Fumbo"><meta name="twitter:description" content="Fumbo docs: quickstart, proxy and CA setup with FoxyProxy, scanner, Repeater and Intruder, Collaborator, MCP, BYOK AI, labs and FAQ.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="apple-touch-icon" href="favicon.svg">
+<link rel="stylesheet" href="assets/site.css"></head>
+<body data-page="docs"><div class="shapes" aria-hidden="true"><i class="s1" data-speed="0.25"></i><i class="s2" data-speed="-0.4"></i><i class="s3" data-speed="0.55"></i><i class="s4" data-speed="-0.2"></i></div>
+<header><a class="brand" href="index.html" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.4 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
+<main>
+<div class="pagehead"><h1>Docs</h1><p class="lede">Quickstart, CA and FoxyProxy setup, and every tool in short form.</p></div><h2 id="quickstart">Quickstart</h2>
+<pre>1. Install Fumbo (Windows setup exe from the Download page, or the Linux .deb).
+2. Open Fumbo from the Start Menu / desktop shortcut.
+3. First-run wizard: set scope, download the CA cert, launch the
+   isolated browser (proxy preconfigured).
+4. Browse your target. Traffic lands in Proxy / History.
+5. Right-click a request: Send to Repeater. Or crawl + active scan
+   from the toolbar, inside your scope and budget.
+
+CLI:  fumbo serve --scope example.com --scope "*.example.com"
+      fumbo update check
+      fumbo lab list</pre><h2 >Docs</h2>
+<details><summary><b>Quickstart</b></summary><pre>Install, open Fumbo, set scope in the wizard, download the CA,
+launch the isolated browser, browse your target.
+CLI: fumbo serve --scope example.com</pre></details>
+<details open><summary><b>Proxy + CA setup wizard</b></summary>
+<ol>
+<li>Set proxy <code>127.0.0.1:8080</code>. Recommended: <b>FoxyProxy</b> extension,
+profile <b>Fumbo</b>, HTTP proxy 127.0.0.1 port 8080, patterns <code>*</code> or only your scope hosts.</li>
+<li>Download the CA: click <b>CA cert</b> in Fumbo, or browse
+<code>http://fumbo.local/ca.pem</code> through the proxy.</li>
+<li>Trust it: <b>Chrome/Edge</b> Settings &gt; Privacy and security &gt; Security &gt;
+Manage certificates &gt; Trusted Root Certification Authorities &gt; Import.
+<b>Firefox</b> Settings &gt; Privacy &amp; Security &gt; View Certificates &gt; Authorities &gt;
+Import, trust to identify websites. <b>Windows</b> certmgr.msc &gt; Trusted Root &gt; Import.
+<b>macOS</b> Keychain Access &gt; System &gt; import, Always Trust.
+<b>Android</b> Settings &gt; Security &gt; Install a certificate &gt; CA certificate.
+<b>iOS</b> install the profile, then Settings &gt; General &gt; About &gt;
+Certificate Trust Settings &gt; enable Fumbo CA.</li>
+<li>Verify: open an HTTPS site in scope. No warning, and it appears in Proxy / History.</li>
+</ol>
+<p><b>Cert warning?</b> Firefox uses its own store, import there too. Check FoxyProxy
+profile is enabled, port is 8080, restart the browser after importing.
+Pinned apps will still refuse, that is expected.</p>
+<p>Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/CA-SETUP.md">CA-SETUP.md</a></p></details>
+<details><summary><b>Scanner</b></summary><p>Crawl + passive finds header/cookie issues.
+Active scan runs budget-capped checks (XSS, SQLi, SSTI, SSRF, CORS and more),
+each finding needs baseline/control/probe evidence before it is verified.</p></details>
+<details><summary><b>Repeater / Intruder</b></summary><p>Right-click any history row, Send to Repeater,
+edit raw, Ctrl+Enter to send. Intruder: mark positions, Sniper / Battering Ram /
+Pitchfork / Cluster Bomb, full speed, scope-checked before every socket.</p></details>
+<details><summary><b>Collaborator (OAST)</b></summary><p>Generate a payload host, watch HTTP/DNS/SMTP
+callbacks land with token and source. Self-host with <code>fumbo oast deploy</code>.</p></details>
+<details><summary><b>MCP / agents</b></summary><p>See the <a href="mcp.html">MCP page</a>.
+75 tools, approval queue, budgets, kill switch, audit log.</p></details>
+<details><summary><b>AI (BYOK)</b></summary><p>Settings &gt; AI: pick OpenAI-compatible, Anthropic,
+Gemini, Ollama or LM Studio, set model and key (OS keyring only, never shown),
+Test connection, then triage issues or use the Ask box. Secrets are redacted
+before anything is sent. Local models send nothing out.</p></details>
+<details><summary><b>Labs</b></summary><p>Built-in vulnerable shop/API/auth labs on localhost,
+plus the public scoreboard: Juice Shop 5/5, DVGA 4/4, DVWA 5/5 recall.</p></details>
+<details><summary><b>FAQ</b></summary><p><b>Free?</b> Yes, MIT open source.
+<b>Windows SmartScreen?</b> Unsigned build, click More info, Run anyway; verify SHA-256.
+<b>Terminal?</b> No, the desktop app opens directly; CLI is optional.
+<b>Legal?</b> Only test systems you own or have written permission to test.</p></details>
+<p class="muted">Full guide: <a href="https://github.com/algorethmpwd/fumbo/blob/main/docs/GUIDE.md">GUIDE.md</a></p>
+</main>
+<footer><img class="footer-logo" src="favicon.svg" alt="Fumbo logo" width="28" height="28"><b>Fumbo</b><span>v0.8.4</span> - MIT licence, copyright algorethmpwd and contributors. Clean-room implementation; not affiliated with any commercial proxy vendor.
+<nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">Source on GitHub</a></nav></footer>
+<div id="wipe"></div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="assets/site.js"></script></body></html>

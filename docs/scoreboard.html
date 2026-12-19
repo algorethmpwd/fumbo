@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lab scoreboard - Fumbo</title>
+<meta name="description" content="Fumbo scanner recall on Juice Shop, DVGA and DVWA with denominators, request counts, scope escapes and honest limits.">
+<link rel="canonical" href="https://algorethmpwd.github.io/fumbo/scoreboard.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Fumbo">
+<meta property="og:title" content="Lab scoreboard - Fumbo"><meta property="og:description" content="Fumbo scanner recall on Juice Shop, DVGA and DVWA with denominators, request counts, scope escapes and honest limits.">
+<meta property="og:url" content="https://algorethmpwd.github.io/fumbo/scoreboard.html"><meta property="og:image" content="https://algorethmpwd.github.io/fumbo/favicon.svg">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Lab scoreboard - Fumbo"><meta name="twitter:description" content="Fumbo scanner recall on Juice Shop, DVGA and DVWA with denominators, request counts, scope escapes and honest limits.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="apple-touch-icon" href="favicon.svg">
+<link rel="stylesheet" href="assets/site.css"></head>
+<body data-page="scoreboard"><div class="shapes" aria-hidden="true"><i class="s1" data-speed="0.25"></i><i class="s2" data-speed="-0.4"></i><i class="s3" data-speed="0.55"></i><i class="s4" data-speed="-0.2"></i></div>
+<header><a class="brand" href="index.html" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.4 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
+<main>
+<div class="pagehead"><h1>Lab scoreboard</h1><p class="lede">Public proof, denominator shown, honest limits stated.</p></div><h2 >Lab scoreboard - public proof</h2>
+<p>Scanner recall on independent labs, denominator shown. Most scanners never
+publish recall. Fumbo does, with honest limits.</p>
+<table><tr><th>Lab</th><th>Recall (catalog)</th><th>Verified / findings</th><th>Requests</th><th>Scope escapes</th></tr>
+<tr><td>OWASP Juice Shop</td><td><span class="count odometer" data-n="5">5</span>/5 (1.00)</td><td>5 / 12</td><td>312</td><td>0</td></tr>
+<tr><td>Damn Vulnerable GraphQL App</td><td><span class="count odometer" data-n="4">4</span>/4 (1.00)</td><td>11 / 20</td><td>108</td><td>0</td></tr>
+<tr><td>DVWA</td><td><span class="count odometer" data-n="5">5</span>/5 (1.00)</td><td>17 / 38</td><td>559</td><td>0</td></tr>
+<tr><td>OWASP crAPI</td><td colspan="4">not run yet (needs Docker). No score claimed.</td></tr></table>
+<p class="muted">Recall is against the catalogued check classes per lab, not
+every vulnerability the lab contains. Verified share is not precision against a
+corpus. All runs loopback only, synthetic accounts. Active findings need
+baseline, control and probe evidence; the gate was never weakened to raise a
+score.</p>
+<img class="shot" src="img/fumbo-v080-scoreboard.png" alt="Fumbo lab scoreboard">
+</main>
+<footer><img class="footer-logo" src="favicon.svg" alt="Fumbo logo" width="28" height="28"><b>Fumbo</b><span>v0.8.4</span> - MIT licence, copyright algorethmpwd and contributors. Clean-room implementation; not affiliated with any commercial proxy vendor.
+<nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">Source on GitHub</a></nav></footer>
+<div id="wipe"></div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="assets/site.js"></script></body></html>
