@@ -152,6 +152,27 @@ async fn external_lab_scoring_against_shop_fixture() {
 }
 
 #[tokio::test]
+async fn external_lab_dvga_catalog_finds_graphql_introspection() {
+    // Regression: first real DVGA run missed introspection because the
+    // lab runner never sent the GraphQL check, and the catalog named a
+    // check id the scanner never emits.
+    let state = test_state();
+    let lab = labs::start_lab_ephemeral("api", LabState::default())
+        .await
+        .unwrap();
+    let score = fumbo::v07::run_external_lab(&state, "dvga", &lab.url, 300)
+        .await
+        .unwrap();
+    assert!(
+        score
+            .found_checks
+            .contains(&"graphql-introspection".to_string()),
+        "{score:?}"
+    );
+    assert_eq!(score.scope_escapes, 0);
+}
+
+#[tokio::test]
 async fn dns_oast_live_loopback() {
     let state = test_state();
     let socket = match tokio::net::UdpSocket::bind("127.0.0.1:0").await {

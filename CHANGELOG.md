@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased - DVGA lab proof
+
+- DVGA run on loopback (pinned a961308, budget 300): recall 1.0
+  (4/4 expected checks), verified 11 of 20 findings, precision 0.55
+  (verified share, no FP ground truth), 108 requests, scope
+  escapes 0. First run recall was 0.5; two honest fixes, no gate
+  weakening: catalog/mapping used a check id the scanner never emits
+  (graphql-batching vs graphql-batching-depth), and the external lab
+  runner now sends the GraphQL introspection/suggestion check when a
+  GraphQL endpoint is in scope.
+
 ## 0.7.0 - Functionality upgrades (all 10 + full MCP)
 
 - External lab scoreboard: Juice Shop, DVGA, crAPI, DVWA catalog with

@@ -116,7 +116,7 @@ pub fn external_labs() -> Vec<ExternalLab> {
             id: "dvga", name: "Damn Vulnerable GraphQL Application",
             source: "https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application (loopback only)",
             run_hint: "python venv, pip install -r requirements.txt, python app.py (port 5013)",
-            expected_checks: &["graphql-introspection", "graphql-batching", "missing-csp", "reflected-xss"],
+            expected_checks: &["graphql-introspection", "graphql-batching-depth", "missing-csp", "reflected-xss"],
             seed_paths: &["/", "/graphql?query={__typename}"],
         },
         ExternalLab {
@@ -260,15 +260,30 @@ pub async fn run_external_lab(
         )
         .await?
     };
+    // GraphQL endpoints get the introspection/suggestion check too;
+    // active parameter checks alone never send an introspection query,
+    // which hid a real DVGA finding in the first lab run.
+    let mut graphql_sent = 0usize;
+    if let Some(gql) = urls
+        .iter()
+        .find(|u| u.to_lowercase().contains("graphql"))
+        .map(|u| u.split('?').next().unwrap_or(u).to_string())
+    {
+        let gql_budget = (budget / 10).clamp(2, 10);
+        if let Ok(outcome) = crate::scanner3::graphql_check(state, &gql, gql_budget).await {
+            graphql_sent = outcome.requests_sent;
+        }
+    }
     let _ = scanner::run_passive(state, 5000)?;
     let after = state.store.lock().unwrap().history_count()?;
     scan_persist(state, "done");
     let mut score = score_external(state, lab_id, &base.host, after - before)?;
     score.base_url = base_url.into();
     score.note = format!(
-        "crawled {}, active sent {}, findings {}. {}",
+        "crawled {}, active sent {}, graphql sent {}, findings {}. {}",
         crawl.fetched,
         active.requests_sent,
+        graphql_sent,
         active.findings.len(),
         score.note
     );

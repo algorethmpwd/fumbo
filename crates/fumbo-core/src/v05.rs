@@ -55,7 +55,7 @@ pub fn finding_ids_for_check(check: &str) -> Vec<String> {
         "race" => vec!["race-condition".to_string()],
         "auth-bypass" => vec!["auth-bypass-hint".to_string()],
         "prototype-pollution" => vec!["prototype-pollution".to_string()],
-        "graphql-batch" => vec!["graphql-batching".to_string()],
+        "graphql-batch" => vec!["graphql-batching-depth".to_string()],
         "hpp" => vec!["http-parameter-pollution".to_string()],
         "deserialization" => vec!["deserialization-hint".to_string()],
         "smuggling" => vec!["request-smuggling-hint".to_string()],
