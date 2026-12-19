@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.2 - app icon, no terminal, premium website, CI fixes
+
+- Proper Fumbo app icon everywhere: lime F + magnifier on dark,
+  multi-size .ico embedded in fumbo.exe and fumbo-desktop.exe,
+  installer/uninstaller/shortcut/Add-Remove icons.
+- No terminal window: desktop app is a Windows GUI-subsystem app,
+  the core server runs hidden with logs in ~/.fumbo/fumbo.log,
+  closing the app window stops the core. Linux/macOS launchers
+  Terminal=false / nohup. CLI `fumbo serve` unchanged for devs.
+- Website: premium lime POWER hero, layered grid/noise/gradient
+  mesh background, parallax shapes, combo circle.
+- CI fixes: macOS CA race (unique test dirs, atomic CA write,
+  corrupt CA regenerates), Windows registry CRLF signature
+  normalization plus .gitattributes eol=lf.
+
 ## 0.8.1 - installer, auto-update, open source
 
 - Windows installer exe (NSIS, per-user, Start Menu + Desktop

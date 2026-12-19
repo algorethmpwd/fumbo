@@ -98,6 +98,14 @@ fn signed_registry_verifies_and_tamper_refused() {
     )
     .unwrap();
     assert!(fumbo::gaps::load_registry(&dir.join("registry.json")).is_err());
+    // Windows CRLF checkout of the same registry must still verify.
+    let crlf = std::fs::read(&registry)
+        .unwrap()
+        .iter()
+        .flat_map(|b| if *b == b'\n' { vec![b'\r', b'\n'] } else { vec![*b] })
+        .collect::<Vec<u8>>();
+    std::fs::write(dir.join("registry.json"), &crlf).unwrap();
+    assert!(fumbo::gaps::load_registry(&dir.join("registry.json")).is_ok());
 }
 
 #[tokio::test]

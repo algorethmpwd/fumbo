@@ -604,9 +604,31 @@ pub fn verify_registry_signature(
     let key = ed25519_dalek::VerifyingKey::from_bytes(&pk)
         .map_err(|e| anyhow!("bad registry public key: {e}"))?;
     use ed25519_dalek::Verifier;
-    Ok(key
-        .verify(registry_bytes, &ed25519_dalek::Signature::from_bytes(&sig))
-        .is_ok())
+    let signature = ed25519_dalek::Signature::from_bytes(&sig);
+    if key.verify(registry_bytes, &signature).is_ok() {
+        return Ok(true);
+    }
+    // Windows checkouts may rewrite registry.json to CRLF (git
+    // autocrlf), which changes the signed bytes without tampering.
+    // Accept the LF-normalized form; any real edit still fails.
+    let normalized: Vec<u8> =
+        registry_bytes
+            .windows(2)
+            .fold(Vec::with_capacity(registry_bytes.len()), |mut acc, w| {
+                if !(w[0] == b'\r' && w[1] == b'\n') {
+                    acc.push(w[0]);
+                }
+                acc
+            });
+    let mut normalized = normalized;
+    if registry_bytes.last() == Some(&b'\n') && normalized.last() != Some(&b'\n') {
+        normalized.push(b'\n');
+    } else if let Some(&last) = registry_bytes.last() {
+        if last != b'\n' && normalized.last() != Some(&last) {
+            normalized.push(last);
+        }
+    }
+    Ok(key.verify(&normalized, &signature).is_ok())
 }
 
 // ------------------------------------------------------------ h2 live inject

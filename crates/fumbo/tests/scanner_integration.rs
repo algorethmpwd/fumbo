@@ -240,7 +240,11 @@ async fn start_vuln_origin() -> u16 {
 
 fn test_state(scope: Vec<String>) -> Arc<AppState> {
     fumbo::ca::install_crypto_provider();
-    let dir = std::env::temp_dir().join(format!("fumbo-test-ca-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fumbo-test-ca-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let ca = Ca::load_or_create(&dir).unwrap();
     let store = Store::open_memory().unwrap();
     let state = AppState::new(store, ca, OutOfScope::Refuse, false).unwrap();

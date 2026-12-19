@@ -3,7 +3,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Fumbo</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222022'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23d6d6d6'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23c3d809' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23c3d809' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222022'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23c3d809'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23c3d809' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23c3d809' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#222022; --panel:#282528; --panel2:#2e2b2e; --panel3:#383438;
@@ -39,8 +39,15 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 
   #app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
   /* menu bar */
-  #menubar{display:flex;align-items:center;gap:2px;background:var(--panel);border-bottom:1px solid var(--border2);padding:0 8px;height:30px;flex:none;position:relative;z-index:40}
-  #menubar .brand{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px;margin-right:10px}
+  #menubar{display:flex;align-items:center;gap:2px;background:#222022;color:#ececec;border-bottom:2px solid #c3d809;padding:0 0 0 10px;height:40px;flex:none;position:relative;z-index:40;-webkit-app-region:drag}
+  #menubar button{-webkit-app-region:no-drag}
+  #menubar .menu>button{color:#ececec}
+  #wincontrols{display:flex;margin-left:10px;align-self:stretch}
+  #wincontrols button{background:none;border:0;border-radius:0;color:#ececec;width:46px;min-height:0;font-size:13px}
+  #wincontrols button:hover{background:#383438}
+  #wincontrols button.close:hover{background:#c42b1c;color:#fff}
+  #menubar .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;margin-right:14px;color:#fff;letter-spacing:.2px}
+  #menubar .brand em{font-style:normal;color:#c3d809}
   #menubar .brand svg{display:block}
   .menu{position:relative}
   .menu>button{background:none;border:0;min-height:24px;padding:2px 9px;color:var(--text);border-radius:3px}
@@ -69,7 +76,8 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #tabs,#tabs2{display:flex;flex-direction:column}
   button.tab{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-left:2px solid transparent;border-radius:0;text-align:left;color:var(--muted);padding:4px 12px 4px 10px;min-height:26px;font-size:12.5px}
   button.tab:hover{background:var(--hover);color:var(--text)}
-  button.tab.active{background:var(--sel);color:var(--text);border-left-color:var(--accent)}
+  button.tab.active{background:var(--sel);color:var(--text);border-left:3px solid var(--accent);font-weight:600}
+  button.tab.active svg{color:var(--accent);opacity:1}
   button.tab svg{flex:none;opacity:.85}
   button.tab .badge{margin-left:auto;color:var(--faint);font-size:11px}
   button.tab.active .badge{color:var(--accent)}
@@ -98,6 +106,19 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #updatepanel,#whatsnew{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
   #updatepanel h3,#whatsnew h3{margin:0 0 8px;font-size:14px}
   #updatepanel pre,#whatsnew pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
+  /* labs */
+  .labgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:12px}
+  .labcard{background:var(--panel);border:1px solid var(--border2);border-top:3px solid var(--accent);border-radius:6px;padding:12px}
+  .labcard h4{margin:0 0 4px;font-size:14px}
+  .labcard p{color:var(--muted);margin:4px 0 8px}
+  .pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 8px;font-size:11px;color:var(--muted)}
+  .pill.on{color:var(--on-accent);background:var(--accent);border-color:var(--accent);font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+  .chip{font:11px ui-monospace,monospace;background:var(--code);border:1px solid var(--border2);border-radius:3px;padding:1px 6px;color:var(--muted)}
+  .scorebar{height:8px;background:var(--panel3);border-radius:4px;overflow:hidden;margin:8px 0 4px}
+  .scorebar i{display:block;height:100%;background:var(--accent)}
+  .labactions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .labhead{padding:14px 14px 0}.labhead h3{margin:0;font-size:16px}.labhead p{color:var(--muted);margin:4px 0 0}
   /* tables */
   table{width:100%;border-collapse:collapse;font-size:12px}
   th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);z-index:1;white-space:nowrap;cursor:pointer;user-select:none}
@@ -149,10 +170,10 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   /* severity: plain text with marker, no pills */
   .sev{font-size:11.5px;font-weight:600}
   .sev::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:currentColor}
-  .sev-critical{color:#e05a4e}.sev-high{color:#e07b2a}.sev-medium{color:#d8a13a}.sev-low{color:#8aa3b8}.sev-info{color:var(--faint)}
+  .sev-critical{color:#e05a4e}.sev-high{color:#d8a13a}.sev-medium{color:#d8a13a}.sev-low{color:#8aa3b8}.sev-info{color:var(--faint)}
   .chip{font-size:11.5px;font-weight:600}
   .chip::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:currentColor}
-  .chip-critical{color:#e05a4e}.chip-high{color:#e07b2a}.chip-medium{color:#d8a13a}.chip-low{color:#8aa3b8}.chip-info{color:var(--faint)}
+  .chip-critical{color:#e05a4e}.chip-high{color:#d8a13a}.chip-medium{color:#d8a13a}.chip-low{color:#8aa3b8}.chip-info{color:var(--faint)}
   .tree{font-size:12.5px;line-height:1.65;padding:8px 14px}
   .tree .host{font-weight:600}
   .tree .oos{color:var(--warn)}
@@ -179,7 +200,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <body>
 <div id="app">
 <div id="menubar">
-  <span class="brand"><svg width="20" height="20" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#222022"/><text x="12" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#d6d6d6">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#c3d809" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#c3d809" stroke-width="5" stroke-linecap="round"/></svg>Fumbo</span>
+  <span class="brand"><svg width="26" height="26" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#222022"/><text x="12" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#c3d809">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#c3d809" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#c3d809" stroke-width="5" stroke-linecap="round"/></svg><span>Fum<em>bo</em></span></span>
   <div class="menu"><button data-menu>Project</button><div class="dropdown">
     <button onclick="gotoTab('dashboard')">Project overview<span class="hint">1</span></button>
     <button onclick="gotoTab('report')">Export report</button>
@@ -216,6 +237,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
     <button onclick="toast('Fumbo: free intercepting proxy and scanner. Scope is enforced before any socket opens.')">About Fumbo</button>
   </div></div>
   <span class="right"><span id="menu-scope"></span><span id="menu-version"></span></span>
+  <span id="wincontrols"><button title="Minimize (use the window controls)" onclick="toast('Fumbo runs hidden in the background; close the window to stop it')">&#8211;</button><button title="Maximize" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">&#9634;</button><button class="close" title="Close Fumbo" onclick="window.close()">&#10005;</button></span>
 </div>
 <div id="toolbar">
   <span id="scope"></span><span class="sep"></span>
@@ -570,7 +592,7 @@ async function loadIntercept(pending){
 async function loadDashboard(st, issues, oast){
   const hist = await (await fetch('/api/history?limit=500')).json();
   const sevOrder = ['critical','high','medium','low','info'];
-  const sevColors = {critical:'#e05a4e',high:'#e07b2a',medium:'#d8a13a',low:'#8aa3b8',info:'#767676'};
+  const sevColors = {critical:'#e05a4e',high:'#d8a13a',medium:'#d8a13a',low:'#8aa3b8',info:'#767676'};
   const counts = {};
   issues.forEach(f => counts[f.severity] = (counts[f.severity] || 0) + 1);
   const maxSev = Math.max(1, ...sevOrder.map(x => counts[x] || 0));
@@ -1104,24 +1126,31 @@ async function launchBrowser(){
 }
 async function loadLabs(){
   const data = await (await fetch('/api/labs')).json();
-  let html = '<div class="tree"><h3>Built-in labs (localhost only)</h3><p>Intentionally vulnerable practice targets served by Fumbo itself. Start one, crawl it, active scan, then check the score.</p></div>';
+  let html = '<div class="labhead"><h3>Built-in labs</h3><p>Intentionally vulnerable practice targets on localhost only. Start one, crawl it, active scan, check the score.</p></div><div class="labgrid">';
   for (const lab of data.labs) {
     const score = await (await fetch('/api/labs/score?id=' + lab.id)).json();
-    html += `<div class="tree"><span class="host">${esc(lab.name)}</span> ${esc(lab.description)}<br>` +
-      `expected: ${lab.expected.map(esc).join(', ')}<br>` +
-      (lab.running_url ? `running: <a  href="${esc(lab.running_url)}" target="_blank">${esc(lab.running_url)}</a> ` : '') +
-      `<button onclick="startLab('${lab.id}')">Start lab</button> ` +
-      (lab.running_url ? `<button onclick="crawlLab('${esc(lab.running_url)}')">Crawl + passive</button> <button class="off" onclick="resetLab('${lab.id}')">Reset</button>` : '') +
-      `<br>score: <b>${score.score_percent}%</b> found ${score.found.map(esc).join(', ') || 'none'}; missing ${score.missing.map(esc).join(', ') || 'none'}</div>`;
+    html += `<div class="labcard"><h4>${esc(lab.name)} <span class="pill ${lab.running_url ? 'on' : ''}">${lab.running_url ? 'RUNNING' : 'STOPPED'}</span></h4>` +
+      `<p>${esc(lab.description)}</p>` +
+      `<div class="chips">${lab.expected.map(e => `<span class="chip">${esc(e)}</span>`).join('')}</div>` +
+      `<div class="scorebar"><i style="width:${score.score_percent}%"></i></div>` +
+      `<small>Score <b>${score.score_percent}%</b> - found ${score.found.length}/${lab.expected.length}` +
+      (score.missing.length ? ` - missing ${score.missing.map(esc).join(', ')}` : ' - all found') + `</small>` +
+      (lab.running_url ? `<br><small><a href="${esc(lab.running_url)}" target="_blank">${esc(lab.running_url)}</a></small>` : '') +
+      `<div class="labactions"><button class="primary" onclick="startLab('${lab.id}')">${lab.running_url ? 'Restart lab' : 'Start lab'}</button>` +
+      (lab.running_url ? `<button onclick="crawlLab('${esc(lab.running_url)}')">Crawl + passive</button><button class="off" onclick="resetLab('${lab.id}')">Reset</button>` : '') +
+      `</div></div>`;
   }
+  html += '</div>';
   const ext = await (await fetch('/api/labs/external')).json();
-  html += '<div class="tree"><h3>External lab scoreboard (independent labs)</h3>' +
-    '<p>Juice Shop, DVGA, crAPI, DVWA run by you on loopback. Enter the running lab URL, Fumbo crawls, passive and active scans inside budget, then scores verified, precision, recall, requests.</p>' +
-    ext.labs.map(l => `<div><span class="host">${esc(l.name)}</span> expected: ${l.expected_checks.map(esc).join(', ')}<br><small>${esc(l.run_hint)}</small><br>` +
-      `<input id="exturl-${l.id}" placeholder="http://127.0.0.1:3000/" size="34"> <button onclick="runExternalLab('${l.id}')">Run + score</button></div>`).join('') +
-    '<pre id="extout"></pre></div>';
+  html += '<div class="labhead"><h3>External lab scoreboard</h3><p>Independent labs you run on loopback. Enter the URL, Fumbo crawls and scans inside budget, then scores recall.</p></div>' +
+    '<table><thead><tr><th>Lab</th><th>Expected checks</th><th>Run hint</th><th>URL</th><th></th></tr></thead><tbody>' +
+    ext.labs.map(l => `<tr><td><b>${esc(l.name)}</b></td><td>${l.expected_checks.map(e => `<span class="chip">${esc(e)}</span>`).join(' ')}</td>` +
+      `<td><small>${esc(l.run_hint)}</small></td>` +
+      `<td><input id="exturl-${l.id}" placeholder="http://127.0.0.1:3000/" size="26"></td>` +
+      `<td><button class="primary" onclick="runExternalLab('${l.id}')">Run + score</button></td></tr>`).join('') +
+    '</tbody></table><pre id="extout"></pre>';
   list.innerHTML = html;
-  detail.innerHTML = '<h3>Labs</h3><p>CLI: fumbo lab list, fumbo lab serve shop, fumbo lab score shop. Labs bind 127.0.0.1 only and refuse networks.</p><pre id="labout"></pre>';
+  detail.innerHTML = '<h3>Labs</h3><p>CLI: fumbo lab list, fumbo lab serve shop, fumbo lab score shop.</p><p>Labs bind 127.0.0.1 only and refuse networks. Only test systems you own or have written permission to test.</p><pre id="labout"></pre>';
 }
 async function startLab(id){
   const res = await fetch('/api/labs/start', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:id})});
@@ -1216,8 +1245,8 @@ async function loadGraph(){
   const data = await (await fetch('/api/graph')).json();
   if (!data.nodes.length) { list.innerHTML = '<div class="empty">No graph. Crawl a target or start a lab.</div>'; return; }
   const cols = {host:64, page:196, param:330, finding:486};
-  const colors = {host:'#9c9c9c', page:'#8aa3b8', param:'#d8a13a', finding:'#e07b2a'};
-  const sevColors = {critical:'#e05a4e', high:'#e07b2a', medium:'#d8a13a', low:'#8aa3b8', info:'#767676'};
+  const colors = {host:'#9c9c9c', page:'#8aa3b8', param:'#d8a13a', finding:'#d8a13a'};
+  const sevColors = {critical:'#e05a4e', high:'#d8a13a', medium:'#d8a13a', low:'#8aa3b8', info:'#767676'};
   const byKind = {host:[], page:[], param:[], finding:[]};
   data.nodes.forEach(n => (byKind[n.kind] || byKind.page).push(n));
   const pos = {};
@@ -1241,7 +1270,7 @@ async function loadGraph(){
     const fill = n.kind === 'finding' ? (sevColors[n.severity] || colors.finding) : colors[n.kind];
     const label = n.label.length > 17 ? n.label.slice(0, 17) + '..' : n.label;
     svg += `<g class="gnode" data-id="${esc(n.id)}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="7" fill="${fill}"><title>${esc(n.detail)}</title></circle>` +
-      `<text x="${p.x + 11}" y="${p.y + 4}" fill="#d6d6d6" font-size="11">${esc(label)}</text></g>`;
+      `<text x="${p.x + 11}" y="${p.y + 4}" fill="#c3d809" font-size="11">${esc(label)}</text></g>`;
   }
   svg += '</svg>';
   list.innerHTML = '<div class="tree"><h3>Attack graph</h3><p>' + data.nodes.length + ' nodes, ' + data.edges.length + ' edges. Dashed lines are page links. Click a node for detail, or jump straight to its history / issue.</p>' +

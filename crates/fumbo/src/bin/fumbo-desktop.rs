@@ -3,10 +3,14 @@
 //! for it, then opens the UI in a chromeless browser app window
 //! (Chrome/Edge/Chromium --app mode) or the default browser.
 //! No terminal needed. Free, no Electron, no download.
+// GUI subsystem on Windows: double-clicking the shortcut opens the
+// app window only, never a console. The CLI `fumbo serve` stays a
+// terminal tool for developers.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn api_up(port: u16) -> bool {
@@ -21,6 +25,33 @@ fn api_up(port: u16) -> bool {
     }
     let mut buf = [0u8; 256];
     matches!(s.read(&mut buf), Ok(n) if n > 0 && String::from_utf8_lossy(&buf[..n]).contains("200"))
+}
+
+fn log_file() -> std::fs::File {
+    let mut dir = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    dir.push(".fumbo");
+    let _ = std::fs::create_dir_all(&dir);
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("fumbo.log"))
+        .unwrap_or_else(|_| std::fs::File::create("/dev/null").unwrap())
+}
+
+fn log_line(msg: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(log_file(), "fumbo-desktop: {msg}");
+}
+
+/// Hide the console window for child processes on Windows
+/// (CREATE_NO_WINDOW). No-op elsewhere.
+fn no_window(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
 }
 
 fn sibling_fumbo() -> PathBuf {
@@ -126,25 +157,29 @@ fn main() {
         for scope in &scope_args {
             cmd.args(["--scope", scope]);
         }
+        // Server runs hidden in the background, output to
+        // ~/.fumbo/fumbo.log - no terminal window, ever.
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::from(log_file()))
+            .stderr(Stdio::from(log_file()));
+        no_window(&mut cmd);
         match cmd.spawn() {
             Ok(c) => child = Some(c),
             Err(e) => {
-                eprintln!("fumbo-desktop: could not start {}: {e}", core.display());
+                log_line(&format!("could not start {}: {e}", core.display()));
                 std::process::exit(1);
             }
         }
         let deadline = Instant::now() + Duration::from_secs(20);
         while !api_up(api_port) {
             if Instant::now() > deadline {
-                eprintln!("fumbo-desktop: core did not come up on {url}");
+                log_line(&format!("core did not come up on {url}"));
                 std::process::exit(1);
             }
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    println!(
-        "Fumbo core up at {url} (project file is a single .fumbo SQLite file; copy it to back up)"
-    );
+    log_line(&format!("core up at {url}"));
     if check_only {
         println!("fumbo-desktop check ok (core running, UI {url})");
         if let Some(mut c) = child {
@@ -154,31 +189,52 @@ fn main() {
     }
     // Chromeless app window when a Chromium-family browser exists.
     let profile = std::env::temp_dir().join("fumbo-desktop-profile");
-    let opened = if let Some(browser) = find_browser() {
-        Command::new(&browser)
-            .args([
-                format!("--app={url}"),
-                format!("--user-data-dir={}", profile.display()),
-                "--no-first-run".into(),
-                "--window-size=1440,900".into(),
-            ])
-            .spawn()
-            .is_ok()
-    } else {
-        false
-    };
+    let mut browser_child: Option<Child> = None;
+    if let Some(browser) = find_browser() {
+        let mut cmd = Command::new(&browser);
+        cmd.args([
+            format!("--app={url}"),
+            format!("--user-data-dir={}", profile.display()),
+            "--no-first-run".into(),
+            "--window-size=1440,900".into(),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        no_window(&mut cmd);
+        browser_child = cmd.spawn().ok();
+    }
+    let opened = browser_child.is_some();
     if !opened {
         // Default browser fallback per OS.
-        let _ = if cfg!(target_os = "windows") {
-            Command::new("cmd").args(["/C", "start", "", &url]).spawn()
+        let mut cmd = if cfg!(target_os = "windows") {
+            let mut c = Command::new("rundll32");
+            c.args(["url.dll,FileProtocolHandler", &url]);
+            c
         } else if cfg!(target_os = "macos") {
-            Command::new("open").arg(&url).spawn()
+            let mut c = Command::new("open");
+            c.arg(&url);
+            c
         } else {
-            Command::new("xdg-open").arg(&url).spawn()
+            let mut c = Command::new("xdg-open");
+            c.arg(&url);
+            c
         };
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        no_window(&mut cmd);
+        let _ = cmd.spawn();
     }
-    println!("Fumbo desktop window opened. Close this launcher to stop the core.");
-    if let Some(mut c) = child {
+    log_line("desktop window opened");
+    // Close handling: when the app window closes, stop the hidden
+    // core we started. If the core was already running, leave it.
+    if let Some(mut b) = browser_child {
+        let _ = b.wait();
+        if let Some(mut c) = child {
+            let _ = c.kill();
+        }
+    } else if let Some(mut c) = child {
         let _ = c.wait();
     }
 }

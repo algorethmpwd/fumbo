@@ -1,0 +1,7 @@
+* text=auto eol=lf
+plugins/registry.json text eol=lf
+plugins/registry.json.sig text eol=lf
+*.ico binary
+*.png binary
+*.mp4 binary
+*.webm binary

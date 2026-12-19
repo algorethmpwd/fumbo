@@ -1,10 +1,7 @@
 #!/bin/sh
-# Fumbo double-click launcher for macOS.
+# Fumbo launcher for macOS: no terminal window kept open.
 cd "$(dirname "$0")"
-FUMBO_SCOPE="${FUMBO_SCOPE:-127.0.0.1}"
-BIN="./fumbo"
-command -v fumbo >/dev/null 2>&1 && BIN="fumbo"
-"$BIN" serve --scope "$FUMBO_SCOPE" &
-sleep 2
-open http://127.0.0.1:8090
-wait
+BIN="./fumbo-desktop"
+command -v fumbo-desktop >/dev/null 2>&1 && BIN="fumbo-desktop"
+mkdir -p "$HOME/.fumbo"
+nohup "$BIN" >>"$HOME/.fumbo/fumbo.log" 2>&1 &

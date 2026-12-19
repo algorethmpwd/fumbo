@@ -9,7 +9,11 @@ use tokio_rustls::{TlsAcceptor, TlsConnector};
 /// Local HTTP/2 origin over TLS (leaf cert from a throwaway Fumbo CA).
 async fn start_h2_origin() -> u16 {
     fumbo::ca::install_crypto_provider();
-    let dir = std::env::temp_dir().join(format!("fumbo-h2-origin-ca-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fumbo-h2-origin-ca-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let ca = Ca::load_or_create(&dir).unwrap();
     let acceptor = TlsAcceptor::from(ca.server_config("127.0.0.1").unwrap());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

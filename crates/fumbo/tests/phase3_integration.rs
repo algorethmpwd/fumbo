@@ -312,7 +312,11 @@ async fn start_vuln() -> u16 {
 
 fn test_state() -> Arc<AppState> {
     fumbo::ca::install_crypto_provider();
-    let dir = std::env::temp_dir().join(format!("fumbo-test-ca-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fumbo-test-ca-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let ca = Ca::load_or_create(&dir).unwrap();
     let state =
         AppState::new(Store::open_memory().unwrap(), ca, OutOfScope::Refuse, false).unwrap();
