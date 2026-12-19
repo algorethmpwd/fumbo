@@ -93,11 +93,18 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # Checkout must run before download-artifact: checkout cleans the
+      # workspace, which would delete any artifacts downloaded before it.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - uses: actions/checkout@v4
+      - name: Verify artifacts downloaded
+        shell: bash
+        run: |
+          test -d artifacts
+          ls -la artifacts
       - name: SHA256SUMS + latest.json update feed
         shell: bash
         run: |
