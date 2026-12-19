@@ -1380,7 +1380,6 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     // misses, still inside the same budget, each with an inert control.
     // High-value classes first: xss variant jobs alone ate the whole
     // reserved slice on DVWA and traversal variants never ran.
-    let mut variant_jobs = variant_jobs;
     variant_jobs.sort_by_key(|(check, ..)| match check.as_str() {
         "traversal" => 0,
         "sqli" => 1,

@@ -233,7 +233,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 </div>
 <div id="work">
 <nav id="sidebar">
-<div class="navgroup">Tools</div><div id="tabs"><button class="tab" data-tab="dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span class="lbl">Dashboard</span></button><button class="tab" data-tab="history"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Proxy / History</span></button><button class="tab" data-tab="sitemap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/></svg><span class="lbl">Target / Site map</span></button><button class="tab" data-tab="repeater"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg><span class="lbl">Repeater</span></button><button class="tab" data-tab="intruder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Intruder</span></button><button class="tab" data-tab="issues"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg><span class="lbl">Scanner / Issues</span><span class="badge" id="issuecount"></span></button><button class="tab" data-tab="collaborator"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/></svg><span class="lbl">Collaborator</span><span class="badge" id="oastcount"></span></button><button class="tab" data-tab="decoder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2.5 0-3 1.5-3 4v2c0 1-.5 2-2 2 1.5 0 2 1 2 2v2c0 2.5.5 4 3 4M16 4c2.5 0 3 1.5 3 4v2c0 1 .5 2 2 2-1.5 0-2 1-2 2v2c0 2.5-.5 4-3 4"/></svg><span class="lbl">Decoder</span></button><button class="tab" data-tab="comparer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="16"/><rect x="13" y="4" width="8" height="16"/><path d="M6 9h2M6 13h2M16 9h2M16 15h2"/></svg><span class="lbl">Comparer</span></button><button class="tab" data-tab="sequencer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V10M10 19V5M15 19v-8M20 19V7"/></svg><span class="lbl">Sequencer</span></button><button class="tab" data-tab="organizer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Organizer</span></button><button class="tab" data-tab="hunt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5 21 21M11 8v3l2 2"/></svg><span class="lbl">Hunt</span><span class="badge" id="huntcount"></span></button></div><div class="navgroup">More tools</div><div id="tabs2"><button class="tab" data-tab="labs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4M11 3v6l-5.5 9A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L13 9V3"/><path d="M8 15h8"/></svg><span class="lbl">Labs</span></button><button class="tab" data-tab="graph"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="8" r="2.5"/><circle cx="9" cy="19" r="2.5"/><path d="M7.3 7.2 16.6 7.8M6.2 8.3l1.8 8.2M17.2 10.2l-5.6 6.4"/></svg><span class="lbl">Graph</span></button><button class="tab" data-tab="phone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><span class="lbl">Phone</span></button><button class="tab" data-tab="intercept"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a1.8 1.8 0 0 1 3.6 0v5V4.5a1.8 1.8 0 0 1 3.6 0V11V6a1.8 1.8 0 0 1 3.6 0v7c0 4-2.6 8-6.6 8S6 17.5 4.6 13.6L3 9.4c-.4-1.2 1.2-2.2 2.2-1.4L8 10"/></svg><span class="lbl">Intercept</span><span class="badge" id="pendingcount"></span></button><button class="tab" data-tab="api"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span class="lbl">API import</span></button><button class="tab" data-tab="report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h9L20 7.5v14H6z"/><path d="M14.5 2.5v5.5H20M9 13h7M9 17h7"/></svg><span class="lbl">Report</span></button><button class="tab" data-tab="logger"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h12"/></svg><span class="lbl">Logger</span></button><button class="tab" data-tab="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span class="lbl">Search</span></button><button class="tab" data-tab="more"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg><span class="lbl">Settings / More</span></button></div>
+<div class="navgroup">Tools</div><div id="tabs"><button class="tab" data-tab="dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span class="lbl">Dashboard</span></button><button class="tab" data-tab="history"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Proxy / History</span></button><button class="tab" data-tab="sitemap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/></svg><span class="lbl">Target / Site map</span></button><button class="tab" data-tab="repeater"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg><span class="lbl">Repeater</span></button><button class="tab" data-tab="intruder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Intruder</span></button><button class="tab" data-tab="issues"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg><span class="lbl">Scanner / Issues</span><span class="badge" id="issuecount"></span></button><button class="tab" data-tab="collaborator"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/></svg><span class="lbl">Collaborator</span><span class="badge" id="oastcount"></span></button><button class="tab" data-tab="decoder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2.5 0-3 1.5-3 4v2c0 1-.5 2-2 2 1.5 0 2 1 2 2v2c0 2.5.5 4 3 4M16 4c2.5 0 3 1.5 3 4v2c0 1 .5 2 2 2-1.5 0-2 1-2 2v2c0 2.5-.5 4-3 4"/></svg><span class="lbl">Decoder</span></button><button class="tab" data-tab="comparer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="16"/><rect x="13" y="4" width="8" height="16"/><path d="M6 9h2M6 13h2M16 9h2M16 15h2"/></svg><span class="lbl">Comparer</span></button><button class="tab" data-tab="sequencer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V10M10 19V5M15 19v-8M20 19V7"/></svg><span class="lbl">Sequencer</span></button><button class="tab" data-tab="organizer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Organizer</span></button><button class="tab" data-tab="hunt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5 21 21M11 8v3l2 2"/></svg><span class="lbl">Hunt</span><span class="badge" id="huntcount"></span></button></div><div class="navgroup">More tools</div><div id="tabs2"><button class="tab" data-tab="labs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4M11 3v6l-5.5 9A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L13 9V3"/><path d="M8 15h8"/></svg><span class="lbl">Labs</span></button><button class="tab" data-tab="scoreboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span class="lbl">Scoreboard</span></button><button class="tab" data-tab="graph"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="8" r="2.5"/><circle cx="9" cy="19" r="2.5"/><path d="M7.3 7.2 16.6 7.8M6.2 8.3l1.8 8.2M17.2 10.2l-5.6 6.4"/></svg><span class="lbl">Graph</span></button><button class="tab" data-tab="phone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><span class="lbl">Phone</span></button><button class="tab" data-tab="intercept"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a1.8 1.8 0 0 1 3.6 0v5V4.5a1.8 1.8 0 0 1 3.6 0V11V6a1.8 1.8 0 0 1 3.6 0v7c0 4-2.6 8-6.6 8S6 17.5 4.6 13.6L3 9.4c-.4-1.2 1.2-2.2 2.2-1.4L8 10"/></svg><span class="lbl">Intercept</span><span class="badge" id="pendingcount"></span></button><button class="tab" data-tab="api"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span class="lbl">API import</span></button><button class="tab" data-tab="report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h9L20 7.5v14H6z"/><path d="M14.5 2.5v5.5H20M9 13h7M9 17h7"/></svg><span class="lbl">Report</span></button><button class="tab" data-tab="bounty"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg><span class="lbl">Bounty</span></button><button class="tab" data-tab="logger"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h12"/></svg><span class="lbl">Logger</span></button><button class="tab" data-tab="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span class="lbl">Search</span></button><button class="tab" data-tab="more"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg><span class="lbl">Settings / More</span></button></div>
   <div class="sidefoot"><span class="kbd">Ctrl+R</span> Repeater<br><span class="kbd">Ctrl+Enter</span> Send<br><span class="kbd">/</span> Search <span class="kbd">1-9</span> tools</div>
 </nav>
 <div id="content">
@@ -259,7 +259,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
-const ALL_TABS = ['dashboard','history','sitemap','repeater','intruder','issues','collaborator','decoder','comparer','sequencer','organizer','hunt','labs','graph','phone','more','intercept','api','report','logger','search'];
+const ALL_TABS = ['dashboard','history','sitemap','repeater','intruder','issues','collaborator','decoder','comparer','sequencer','organizer','hunt','labs','scoreboard','graph','phone','bounty','more','intercept','api','report','logger','search'];
 let tab = location.hash.slice(1);
 if (tab === 'oast') tab = 'collaborator';
 if (!ALL_TABS.includes(tab)) tab = 'dashboard';
@@ -293,7 +293,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.menu')) document.querySelectorAll('.menu.open').forEach(x => x.classList.remove('open'));
   if (!e.target.closest('#ctxmenu')) hideCtx();
 });
-const TAB_LABELS = {dashboard:'Dashboard',history:'Proxy / History',sitemap:'Target / Site map',repeater:'Repeater',intruder:'Intruder',issues:'Scanner / Issues',collaborator:'Collaborator',decoder:'Decoder',comparer:'Comparer',sequencer:'Sequencer',organizer:'Organizer',hunt:'Hunt',labs:'Labs',graph:'Graph',phone:'Phone',more:'Settings / More',intercept:'Intercept',api:'API import',report:'Report',logger:'Logger',search:'Search'};
+const TAB_LABELS = {dashboard:'Dashboard',history:'Proxy / History',sitemap:'Target / Site map',repeater:'Repeater',intruder:'Intruder',issues:'Scanner / Issues',collaborator:'Collaborator',decoder:'Decoder',comparer:'Comparer',sequencer:'Sequencer',organizer:'Organizer',hunt:'Hunt',labs:'Labs',scoreboard:'Scoreboard',graph:'Graph',bounty:'Bounty',phone:'Phone',more:'Settings / More',intercept:'Intercept',api:'API import',report:'Report',logger:'Logger',search:'Search'};
 let openTools = ['dashboard'];
 function renderToolstrip(){
   const strip = document.getElementById('toolstrip');
@@ -395,7 +395,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','
 async function load(){
   const mainEl = document.querySelector('main');
   if (mainEl && !window.__paneDragged) {
-    mainEl.style.gridTemplateColumns = (tab === 'dashboard' || tab === 'repeater' || tab === 'intruder' || tab === 'collaborator')
+    mainEl.style.gridTemplateColumns = (tab === 'dashboard' || tab === 'repeater' || tab === 'intruder' || tab === 'collaborator' || tab === 'scoreboard' || tab === 'bounty')
       ? '2.4fr 5px 1fr' : '1.15fr 5px 1fr';
   }
   if (!list.innerHTML) list.innerHTML = '<div class="loading">Loading...</div>';
@@ -436,6 +436,8 @@ async function load(){
   if (tab === 'logger') return loadLogger();
   if (tab === 'search') return loadSearch();
   if (tab === 'labs') return loadLabs();
+  if (tab === 'scoreboard') return loadScoreboard();
+  if (tab === 'bounty') return loadBounty();
   if (tab === 'graph') return loadGraph();
   if (tab === 'phone') return loadPhone();
   if (tab === 'more') return loadMore();
@@ -591,7 +593,16 @@ async function loadDashboard(st, issues, oast){
     '</div>';
   list.querySelectorAll('tr.row[data-id]').forEach(tr => tr.onclick = () => { gotoTab('history'); setTimeout(() => showHistory(tr.dataset.id), 60); });
   list.querySelectorAll('tr.row[data-issue]').forEach(tr => tr.onclick = () => { gotoTab('issues'); setTimeout(() => showIssue(tr.dataset.issue), 60); });
+  const fr = await (await fetch('/api/firstrun')).json();
+  const sb = await (await fetch('/api/scoreboard')).json();
+  const sbLine = sb.labs.filter(l => l.status === 'run').map(l => esc(l.name) + ' ' + esc(l.recall_text)).join(' - ');
   detail.innerHTML =
+    (fr.done ? '' :
+      '<h3>First run</h3><ol class="actions">' +
+      '<li>1. Set scope <input id="fr-scope" placeholder="example.com" size="18"> <button onclick="frSetScope()">Save scope</button></li>' +
+      '<li>2. <a href="/ca.pem">Download the CA</a> and trust it in your browser/OS</li>' +
+      '<li>3. <button onclick="launchBrowser()">Launch isolated browser via proxy</button></li>' +
+      '<li><button class="off" onclick="frDone()">Done, hide this</button></li></ol>') +
     '<h3>Quick actions</h3><ul class="actions">' +
     '<li><a href="#" onclick="gotoTab(\'labs\');return false">Start a lab</a><span class="desc">local practice target</span></li>' +
     '<li><a href="#" onclick="document.getElementById(\'seed\').focus();return false">Crawl a seed</a><span class="desc">passive checks included</span></li>' +
@@ -600,6 +611,8 @@ async function loadDashboard(st, issues, oast){
     '<li><a href="#" onclick="gotoTab(\'collaborator\');return false">Generate Collaborator payload</a><span class="desc">server callback catcher</span></li>' +
     '<li><a href="#" onclick="gotoTab(\'hunt\');return false">Plan an agent hunt</a><span class="desc">approval queue, budget capped</span></li>' +
     '<li><a href="#" onclick="gotoTab(\'report\');return false">Export report</a><span class="desc">HTML, Markdown, JSON</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'scoreboard\');return false">Lab scoreboard</a><span class="desc">' + sbLine + '</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'bounty\');return false">Bounty writer</a><span class="desc">HackerOne, Bugcrowd, Intigriti</span></li>' +
     '</ul>' +
     '<h3 style="margin-top:16px">Scope</h3><p>' + esc((st.scope || []).join(', ') || '(empty)') + '</p>' +
     '<p>Active tools refuse out-of-scope hosts before any socket opens. Set scope at launch: <span class="kbd">fumbo serve --scope host</span></p>' +
@@ -608,6 +621,18 @@ async function loadDashboard(st, issues, oast){
     '<dt>Collaborator</dt><dd>' + ((oast.listeners || []).length ? oast.listeners.map(l => esc(l.protocol) + ' ' + esc(l.addr)).join(', ') : 'no listener') + '</dd>' +
     '<dt>AI provider</dt><dd>' + esc((st.ai && st.ai.provider) || '-') + '</dd>' +
     '<dt>AI key</dt><dd>' + esc((st.ai && st.ai.key_status) || '-') + '</dd></dl>';
+}
+
+async function frSetScope(){
+  const v = document.getElementById('fr-scope').value.trim();
+  if (!v) { toast('Enter a scope host first', true); return; }
+  await fetch('/api/scope', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scope:[v]})});
+  toast('Scope set to ' + v);
+  load();
+}
+async function frDone(){
+  await fetch('/api/firstrun/done', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
+  load();
 }
 let repeaterTabs = [{scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n', sends:[], last:null}];
 let repeaterIdx = 0;
@@ -1105,6 +1130,77 @@ async function crawlLab(url){
   document.getElementById('statusline').textContent = data.error || ('crawled ' + data.crawl.fetched + ' pages, now Active scan');
   loadLabs();
 }
+
+async function loadScoreboard(){
+  const data = await (await fetch('/api/scoreboard')).json();
+  let html = '<div class="tree"><h3>Lab scoreboard - public proof</h3>' +
+    '<p>Scanner recall on independent labs, denominator shown. ' +
+    'Export: <a href="/api/scoreboard/export?format=html" target="_blank">HTML</a> - ' +
+    '<a href="/api/scoreboard/export?format=markdown" target="_blank">Markdown</a> - ' +
+    '<a href="/api/scoreboard/export?format=json" target="_blank">JSON</a> - ' +
+    '<a href="/api/scoreboard/export?format=badge" target="_blank">Badge SVG</a></p>' +
+    '<img src="/api/scoreboard/export?format=badge" alt="Fumbo lab recall badge">' +
+    '<table><thead><tr><th>Lab</th><th>Pinned</th><th>Recall (catalog)</th><th>Verified / findings</th><th>Verified share</th><th>Requests</th><th>Scope escapes</th><th>Date</th></tr></thead><tbody>' +
+    data.labs.map(l => l.status === 'run'
+      ? `<tr><td>${esc(l.name)}</td><td>${esc(l.pinned)}</td><td><b>${esc(l.recall_text)}</b> (${l.recall.toFixed(2)})</td><td>${l.verified} / ${l.total_findings}</td><td>${l.verified_share.toFixed(2)}</td><td>${l.requests}</td><td>${l.scope_escapes}</td><td>${esc(l.date)}</td></tr>`
+      : `<tr><td>${esc(l.name)}</td><td colspan="7">not run - ${esc(l.notes)}</td></tr>`).join('') +
+    '</tbody></table></div>';
+  html += '<div class="tree"><h3>Honest limits</h3>' +
+    data.honest_limits.map(x => '<p>' + esc(x) + '</p>').join('') + '</div>';
+  for (const l of data.labs) {
+    html += `<div class="tree"><span class="host">${esc(l.name)}</span> ${esc(l.status)}<br>` +
+      `catalog: ${l.expected_checks.map(esc).join(', ')}<br>found: ${l.found_checks.map(esc).join(', ') || 'none'}<br>` +
+      `<small>reproduce: ${esc(l.run_instructions)}</small><br><small>${esc(l.notes)}</small></div>`;
+  }
+  list.innerHTML = html;
+  detail.innerHTML = '<h3>Scoreboard</h3><p>CLI: fumbo scoreboard export --format html --out scoreboard.html. ' +
+    'Docs copy: docs/SCOREBOARD.md. Recall is vs the catalogued classes per lab, never a hidden denominator.</p>' +
+    '<button onclick="runPerf()">Run full-speed proof (local lab)</button><pre id="perfout"></pre>' +
+    '<button class="off" onclick="showScopeAudit()">Scope-at-socket audit</button><pre id="auditout"></pre>';
+}
+async function runPerf(){
+  const out = document.getElementById('perfout');
+  out.textContent = 'running Intruder + scanner on a local lab, zero delay...';
+  const res = await fetch('/api/perf', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({intruder_requests:300, history_rows:20000})});
+  const data = await res.json();
+  out.textContent = data.error || ('Intruder ' + data.intruder.requests_per_second + ' req/s (' + data.intruder.requests + ' requests, concurrency ' + data.intruder.concurrency + ', delay ' + data.intruder.delay_ms + 'ms)\n' +
+    'Scanner ' + data.scanner.requests_per_second + ' req/s (crawled ' + data.scanner.crawled + ', active ' + data.scanner.active_requests + ', findings ' + data.scanner.findings + ')\n' +
+    'History ' + JSON.stringify(data.history));
+}
+async function showScopeAudit(){
+  const data = await (await fetch('/api/scope-audit')).json();
+  document.getElementById('auditout').textContent = data.rule + '\n' +
+    data.tools.map(t => t.tool + ': ' + t.gate).join('\n') + '\nProof: ' + data.proof;
+}
+async function loadBounty(){
+  const issues = await (await fetch('/api/issues?limit=500')).json();
+  list.innerHTML = '<div class="tree"><h3>Bounty writer</h3>' +
+    '<p>One click from an issue to a platform-ready report: evidence, estimated CVSS, remediation, secrets redacted. Review before submitting; Fumbo never submits for you.</p>' +
+    '<label>Issue</label> <select id="bounty-issue">' +
+    (issues.length ? issues.map(f => `<option value="${f.id}">#${f.id} [${esc(f.severity)}] ${esc(f.title)} - ${esc(f.host)}${esc(f.path)}</option>`).join('') : '<option value="">no issues yet - crawl and scan a lab</option>') +
+    '</select> <label>Platform</label> <select id="bounty-platform">' +
+    '<option value="hackerone">HackerOne</option><option value="bugcrowd">Bugcrowd</option><option value="intigriti">Intigriti</option></select> ' +
+    '<button class="primary" onclick="genBounty()">Generate report</button> ' +
+    '<button class="off" onclick="copyBounty()">Copy</button>' +
+    '<textarea id="bounty-out" rows="26" style="width:100%" placeholder="Generated report appears here"></textarea></div>';
+  detail.innerHTML = '<h3>Bounty</h3><p>Templates: HackerOne, Bugcrowd, Intigriti. CVSS is an estimate, the platform triager sets the real score. ' +
+    'CLI: fumbo report --format bounty --issue ID --platform intigriti</p>';
+  if (issues.length) genBounty();
+}
+async function genBounty(){
+  const id = document.getElementById('bounty-issue').value;
+  const platform = document.getElementById('bounty-platform').value;
+  if (!id) return;
+  const text = await (await fetch('/api/report/bounty?issue=' + id + '&platform=' + platform)).text();
+  document.getElementById('bounty-out').value = text;
+}
+function copyBounty(){
+  const el = document.getElementById('bounty-out');
+  el.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(el.value);
+  toast('Bounty report copied');
+}
+
 async function loadGraph(){
   const data = await (await fetch('/api/graph')).json();
   if (!data.nodes.length) { list.innerHTML = '<div class="empty">No graph. Crawl a target or start a lab.</div>'; return; }
@@ -1137,15 +1233,37 @@ async function loadGraph(){
       `<text x="${p.x + 11}" y="${p.y + 4}" fill="#d6d6d6" font-size="11">${esc(label)}</text></g>`;
   }
   svg += '</svg>';
-  list.innerHTML = '<div class="tree"><h3>Attack graph</h3><p>' + data.nodes.length + ' nodes, ' + data.edges.length + ' edges. Dashed lines are page links. Click a node for detail.</p>' + svg + '</div>';
+  list.innerHTML = '<div class="tree"><h3>Attack graph</h3><p>' + data.nodes.length + ' nodes, ' + data.edges.length + ' edges. Dashed lines are page links. Click a node for detail, or jump straight to its history / issue.</p>' +
+    '<p><a href="/api/graph.svg" target="_blank">Export SVG</a> - <button class="off" onclick="graphPng()">Export PNG</button> - <a href="/api/graph" target="_blank">Export JSON</a></p>' + svg + '</div>';
   const byId = {};
   data.nodes.forEach(n => byId[n.id] = n);
   list.querySelectorAll('.gnode').forEach(g => g.onclick = () => {
     const n = byId[g.dataset.id];
     detail.innerHTML = `<h3>${esc(n.kind)}: ${esc(n.label)}</h3><p>${esc(n.detail)}</p>` +
-      (n.severity ? `<p class="sev-${esc(n.severity)}">${esc(n.severity)}</p>` : '');
+      (n.severity ? `<p class="sev-${esc(n.severity)}">${esc(n.severity)}</p>` : '') +
+      (n.history_id ? `<p><button onclick="gotoTab('history');setTimeout(() => showHistory(${n.history_id}), 60)">Open history #${n.history_id}</button></p>` : '') +
+      (n.issue_id ? `<p><button onclick="gotoTab('issues');setTimeout(() => showIssue(${n.issue_id}), 60)">Open issue #${n.issue_id}</button> ` +
+        `<button class="off" onclick="gotoTab('bounty');setTimeout(() => { const sel = document.getElementById('bounty-issue'); if (sel) { sel.value = '${n.issue_id}'; genBounty(); } }, 80)">Write bounty report</button></p>` : '');
   });
   detail.innerHTML = '<h3>Attack graph</h3><p>Hosts to pages to params to findings, severity colored. Export: fumbo graph --out graph.json</p>';
+}
+
+function graphPng(){
+  const svgEl = list.querySelector('svg');
+  if (!svgEl) return;
+  const xml = new XMLSerializer().serializeToString(svgEl);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width || 640; canvas.height = img.height || 400;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = 'fumbo-attack-graph.png';
+    a.click();
+    toast('Attack graph PNG downloaded');
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
 }
 async function loadPhone(){
   const data = await (await fetch('/api/phone')).json();
@@ -1160,7 +1278,10 @@ async function loadPhone(){
     <p>Phone proxy: <b>${esc(data.proxy_host)}:${data.proxy_port}</b></p>
     ${data.warnings.map(w => '<p>' + esc(w) + '</p>').join('')}
     </div>`;
-  detail.innerHTML = '<h3>Phone</h3><p>The setup page serves the CA download plus Android and iOS steps. Fumbo never binds 0.0.0.0 by itself; use the explicit serve flags in the warnings.</p>';
+  const pst = await (await fetch('/api/phone/status')).json();
+  detail.innerHTML = '<h3>Phone</h3><p>The setup page serves the CA download plus Android and iOS steps. Fumbo never binds 0.0.0.0 by itself; use the explicit serve flags in the warnings.</p>' +
+    '<h3>Cert check</h3><p>Proxied requests seen: ' + pst.proxied_requests_seen + '<br>Cert check seen: ' + (pst.cert_check_seen ? 'yes' : 'no') + '</p><p>' + esc(pst.note) + '</p>' +
+    '<button class="off" onclick="loadPhone()">Recheck</button>';
 }
 async function planHunt(id){
   document.getElementById('huntout').textContent = 'planning ranked proposals...';
@@ -1213,7 +1334,10 @@ async function loadMore(){
     fetch('/api/analysis').then(r => r.json()),
   ]);
   const reg = (plugins.registry && plugins.registry.plugins) || [];
-  let html = '<div class="tree"><h3>Plugin store (static registry, checksum pinned)</h3>' +
+  let html = '<div class="tree"><h3>BYOK local AI (Ollama / LM Studio)</h3>' +
+    '<p>Local models first: no key, no data leaves this machine, Fumbo works fully with no AI at all. Cloud BYOK keys live in the OS keyring or env, never in the project.</p>' +
+    '<button onclick="detectAi()">Detect local AI</button> <span id="ai-status"></span><div id="ai-models"></div></div>';
+  html += '<div class="tree"><h3>Plugin store (static registry, checksum pinned)</h3>' +
     '<p>' + esc(plugins.warning || '') + '</p>' +
     reg.map(p => `<div>${esc(p.name)} ${esc(p.version)} hooks=${esc((p.hooks || []).join(','))} sha256=${esc((p.sha256 || 'unpinned').slice(0, 16))}... ${esc(p.description)} <button onclick="pluginInstall('${esc(p.name)}')">Install / update</button> <button class="off" onclick="pluginRemove('${esc(p.name)}')">Remove</button></div>`).join('') +
     '<p>Installed: ' + (plugins.installed.map(p => esc(p.name)).join(', ') || 'none') + '</p></div>';
@@ -1245,6 +1369,23 @@ async function loadMore(){
   html += '<div class="tree"><h3>More tools</h3><p>Clickjacking recorder: fumbo poc clickjack-recorder URL. HTTP/2 frames: fumbo h2 frames/build. OAST self-host: fumbo oast deploy. Inspector editor: open a history item, or fumbo inspect-edit ID --param q=value --send.</p><pre id="moreout"></pre></div>';
   list.innerHTML = html;
   detail.innerHTML = '<h3>More</h3><p>Plugin store, profiles, schedules, browser launcher, TLS/upstream, WebSocket hold, target analysis, Academy. Honest partials are named in the README parity matrix.</p>';
+}
+
+async function detectAi(){
+  const box = document.getElementById('ai-models');
+  box.innerHTML = 'probing 127.0.0.1:11434 (Ollama) and 127.0.0.1:1234 (LM Studio)...';
+  const data = await (await fetch('/api/ai/detect')).json();
+  document.getElementById('ai-status').textContent =
+    'current: ' + data.config.provider + ' ' + (data.config.model || '(no model)') + ' - ' + data.config.key_status;
+  box.innerHTML = data.local.map(e =>
+    '<p><b>' + esc(e.name) + '</b> ' + esc(e.base_url) + ' reachable=' + e.reachable + ' - ' + esc(e.note) + '<br>' +
+    e.models.map(m => `<button class="off" onclick="useLocalAi('${e.name === 'Ollama' ? 'ollama' : 'lmstudio'}', '${esc(m)}')">Use ${esc(m)}</button>`).join(' ') + '</p>').join('');
+}
+async function useLocalAi(provider, model){
+  const res = await fetch('/api/ai/use-local', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({provider:provider, model:model})});
+  const data = await res.json();
+  toast(data.error || ('Local AI: ' + data.model + ' via ' + data.base_url), !!data.error);
+  detectAi();
 }
 async function pluginInstall(name){
   const res = await fetch('/api/plugins/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:name})});

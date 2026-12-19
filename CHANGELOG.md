@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.8.0 - surpass pack (scoreboard proof, full speed, local AI)
+
+- Lab scoreboard public proof: Scoreboard tab plus
+  `fumbo scoreboard export --format markdown|html|json|badge`,
+  docs/SCOREBOARD.md and docs/scoreboard-badge.svg generated from
+  real results (Juice Shop 5/5 verified 5/12, 312 requests; DVGA
+  4/4 verified 11/20, 108 requests; DVWA 5/5 verified 17/38, 559
+  requests; scope escapes 0; crAPI not run, needs Docker). Recall
+  is vs each lab catalog, verified share is not labelled precision,
+  reproduce instructions per lab.
+- Free full-speed everything: `fumbo perf` measures Intruder and
+  scanner requests/second on a local lab plus history search; no
+  artificial delay or throttle in any tool (user budget, user
+  delay_ms default 0, user concurrency only; Intruder default
+  concurrency raised to 50). Scope-at-socket audit
+  (`fumbo scope-audit`) with a counting-listener test proving
+  out-of-scope targets receive zero connections from active tools.
+- BYOK local AI first-class: `fumbo ai detect` auto-detects Ollama
+  (11434) and LM Studio (1234) and lists models, `fumbo ai
+  use-local` picks one, model picker in Settings / More. No key,
+  no data leaves the machine; cloud BYOK unchanged (keyring/env,
+  redacted, optional).
+- One binary desktop polish: fumbo-desktop --project/--scope,
+  first-run wizard (scope, CA, browser) on the Dashboard, project
+  info API. Phone proxy: one-tap cert check page and Phone tab
+  status (proxied requests and cert check seen). Attack graph:
+  click a node to its history or issue, export SVG/PNG/JSON.
+  Bounty writer: HackerOne, Bugcrowd and Intigriti templates one
+  click from an issue, evidence, estimated CVSS, redaction.
+- MCP grows to 75 tools (scoreboard, perf_benchmark, scope_audit,
+  ai_detect_local), generic agent surface.
+
+
 ## Unreleased - DVWA lab proof
 
 - DVWA run natively, free, no Docker (pinned 5c41a21, PHP 8.3 +
@@ -54,7 +87,7 @@
   plugins, update check.
 - Speed: history/findings indexes, 100k benchmark (`fumbo benchmark`),
   scan pause/resume/cancel, WAL crash recovery state.
-- MCP: 71 tools, every tool drivable by an agent (ASTA or any MCP
+- MCP: 71 tools, every tool drivable by an agent (any MCP
   client) inside scope/approval/budget gates, audit log of every
   call with redacted arguments. See docs/AGENT-MCP.md.
 

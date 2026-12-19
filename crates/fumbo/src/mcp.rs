@@ -1,6 +1,6 @@
 use crate::ai;
 use crate::state::AppState;
-use crate::{cdp, gaps, hunt, labs, scanner, scanner4, tools, v07};
+use crate::{cdp, gaps, hunt, labs, scanner, scanner4, tools, v07, v08};
 use anyhow::Result;
 use fumbo_core::{HistoryFilter, IntruderMode, Scope};
 use std::sync::Arc;
@@ -244,6 +244,14 @@ fn tool_definitions() -> serde_json::Value {
          "inputSchema": {"type": "object", "properties": {"host": {"type": "string"}, "port": {"type": "integer"}, "path": {"type": "string"}}, "required": ["host"]}},
         {"name": "benchmark", "description": "100k history benchmark timings. Args: rows.",
          "inputSchema": {"type": "object", "properties": {"rows": {"type": "integer"}}}},
+        {"name": "scoreboard", "description": "Public lab scoreboard proof: recall, verified, requests, scope escapes per independent lab, honest limits included.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "perf_benchmark", "description": "Full-speed proof on a local lab: Intruder and scanner requests/second, history search timings. No throttling. Args: intruder_requests, history_rows.",
+         "inputSchema": {"type": "object", "properties": {"intruder_requests": {"type": "integer"}, "history_rows": {"type": "integer"}}}},
+        {"name": "scope_audit", "description": "Scope-at-socket audit: every active tool and where its scope gate sits.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "ai_detect_local", "description": "Auto-detect local AI servers (Ollama, LM Studio) and list models. No key, nothing leaves the machine.",
+         "inputSchema": {"type": "object", "properties": {}}},
         {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
     ])
@@ -1000,6 +1008,19 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         "benchmark" => Ok(serde_json::to_string_pretty(&v07::history_benchmark(
             args["rows"].as_u64().unwrap_or(100_000) as usize,
         )?)?),
+        "scoreboard" => Ok(serde_json::to_string_pretty(&v08::scoreboard_json())?),
+        "perf_benchmark" => {
+            let out = v08::perf_benchmark(
+                state,
+                (args["intruder_requests"].as_u64().unwrap_or(300) as usize).min(2000),
+                (args["history_rows"].as_u64().unwrap_or(20_000) as usize).min(100_000),
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&out)?)
+        }
+        "scope_audit" => Ok(serde_json::to_string_pretty(&v08::scope_audit())?),
+        "ai_detect_local" => Ok(serde_json::to_string_pretty(&v08::detect_local_ai().await)?),
+
         other => Err(anyhow::anyhow!("unknown tool {other}")),
     }
 }

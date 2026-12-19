@@ -5,7 +5,7 @@ use fumbo::ca::{self, Ca};
 use fumbo::state::{AppState, OutOfScope};
 use fumbo::{
     api, cdp, gaps, hunt, labs, mcp, oast, phone, plugins, proxy, scanner, scanner3, scanner4,
-    tools, v07,
+    tools, v07, v08,
 };
 use fumbo_core::{HistoryFilter, IntruderMode, Scope, Store};
 use std::path::PathBuf;
@@ -64,6 +64,21 @@ enum Command {
         #[arg(long, default_value_t = 100000)]
         rows: usize,
     },
+    /// Lab scoreboard: public scanner proof (Juice Shop, DVGA, DVWA, crAPI).
+    Scoreboard {
+        #[command(subcommand)]
+        action: ScoreboardAction,
+    },
+    /// Full-speed proof: Intruder and scanner request rates on a local
+    /// lab plus history search timings. No artificial throttling.
+    Perf {
+        #[arg(long, default_value_t = 300)]
+        intruder_requests: usize,
+        #[arg(long, default_value_t = 20000)]
+        history_rows: usize,
+    },
+    /// Scope-at-socket audit: every active tool and where its gate sits.
+    ScopeAudit,
     /// Print the CA certificate path, generating the CA if needed.
     Ca {
         /// Copy the CA certificate to this path.
@@ -121,7 +136,8 @@ enum Command {
         host: Option<String>,
         #[arg(long)]
         port: Option<u16>,
-        #[arg(long, default_value_t = 10)]
+        /// Full speed by default; lower it only if the target needs care.
+        #[arg(long, default_value_t = 50)]
         concurrency: usize,
         #[arg(long = "scope")]
         scope: Vec<String>,
@@ -239,7 +255,7 @@ enum Command {
         action: OastAction,
     },
     /// Export a findings report: html, json, markdown, or bounty
-    /// (one finding, --issue ID --platform hackerone|bugcrowd).
+    /// (one finding, --issue ID --platform hackerone|bugcrowd|intigriti).
     Report {
         #[arg(long, default_value = "html")]
         format: String,
@@ -248,7 +264,7 @@ enum Command {
         /// Finding id for --format bounty.
         #[arg(long)]
         issue: Option<i64>,
-        /// hackerone or bugcrowd, for --format bounty.
+        /// hackerone, bugcrowd or intigriti, for --format bounty.
         #[arg(long, default_value = "hackerone")]
         platform: String,
     },
@@ -257,10 +273,13 @@ enum Command {
         #[command(subcommand)]
         action: LabAction,
     },
-    /// Attack graph export: hosts, pages, params, findings as JSON.
+    /// Attack graph export: hosts, pages, params, findings (json or svg).
     Graph {
         #[arg(long)]
         out: Option<PathBuf>,
+        /// json or svg
+        #[arg(long, default_value = "json")]
+        format: String,
     },
     /// Phone proxy setup: QR code and setup page URL for your phone.
     Phone {
@@ -536,6 +555,22 @@ enum Command {
     Academy {
         #[command(subcommand)]
         action: AcademyAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ScoreboardAction {
+    /// Print the scoreboard (markdown default).
+    Show {
+        #[arg(long, default_value = "markdown")]
+        format: String,
+    },
+    /// Export scoreboard proof: markdown, html, json or badge (SVG).
+    Export {
+        #[arg(long, default_value = "markdown")]
+        format: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -1013,6 +1048,16 @@ enum AiAction {
         #[arg(long)]
         store_key_from_env: bool,
     },
+    /// Auto-detect local AI servers (Ollama, LM Studio) and list models.
+    Detect,
+    /// Use a local AI model: --provider ollama|lmstudio --model NAME.
+    /// No key needed, no data leaves this machine.
+    UseLocal {
+        #[arg(long, default_value = "ollama")]
+        provider: String,
+        #[arg(long)]
+        model: String,
+    },
     /// Send a tiny test prompt to the configured provider.
     Test,
     /// Explain a history entry. Traffic is redacted before sending.
@@ -1419,6 +1464,35 @@ async fn main() -> Result<()> {
                 "{}",
                 serde_json::to_string_pretty(&v07::history_benchmark(rows)?)?
             );
+            Ok(())
+        }
+        Command::Scoreboard { action } => {
+            let (format, out) = match action {
+                ScoreboardAction::Show { format } => (format, None),
+                ScoreboardAction::Export { format, out } => (format, out),
+            };
+            let text = v08::scoreboard_export(&format)?;
+            match out {
+                Some(path) => {
+                    std::fs::write(&path, &text)?;
+                    println!("scoreboard ({format}) written to {}", path.display());
+                }
+                None => println!("{text}"),
+            }
+            Ok(())
+        }
+        Command::Perf {
+            intruder_requests,
+            history_rows,
+        } => {
+            let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+            apply_scope_patterns(&state, &["127.0.0.1".to_string()])?;
+            let report = v08::perf_benchmark(&state, intruder_requests, history_rows).await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        Command::ScopeAudit => {
+            println!("{}", serde_json::to_string_pretty(&v08::scope_audit())?);
             Ok(())
         }
         Command::Ca { export } => {
@@ -2150,7 +2224,9 @@ async fn main() -> Result<()> {
             let store = Store::open(&cli.project)?;
             if format == "bounty" {
                 let issue_id = issue.ok_or_else(|| {
-                    anyhow::anyhow!("bounty report needs --issue ID --platform hackerone|bugcrowd")
+                    anyhow::anyhow!(
+                        "bounty report needs --issue ID --platform hackerone|bugcrowd|intigriti"
+                    )
                 })?;
                 let finding = store
                     .finding_one(issue_id)?
@@ -2874,7 +2950,7 @@ async fn main() -> Result<()> {
                 Ok(())
             }
         },
-        Command::Graph { out } => {
+        Command::Graph { out, format } => {
             let store = Store::open(&cli.project)?;
             let scope = store.scope()?;
             let _ = store.sync_endpoints_from_history(&scope);
@@ -2886,7 +2962,11 @@ async fn main() -> Result<()> {
                     ..Default::default()
                 })?,
             );
-            let text = serde_json::to_string_pretty(&graph)?;
+            let text = if format == "svg" {
+                v08::graph_svg(&graph)
+            } else {
+                serde_json::to_string_pretty(&graph)?
+            };
             match out {
                 Some(path) => {
                     std::fs::write(&path, &text)?;
@@ -3557,6 +3637,44 @@ async fn main() -> Result<()> {
                 println!("provider: {}", config.provider);
                 println!("model: {}", config.model);
                 println!("base_url: {}", config.base_url);
+                println!("key: {}", ai::key_status(&config));
+                Ok(())
+            }
+            AiAction::Detect => {
+                let endpoints = v08::detect_local_ai().await;
+                for e in &endpoints {
+                    println!(
+                        "{} {} reachable={} models={:?} - {}",
+                        e.name, e.base_url, e.reachable, e.models, e.note
+                    );
+                }
+                println!("Use one: fumbo ai use-local --provider ollama --model <name>");
+                Ok(())
+            }
+            AiAction::UseLocal { provider, model } => {
+                let mut config = ai::load_config();
+                config.provider = "openai-compatible".to_string();
+                config.model = model;
+                config.base_url = match provider.as_str() {
+                    "ollama" => {
+                        std::env::var("FUMBO_OLLAMA_URL")
+                            .unwrap_or_else(|_| "http://127.0.0.1:11434".into())
+                            + "/v1"
+                    }
+                    "lmstudio" | "lm-studio" => std::env::var("FUMBO_LMSTUDIO_URL")
+                        .unwrap_or_else(|_| "http://127.0.0.1:1234/v1".into()),
+                    other => {
+                        return Err(anyhow::anyhow!(
+                            "unknown local provider {other} (ollama|lmstudio)"
+                        ))
+                    }
+                };
+                let path = ai::save_config(&config)?;
+                println!(
+                    "local AI configured: {} model {} via {}",
+                    provider, config.model, config.base_url
+                );
+                println!("config: {} (no key stored, none needed)", path.display());
                 println!("key: {}", ai::key_status(&config));
                 Ok(())
             }

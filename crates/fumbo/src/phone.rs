@@ -98,11 +98,37 @@ About, Certificate Trust Settings, enable full trust for Fumbo CA.</p>
 Manual, enter host and port above.</p>
 <p><b>iOS:</b> Settings, Wi-Fi, tap the network, Configure Proxy, Manual,
 enter server and port above.</p>
-<h2>3. Browse</h2>
+<h2>3. Check the certificate</h2>
+<p>Open <a href="https://fumbo.local/">https://fumbo.local/</a> on the phone.
+If it loads with no certificate warning, the proxy and CA trust both work.
+If you get a warning, the CA is not fully trusted yet: redo step 1,
+including the iOS Certificate Trust Settings toggle.</p>
+<p><a href="/phone/check">Or run the one-tap check on this page</a></p>
+<h2>4. Browse</h2>
 <p>Open an in-scope target on the phone. Requests appear in Fumbo History.
 When done, set the proxy back to Off and remove the CA.</p>
 </body></html>"#
     )
+}
+
+/// One-tap check page: loading it through the setup server proves
+/// reachability; the https://fumbo.local/ link proves CA trust.
+pub fn check_page() -> String {
+    r#"<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fumbo phone check</title>
+<style>body{background:#101418;color:#d7dee8;font-family:system-ui,sans-serif;margin:20px;line-height:1.6}
+a{color:#7fd4ff} .ok{background:#14301c;border-radius:8px;padding:10px 14px}</style></head>
+<body>
+<h1>Fumbo phone check</h1>
+<p class="ok">This page loaded, so the phone can reach Fumbo on this Wi-Fi.</p>
+<p>Now the certificate test: open <a href="https://fumbo.local/?fumbo-check=1">https://fumbo.local/</a>.
+No warning means the Wi-Fi proxy is set and the Fumbo CA is trusted.
+A certificate warning means step 1 of the setup page is not finished.</p>
+<p>Back in Fumbo, the Phone tab shows whether proxied traffic and the
+cert check have been seen.</p>
+</body></html>"#.to_string()
 }
 
 #[cfg(test)]

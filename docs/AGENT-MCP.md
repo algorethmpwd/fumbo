@@ -1,6 +1,6 @@
 # Driving Fumbo from an agent (MCP)
 
-Fumbo is agent-native. Any MCP client (ASTA is one example client;
+Fumbo is agent-native. Any MCP client (
 Fumbo has no dependency on it) can fully drive Fumbo over stdio
 JSON-RPC, inside the gates the human set:
 
@@ -45,7 +45,7 @@ fumbo --project hunt.fumbo mcp
 
 Windows: use the full path to `fumbo.exe` as `command`.
 
-## Tool surface (71 tools)
+## Tool surface (75 tools)
 
 Proxy and project: `proxy_status`, `intercept_toggle`, `set_scope`,
 `list_history`, `get_request`, `search`, `inspect`, `logger`,
@@ -87,3 +87,5 @@ traffic was sent, so an agent can cite proof, not vibes.
 5. `hunt_approve` per proposal, or `hunt_run` with `approve_top`.
 6. `list_issues`, `get_request` for evidence, `bounty_report`.
 7. `hunt_kill` any time. `audit_log` shows everything the agent did.
+
+New in v0.8: `scoreboard` (public lab proof), `perf_benchmark` (full-speed local lab rates), `scope_audit` (scope-at-socket gates), `ai_detect_local` (Ollama/LM Studio models).

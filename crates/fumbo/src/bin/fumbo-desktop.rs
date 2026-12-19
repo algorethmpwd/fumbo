@@ -81,6 +81,23 @@ fn find_browser() -> Option<PathBuf> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let check_only = args.iter().any(|a| a == "--check");
+    // Project open/save: --project PATH picks the .fumbo file
+    // (created if missing); --scope HOST is repeatable and passed to
+    // the core. Default project lives in ~/.fumbo/project.fumbo.
+    let mut project_arg: Option<String> = None;
+    let mut scope_args: Vec<String> = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--project" => project_arg = it.next().cloned(),
+            "--scope" => {
+                if let Some(v) = it.next() {
+                    scope_args.push(v.clone());
+                }
+            }
+            _ => {}
+        }
+    }
     let api_port: u16 = std::env::var("FUMBO_API_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -89,22 +106,27 @@ fn main() {
     let mut child: Option<Child> = None;
     if !api_up(api_port) {
         let core = sibling_fumbo();
-        let project = std::env::var("FUMBO_PROJECT").unwrap_or_else(|_| {
-            let mut p = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
-            p.push(".fumbo");
-            let _ = std::fs::create_dir_all(&p);
-            p.join("project.fumbo").display().to_string()
-        });
-        match Command::new(&core)
-            .args([
-                "--project",
-                &project,
-                "serve",
-                "--api-addr",
-                &format!("127.0.0.1:{api_port}"),
-            ])
-            .spawn()
-        {
+        let project = project_arg
+            .clone()
+            .or_else(|| std::env::var("FUMBO_PROJECT").ok())
+            .unwrap_or_else(|| {
+                let mut p = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
+                p.push(".fumbo");
+                let _ = std::fs::create_dir_all(&p);
+                p.join("project.fumbo").display().to_string()
+            });
+        let mut cmd = Command::new(&core);
+        cmd.args([
+            "--project",
+            &project,
+            "serve",
+            "--api-addr",
+            &format!("127.0.0.1:{api_port}"),
+        ]);
+        for scope in &scope_args {
+            cmd.args(["--scope", scope]);
+        }
+        match cmd.spawn() {
             Ok(c) => child = Some(c),
             Err(e) => {
                 eprintln!("fumbo-desktop: could not start {}: {e}", core.display());
@@ -120,7 +142,9 @@ fn main() {
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    println!("Fumbo core up at {url}");
+    println!(
+        "Fumbo core up at {url} (project file is a single .fumbo SQLite file; copy it to back up)"
+    );
     if check_only {
         println!("fumbo-desktop check ok (core running, UI {url})");
         if let Some(mut c) = child {

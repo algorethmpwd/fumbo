@@ -48,7 +48,7 @@ v0.5.0 adds seven upgrades beyond parity: a deterministic agent hunt
 planner loop (crawl, passive, ranked proposals, approval, execution,
 next round; generic MCP/BYOK, no agent dependency), three built-in
 vulnerable labs served on localhost with scoreboards, an attack graph
-view, a HackerOne/Bugcrowd bounty report writer with secret redaction,
+view, a HackerOne/Bugcrowd/Intigriti bounty report writer with secret redaction,
 phone proxy setup with a locally generated QR code, a completed Tauri
 desktop app with sidecar start/stop plus double-click launchers, and a
 scanner brain that learns from confirmed findings and false-positive
@@ -75,7 +75,27 @@ with project export/import merge, WebSocket hold-and-edit per frame,
 Inspector parameter editor, target analysis report, opt-in update
 check with checksum verify, unsigned release scripts plus checksums
 (signing certificates cost money), and Academy lessons on the labs.
-MCP is 71 tools (v0.7); the UI gains a More tab.
+MCP is 75 tools (v0.8); the UI gains Scoreboard and Bounty tabs.
+
+v0.8.0 surpass pack: a public lab scoreboard with measured recall
+(Juice Shop 5/5, DVGA 4/4, DVWA 5/5 against their catalogs, crAPI
+not run - needs Docker; honest limits and reproduce instructions in
+[docs/SCOREBOARD.md](docs/SCOREBOARD.md), exportable as HTML,
+Markdown, JSON and a badge SVG via `fumbo scoreboard export`),
+full-speed proof (`fumbo perf`: Intruder and scanner requests/second
+on a local lab, zero artificial delay anywhere - limits are user
+budget, user delay and user concurrency only), a scope-at-socket
+audit (`fumbo scope-audit`) proven by a counting-listener test that
+aims every active tool at an out-of-scope target and accepts zero
+connections, BYOK local AI first-class (`fumbo ai detect` finds
+Ollama and LM Studio and lists models, `fumbo ai use-local` picks
+one; no key, no data leaves the machine, cloud BYOK still keyring/env
+with redaction), one-binary desktop polish (fumbo-desktop --project /
+--scope, first-run wizard for scope, CA and browser, project is one
+.fumbo file), phone proxy one-tap cert check, interactive attack
+graph (click a node to its history or issue, export SVG/PNG/JSON),
+and a bounty writer for HackerOne, Bugcrowd and Intigriti one click
+from an issue.
 
 ## Build and run
 
@@ -577,7 +597,7 @@ planned means a named phase delivers it.
 | Bambdas-like scripting | partial | Phase 3 filter expressions plus Phase 4 plugin match-replace hooks (subprocess or WASM). No in-UI script editor yet |
 | Extensions (BApp equivalent) | partial | v0.7: ed25519-signed registry (tamper refused), SHA-256 bundle pins, install/update/remove/verify/update-check CLI/API/UI/MCP, five example plugins. No central hosted store by design; registry is a file you host and sign |
 | Reporting | done | Phase 3: HTML, JSON and Markdown reports with severity summary, evidence and history ids. CLI, API and UI tab |
-| Agents / MCP | done | v0.7: 71 tools, every tool drivable by an agent inside scope/approval/budget gates, audit log with redacted args, hunt_plan/hunt_run, deep_checks, lab_run_external, oast_doctor, plugins, session, browser_launch, project_export. See docs/AGENT-MCP.md |
+| Agents / MCP | done | v0.8: 75 tools, every tool drivable by an agent inside scope/approval/budget gates, audit log with redacted args, hunt_plan/hunt_run, deep_checks, lab_run_external, oast_doctor, plugins, session, browser_launch, project_export. See docs/AGENT-MCP.md |
 | Agent hunt planner loop | done | v0.5: deterministic crawl to passive to ranked proposals (param patterns, tech fingerprint, brain scores) to approval queue to execution to next round. CLI hunt plan/run, API, MCP, UI Hunt tab. Unapproved planning sends zero active traffic, proven in tests; approved run finds real lab vulns |
 | Built-in lab targets | done | v0.5: shop (XSS/SQLi/redirect/traversal), api (IDOR/JWT/GraphQL/CORS), auth (password over HTTP, cookie flags, CSRF) served by Fumbo on 127.0.0.1 only, reset endpoint, scoreboard expected vs found. All three score 100 percent in integration tests |
 | External lab proof | partial | Independent labs on loopback, budget 300: Juice Shop recall 1.0 (5/5), verified 5, 312 requests, scope escapes 0. DVGA (pinned a961308) recall 1.0 (4/4: graphql-introspection, graphql-batching-depth, missing-csp, reflected-xss), verified 11 of 20 findings, precision 0.55 (verified share, no FP ground truth), 108 requests, scope escapes 0. DVWA native no Docker (pinned 5c41a21, PHP 8.3 + MariaDB 10.11 loopback, authenticated security=low, budget 500) recall 1.0 (5/5: reflected-xss, sqli-error, path-traversal, cmdi, missing-csp), verified 17 of 38, precision 0.45, 559 requests, scope escapes 0. crAPI needs Docker, harness shipped, not run yet |

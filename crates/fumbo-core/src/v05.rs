@@ -291,6 +291,13 @@ pub struct GraphNode {
     pub label: String,
     pub severity: String,
     pub detail: String,
+    /// History entry this node came from, 0 when none. Lets the UI
+    /// jump from a graph node straight to request/response.
+    #[serde(default)]
+    pub history_id: i64,
+    /// Finding id for finding nodes, 0 otherwise.
+    #[serde(default)]
+    pub issue_id: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -335,6 +342,8 @@ pub fn build_graph(
             label: ep.host.clone(),
             severity: String::new(),
             detail: format!("{}://{}:{}", ep.scheme, ep.host, ep.port),
+            history_id: 0,
+            issue_id: 0,
         });
         let page_id = format!("page:{}:{}", ep.host, ep.path);
         nodes.entry(page_id.clone()).or_insert(GraphNode {
@@ -343,6 +352,8 @@ pub fn build_graph(
             label: ep.path.clone(),
             severity: String::new(),
             detail: format!("{} {} status {:?}", ep.method, ep.path, ep.status),
+            history_id: 0,
+            issue_id: 0,
         });
         add_edge(&host_id, &page_id, "contains", &mut edges);
         for param in &ep.params {
@@ -353,6 +364,8 @@ pub fn build_graph(
                 label: format!("?{param}"),
                 severity: String::new(),
                 detail: format!("parameter {param} on {}{}", ep.host, ep.path),
+                history_id: 0,
+                issue_id: 0,
             });
             add_edge(&page_id, &param_id, "has-param", &mut edges);
         }
@@ -365,6 +378,8 @@ pub fn build_graph(
             label: f.host.clone(),
             severity: String::new(),
             detail: f.host.clone(),
+            history_id: 0,
+            issue_id: 0,
         });
         let path = f.path.split('?').next().unwrap_or(&f.path).to_string();
         let page_id = format!("page:{}:{}", f.host, path);
@@ -374,6 +389,8 @@ pub fn build_graph(
             label: path.clone(),
             severity: String::new(),
             detail: format!("{}{}", f.host, path),
+            history_id: 0,
+            issue_id: 0,
         });
         add_edge(&host_id, &page_id, "contains", &mut edges);
         let finding_id = format!("finding:{}", f.id);
@@ -388,6 +405,8 @@ pub fn build_graph(
                     "#{} {} {} confidence, {} - {}",
                     f.id, f.severity, f.confidence, f.check_id, f.evidence
                 ),
+                history_id: f.history_id,
+                issue_id: f.id,
             },
         );
         if !f.param.is_empty() {
@@ -398,6 +417,8 @@ pub fn build_graph(
                 label: format!("?{}", f.param),
                 severity: String::new(),
                 detail: format!("parameter {} on {}{}", f.param, f.host, path),
+                history_id: 0,
+                issue_id: 0,
             });
             add_edge(&page_id, &param_id, "has-param", &mut edges);
             add_edge(&param_id, &finding_id, "finding-on", &mut edges);
@@ -423,6 +444,18 @@ pub fn build_graph(
             let to_page = format!("page:{}:{}", entry.host, target_path);
             if nodes.contains_key(&to_page) {
                 add_edge(&from_page, &to_page, "links-to", &mut edges);
+            }
+        }
+    }
+    for entry in history {
+        let page_id = format!(
+            "page:{}:{}",
+            entry.host,
+            entry.path.split('?').next().unwrap_or(&entry.path)
+        );
+        if let Some(node) = nodes.get_mut(&page_id) {
+            if node.history_id == 0 {
+                node.history_id = entry.id;
             }
         }
     }
@@ -498,8 +531,8 @@ pub fn bounty_report(
     platform: &str,
 ) -> Result<String> {
     let platform = platform.to_lowercase();
-    if platform != "hackerone" && platform != "bugcrowd" {
-        return Err(anyhow!("platform must be hackerone or bugcrowd"));
+    if platform != "hackerone" && platform != "bugcrowd" && platform != "intigriti" {
+        return Err(anyhow!("platform must be hackerone, bugcrowd or intigriti"));
     }
     let (score, vector) = cvss_estimate(&finding.severity, &finding.check_id);
     let target = format!("{}{}", finding.host, finding.path);
@@ -533,7 +566,15 @@ pub fn bounty_report(
             redact_for_ai(&finding.evidence)
         )
     };
-    let header = if platform == "hackerone" {
+    let header = if platform == "intigriti" {
+        format!(
+            "# {title}\n\n**Type:** {} ({})\n**Severity:** {} (estimated CVSS {score}, `{vector}` - estimate only, Intigriti triage sets the final score)\n**Endpoint:** `{target}`\n**Parameter:** `{}`\n",
+            finding.title,
+            finding.cwe,
+            finding.severity,
+            if finding.param.is_empty() { "-" } else { &finding.param }
+        )
+    } else if platform == "hackerone" {
         format!(
             "# {title}\n\n**Severity:** {} (estimated CVSS {score}, `{vector}` - estimate only, please score on triage)\n**Weakness:** {} ({})\n**Asset:** `{}`\n",
             finding.severity, finding.title, finding.cwe, finding.host

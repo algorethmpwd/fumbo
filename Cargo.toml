@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/fumbo-core", "crates/fumbo"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 license = "MIT"
 description = "Fumbo - a free, agent-native intercepting proxy and web security testing toolkit in Rust"

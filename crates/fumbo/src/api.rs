@@ -1294,6 +1294,155 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             )
             .await,
         ),
+        // ------------------------------------------------ v0.8 surpass pack
+        ("GET", "/api/scoreboard") => json(crate::v08::scoreboard_json()),
+        ("GET", "/api/scoreboard/export") => {
+            let format = query_param(&full_path, "format").unwrap_or_else(|| "markdown".into());
+            match crate::v08::scoreboard_export(&format) {
+                Ok(text) => {
+                    let ct = match format.as_str() {
+                        "html" => "text/html; charset=utf-8",
+                        "json" => "application/json",
+                        "badge" | "svg" => "image/svg+xml",
+                        _ => "text/markdown",
+                    };
+                    ("200 OK".to_string(), ct.to_string(), text)
+                }
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/scope-audit") => json(crate::v08::scope_audit()),
+        ("POST", "/api/perf") => {
+            let intruder_requests = body_json["intruder_requests"].as_u64().unwrap_or(300) as usize;
+            let history_rows = body_json["history_rows"].as_u64().unwrap_or(20000) as usize;
+            match crate::v08::perf_benchmark(
+                state,
+                intruder_requests.min(2000),
+                history_rows.min(100_000),
+            )
+            .await
+            {
+                Ok(out) => json(out),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/ai/detect") => {
+            let endpoints = crate::v08::detect_local_ai().await;
+            json(serde_json::json!({"local": endpoints, "config": {
+                "provider": ai::load_config().provider,
+                "model": ai::load_config().model,
+                "base_url": ai::load_config().base_url,
+                "key_status": ai::key_status(&ai::load_config()),
+            }}))
+        }
+        ("POST", "/api/ai/use-local") => {
+            let provider = body_json["provider"].as_str().unwrap_or("ollama");
+            let model = body_json["model"].as_str().unwrap_or("");
+            if model.trim().is_empty() {
+                err_json("model is required".into())
+            } else {
+                let mut config = ai::load_config();
+                config.provider = "openai-compatible".to_string();
+                config.model = model.to_string();
+                config.base_url = match provider {
+                    "lmstudio" | "lm-studio" => std::env::var("FUMBO_LMSTUDIO_URL")
+                        .unwrap_or_else(|_| "http://127.0.0.1:1234/v1".into()),
+                    _ => {
+                        std::env::var("FUMBO_OLLAMA_URL")
+                            .unwrap_or_else(|_| "http://127.0.0.1:11434".into())
+                            + "/v1"
+                    }
+                };
+                match ai::save_config(&config) {
+                    Ok(_) => json(serde_json::json!({"ok": true, "provider": provider,
+                        "model": config.model, "base_url": config.base_url,
+                        "key_status": ai::key_status(&config),
+                        "note": "local model, no key needed, no data leaves this machine"})),
+                    Err(e) => err_json(format!("{e:#}")),
+                }
+            }
+        }
+        ("GET", "/api/graph.svg") => {
+            let store = state.store.lock().unwrap();
+            let scope = state.scope();
+            let _ = store.sync_endpoints_from_history(&scope);
+            let graph = fumbo_core::v05::build_graph(
+                &store.endpoints(None).unwrap_or_default(),
+                &store.findings(None, None, 5000).unwrap_or_default(),
+                &store
+                    .history(&HistoryFilter {
+                        limit: Some(1000),
+                        ..Default::default()
+                    })
+                    .unwrap_or_default(),
+            );
+            (
+                "200 OK".to_string(),
+                "image/svg+xml".to_string(),
+                crate::v08::graph_svg(&graph),
+            )
+        }
+        ("GET", "/api/phone/status") => {
+            let store = state.store.lock().unwrap();
+            let history = store
+                .history(&HistoryFilter {
+                    limit: Some(500),
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+            let proxied = history.iter().filter(|e| e.source == "proxy").count();
+            let check_seen = history
+                .iter()
+                .any(|e| e.host == "fumbo.local" || e.path.contains("fumbo-check"));
+            json(serde_json::json!({
+                "proxied_requests_seen": proxied,
+                "cert_check_seen": check_seen,
+                "note": if check_seen { "phone reached Fumbo through the proxy and the CA check page loaded: proxy and CA trust work" }
+                        else if proxied > 0 { "proxied traffic seen; open https://fumbo.local/ on the phone to prove CA trust" }
+                        else { "no proxied traffic yet: set the phone Wi-Fi proxy, then open https://fumbo.local/" },
+            }))
+        }
+        ("GET", "/phone/check") => (
+            "200 OK".to_string(),
+            "text/html; charset=utf-8".to_string(),
+            crate::phone::check_page(),
+        ),
+        ("GET", "/api/firstrun") => {
+            let store = state.store.lock().unwrap();
+            let done = store.setting_get("firstrun_done").ok().flatten().is_some();
+            let history = store.history_count().unwrap_or(0);
+            json(serde_json::json!({
+                "done": done,
+                "scope": state.scope().patterns,
+                "history": history,
+                "browser": gaps::find_browser().map(|p| p.display().to_string()),
+                "steps": [
+                    {"id": "scope", "label": "Set scope (hosts you may test)", "done": !state.scope().patterns.is_empty()},
+                    {"id": "ca", "label": "Download and trust the Fumbo CA", "done": done},
+                    {"id": "browser", "label": "Launch the isolated browser through the proxy", "done": history > 0},
+                ],
+            }))
+        }
+        ("POST", "/api/firstrun/done") => {
+            match state
+                .store
+                .lock()
+                .unwrap()
+                .setting_set("firstrun_done", "1")
+            {
+                Ok(()) => json(serde_json::json!({"ok": true})),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("GET", "/api/project") => {
+            let store = state.store.lock().unwrap();
+            json(serde_json::json!({
+                "history": store.history_count().unwrap_or(0),
+                "issues": store.findings(None, None, 5000).map(|f| f.len()).unwrap_or(0),
+                "scope": state.scope().patterns,
+                "note": "project is a single SQLite .fumbo file; copy it to back up or share, open another with fumbo --project other.fumbo serve",
+            }))
+        }
         ("GET", "/api/benchmark") => match crate::v07::history_benchmark(100_000) {
             Ok(out) => json(out),
             Err(e) => err_json(format!("{e:#}")),

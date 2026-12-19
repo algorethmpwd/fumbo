@@ -1,7 +1,7 @@
 # Hunt mode walkthrough
 
 Hunt mode is how an agent helps you look for bugs without sending
-traffic on its own. The BYOK AI, or an MCP agent such as ASTA, proposes
+traffic on its own. The BYOK AI, or any MCP agent, proposes
 batches of active checks. A human approves each proposal. Approval is
 the only path from proposal to traffic, and scope plus budget still
 gate the actual scan. Every proposal, approval, rejection, kill, and
