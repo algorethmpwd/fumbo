@@ -1237,10 +1237,28 @@ enum TeamAction {
 
 #[derive(Subcommand)]
 enum UpdateAction {
-    /// Check GitHub releases/latest now (opt-in, never installs).
+    /// Check for a newer release now (opt-in, never installs).
     Check {
         #[arg(long, default_value = "algorethmpwd/fumbo")]
         repo: String,
+        /// Public feed URL (GitHub-release JSON shape). Overrides
+        /// FUMBO_UPDATE_FEED and the GitHub API.
+        #[arg(long, default_value = "")]
+        feed: String,
+    },
+    /// Download, verify SHA-256 and launch the release installer.
+    /// Requires --yes: updates are never silent.
+    Install {
+        #[arg(long, default_value = "algorethmpwd/fumbo")]
+        repo: String,
+        #[arg(long, default_value = "")]
+        feed: String,
+        /// Confirm you want to download and launch the installer.
+        #[arg(long)]
+        yes: bool,
+        /// Download and verify only, do not launch.
+        #[arg(long)]
+        no_launch: bool,
     },
     /// Verify a downloaded file against a SHA-256 checksum.
     Verify {
@@ -3554,13 +3572,35 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Update { action } => match action {
-            UpdateAction::Check { repo } => {
-                let info = gaps::update_check(&repo).await?;
+            UpdateAction::Check { repo, feed } => {
+                let info = gaps::update_check_feed(&repo, &feed).await?;
                 println!(
                     "current {} latest {} update_available={} {}",
                     info.current, info.latest, info.update_available, info.download_url
                 );
-                println!("Fumbo never installs updates silently. Download, verify checksum, replace the binary yourself.");
+                if !info.installer_name.is_empty() {
+                    println!("installer {} {}", info.installer_name, info.installer_url);
+                }
+                println!("Run: fumbo update install --yes  (downloads, verifies SHA-256, launches installer. Never silent.)");
+                Ok(())
+            }
+            UpdateAction::Install {
+                repo,
+                feed,
+                yes,
+                no_launch,
+            } => {
+                if !yes {
+                    return Err(anyhow::anyhow!(
+                        "refusing: pass --yes to confirm downloading and launching the installer. Updates are never silent."
+                    ));
+                }
+                let outcome = gaps::update_install(&repo, &feed, !no_launch).await?;
+                println!(
+                    "latest {} installer {} sha256 {} launched={}",
+                    outcome.latest, outcome.installer_name, outcome.sha256, outcome.launched
+                );
+                println!("{}", outcome.note);
                 Ok(())
             }
             UpdateAction::Verify { file, sha256 } => {

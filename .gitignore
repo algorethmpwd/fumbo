@@ -10,3 +10,11 @@ ca-cert.pem
 .DS_Store
 
 plugins/example-wasm/target/
+.env
+*.pem
+!deploy/**/*.pem
+dist/
+stage/
+*.setup.exe
+fumbo-*-setup.exe
+SHA256SUMS

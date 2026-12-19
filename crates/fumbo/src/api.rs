@@ -1778,10 +1778,22 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             Ok(value) => json(value),
             Err(e) => err_json(format!("{e:#}")),
         },
+        ("GET", "/api/whatsnew") => json(gaps::whats_new()),
         ("POST", "/api/update/check") => {
             let repo = body_json["repo"].as_str().unwrap_or("");
-            match gaps::update_check(repo).await {
+            let feed = body_json["feed"].as_str().unwrap_or("");
+            match gaps::update_check_feed(repo, feed).await {
                 Ok(info) => json(serde_json::to_value(info).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        // Explicit user click in Settings only. Downloads, verifies
+        // SHA-256, launches installer. Never called silently.
+        ("POST", "/api/update/install") => {
+            let repo = body_json["repo"].as_str().unwrap_or("");
+            let feed = body_json["feed"].as_str().unwrap_or("");
+            match gaps::update_install(repo, feed, true).await {
+                Ok(outcome) => json(serde_json::to_value(outcome).unwrap()),
                 Err(e) => err_json(format!("{e:#}")),
             }
         }

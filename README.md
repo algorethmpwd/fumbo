@@ -15,6 +15,18 @@ AI help for finding bugs.
 
 Only test systems you own or have written permission to test.
 
+## Download
+
+- Website: https://algorethmpwd.github.io/fumbo/
+- Windows installer: https://github.com/algorethmpwd/fumbo/releases/latest
+  (fumbo-<version>-setup.exe, per-user, no admin; portable zip also there)
+- Linux: .deb and tarball on the same release page. macOS: zip there too.
+- Verify SHA256SUMS from the release before running. Builds are unsigned,
+  so Windows SmartScreen may warn.
+- Update later from inside Fumbo: Settings > Updates, or
+  `fumbo update install --yes` (downloads, verifies SHA-256, launches
+  the installer; never silent).
+
 ## Status
 
 Phase 4 final parity is working and tested on top of the Phase 2 foundation:
@@ -612,7 +624,7 @@ planned means a named phase delivers it.
 | TLS settings, client certs, upstream proxy | done | v0.6: TLS versions and ALPN, client certificate mutual TLS with PEM validation, upstream HTTP CONNECT and SOCKS5 (no-auth) wired into client paths, fake-upstream tests. Authenticated SOCKS5 not supported yet |
 | Scan profiles and scheduling | done | v0.6: quick/standard/deep/api/passive-only plus custom profiles, cron-like schedules checked every minute in serve, run-due, GitHub/GitLab CI YAML export |
 | Team collaboration | partial | v0.6: issue comments and assignees, API tokens (hash only), shared hunt queue token auth, project export/import merge with dedup. No realtime multi-user server |
-| Auto-update | partial | v0.6: opt-in GitHub releases check and checksum verify, never silent, never installs. Private repo or no releases returns a plain error |
+| Auto-update | partial | v0.6: opt-in GitHub releases check and checksum verify, never silent, never installs. Public feed at algorethmpwd.github.io/fumbo/releases/latest.json; v0.8.1 downloads, verifies SHA-256 and launches the installer on explicit user action only |
 | Signed installers | partial | v0.6: unsigned artifacts plus SHA256SUMS and release scripts for Linux/macOS/Windows. Signing certificates cost money; see docs/RELEASE.md. No fake signing claims |
 | Academy / training | done | v0.6: seven lessons on the built-in labs with done tracking, CLI/API/UI and docs/ACADEMY.md |
 | BYOK AI bug-finding help | partial | Phase 4 plus polish: hunt mode proposals from BYOK AI into the approval queue. OpenAI-compatible, Anthropic and Gemini request shapes, auth headers, redaction and response parsing all verified against local mock providers; live provider keys still untested |
@@ -759,6 +771,19 @@ cookie jar, soft-404 clustering, HAR, JWT weak secrets, reporting, PoC
 generation, custom checks, filter expressions, API spec parsing and DNS
 packet handling.
 
+## Donate
+
+Fumbo is free and open source. If it saves you a Burp Pro licence,
+consider supporting Sam, its author. Check the network before sending
+crypto; transfers cannot be reversed.
+
+- M-Pesa Till: `4402875`
+- BTC (Bitcoin): `15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk`
+- USDT (TRC20): `TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs`
+- USDT (ERC20): `0x8c0b61567ab141f129fa114d0d74951b37290ac1`
+- USDT (BEP20): `0x8c0b61567ab141f129fa114d0d74951b37290ac1`
+
 ## License
 
-MIT. See LICENSE-MIT.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Sam (algorethmpwd)
+and Fumbo contributors.

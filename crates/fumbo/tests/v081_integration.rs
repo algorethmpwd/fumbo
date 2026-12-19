@@ -1,0 +1,131 @@
+//! v0.8.1: auto-update against a mock release server. Check picks the
+//! installer asset, install downloads + verifies SHA-256 (digest and
+//! SHA256SUMS paths), tampered bytes are refused, feed URL is
+//! configurable, private-repo hint is plain. Nothing launches here.
+use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(data);
+    format!("{:x}", h.finalize())
+}
+
+/// Mock release server: /latest.json, /fumbo-9.9.9-setup.exe (or the
+/// OS-appropriate asset name), /SHA256SUMS. `tamper` flips installer
+/// bytes after the digest was computed.
+async fn mock_release(tamper: bool, with_digest: bool) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asset = if cfg!(windows) {
+        "fumbo-9.9.9-setup.exe"
+    } else if cfg!(target_os = "macos") {
+        "fumbo-9.9.9-macos.dmg"
+    } else {
+        "fumbo_9.9.9_amd64.deb"
+    };
+    let installer: Vec<u8> = b"FAKE-FUMBO-INSTALLER-BYTES".to_vec();
+    let digest = sha256_hex(&installer);
+    let base = format!("http://127.0.0.1:{port}");
+    let release = serde_json::json!({
+        "tag_name": "v9.9.9",
+        "name": "Fumbo 9.9.9",
+        "html_url": format!("{base}/releases/v9.9.9"),
+        "assets": [
+            {"name": asset, "browser_download_url": format!("{base}/{asset}"),
+             "digest": if with_digest { format!("sha256:{digest}") } else { String::new() }},
+            {"name": "SHA256SUMS", "browser_download_url": format!("{base}/SHA256SUMS")}
+        ]
+    })
+    .to_string();
+    let sums = format!("{digest}  {asset}\n");
+    let state = Arc::new((release, installer, sums, asset.to_string()));
+    tokio::spawn(async move {
+        loop {
+            let (mut sock, _) = match listener.accept().await {
+                Ok(v) => v,
+                Err(_) => return,
+            };
+            let state = state.clone();
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 8192];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (release, installer, sums, asset) = &*state;
+                let (ctype, body): (&str, Vec<u8>) = if path == "/latest.json" {
+                    ("application/json", release.clone().into_bytes())
+                } else if path == "/SHA256SUMS" {
+                    ("text/plain", sums.clone().into_bytes())
+                } else if path == format!("/{asset}") {
+                    let mut bytes = installer.clone();
+                    if tamper {
+                        bytes.push(b'X');
+                    }
+                    ("application/octet-stream", bytes)
+                } else {
+                    ("text/plain", b"not found".to_vec())
+                };
+                let status = if body == b"not found" { 404 } else { 200 };
+                let head = format!(
+                    "HTTP/1.1 {status} OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes()).await;
+                let _ = sock.write_all(&body).await;
+            });
+        }
+    });
+    base
+}
+
+#[tokio::test]
+async fn update_check_and_install_verify_digest() {
+    let base = mock_release(false, true).await;
+    let feed = format!("{base}/latest.json");
+    let info = fumbo::gaps::update_check_feed("", &feed).await.unwrap();
+    assert_eq!(info.latest, "v9.9.9");
+    assert!(info.update_available);
+    assert!(!info.installer_name.is_empty(), "{info:?}");
+    assert_eq!(info.installer_sha256.len(), 64);
+    let outcome = fumbo::gaps::update_install("", &feed, false).await.unwrap();
+    assert!(!outcome.launched);
+    assert_eq!(
+        std::fs::read(&outcome.saved_to).unwrap(),
+        b"FAKE-FUMBO-INSTALLER-BYTES"
+    );
+}
+
+#[tokio::test]
+async fn update_install_verifies_via_sha256sums_and_refuses_tamper() {
+    // No digest on the asset: SHA256SUMS entry must be used.
+    let base = mock_release(false, false).await;
+    let feed = format!("{base}/latest.json");
+    let outcome = fumbo::gaps::update_install("", &feed, false).await.unwrap();
+    assert_eq!(outcome.sha256.len(), 64);
+    // Tampered installer bytes: refused, nothing launched.
+    let base = mock_release(true, true).await;
+    let feed = format!("{base}/latest.json");
+    let err = fumbo::gaps::update_install("", &feed, false)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("MISMATCH"), "{err:#}");
+}
+
+#[test]
+fn update_feed_url_precedence() {
+    std::env::remove_var("FUMBO_UPDATE_FEED");
+    assert_eq!(
+        fumbo::gaps::update_feed_url("algorethmpwd/fumbo", ""),
+        "https://github.com/algorethmpwd/fumbo/releases/latest/download/latest.json"
+    );
+    assert_eq!(
+        fumbo::gaps::update_feed_url("someone/else", ""),
+        "https://api.github.com/repos/someone/else/releases/latest"
+    );
+    assert_eq!(
+        fumbo::gaps::update_feed_url("", "https://example.github.io/fumbo/releases/latest.json"),
+        "https://example.github.io/fumbo/releases/latest.json"
+    );
+}

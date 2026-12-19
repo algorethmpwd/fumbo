@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.1 - installer, auto-update, open source
+
+- Windows installer exe (NSIS, per-user, Start Menu + Desktop
+  shortcuts, uninstaller), portable zip, Linux .deb/tarball.
+- Auto-update: `fumbo update check|install --yes` and Settings >
+  Updates. Public feed at
+  https://algorethmpwd.github.io/fumbo/releases/latest.json,
+  configurable via --feed / FUMBO_UPDATE_FEED; private-repo token via
+  FUMBO_GITHUB_TOKEN. Downloads installer, verifies SHA-256 (release
+  digest or SHA256SUMS, refuses unverified), launches on explicit
+  user action only. Mock-release tests included.
+- CI: release.yml builds/tests/packages Linux, macOS, Windows on a
+  v* tag and publishes a GitHub Release with SHA256SUMS.
+- Open source: MIT LICENSE, donation wallets in README and website,
+  website at https://algorethmpwd.github.io/fumbo/ with lab
+  scoreboard proof and downloads.
+
 ## 0.8.0 - surpass pack (scoreboard proof, full speed, local AI)
 
 - Lab scoreboard public proof: Scoreboard tab plus

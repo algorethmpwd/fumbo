@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fumbo - free intercepting proxy and web security toolkit</title>
+<meta name="description" content="Fumbo is a free, open-source Rust intercepting proxy and web security scanner. Full-speed Intruder, scope enforced at the socket, BYOK local AI, lab-proven recall.">
+<link rel="icon" href="favicon.svg">
+<style>
+:root{--bg:#14171a;--panel:#1b1f24;--line:#2c333b;--text:#d8dde3;--muted:#8b95a1;--accent:#e8710a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:#f08c3c}header{border-bottom:1px solid var(--line);padding:14px 20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header b{font-size:19px}header nav a{margin-right:16px;color:var(--muted);text-decoration:none}header nav a:hover{color:var(--text)}
+main{max-width:980px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:34px;line-height:1.15;margin:10px 0}h2{font-size:22px;margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.muted{color:var(--muted)}.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:10px 18px;border-radius:4px;font-weight:600;margin:6px 8px 6px 0}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}th{background:var(--panel)}
+code{background:var(--panel);padding:2px 6px;border-radius:3px;font-size:13px;word-break:break-all}
+pre{background:var(--panel);border:1px solid var(--line);padding:12px;overflow:auto;border-radius:4px}
+img.shot{width:100%;border:1px solid var(--line);border-radius:4px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px}
+button.copy{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:4px;padding:5px 12px;cursor:pointer;margin-top:8px}
+footer{border-top:1px solid var(--line);padding:18px 20px;color:var(--muted);font-size:13px}
+.marquee{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0;margin:26px 0 0;color:var(--muted);white-space:nowrap}
+.marquee-track{display:inline-block;will-change:transform}
+.term{background:#0d0f11;border:1px solid var(--line);border-radius:4px;margin:18px 0}
+.term-head{padding:7px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12.5px}
+.term pre{margin:0;border:0;background:transparent;min-height:118px;color:#b7e3b0}
+@media (max-width:640px){h1{font-size:27px}header{gap:10px}header nav{display:flex;flex-wrap:wrap;gap:4px 14px}header nav a{margin-right:0}table{font-size:12.5px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body.light{--bg:#f4f5f6;--panel:#ffffff;--line:#d4d9de;--text:#1b1f24;--muted:#5b6570}
+#wipe{position:fixed;inset:0;background:#f4f5f6;clip-path:circle(0 at calc(100% - 70px) 26px);pointer-events:none;z-index:5}
+.carousel{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory}
+.carousel img{width:78%;flex:none;scroll-snap-align:center;cursor:grab;touch-action:pan-y}
+.draglift{transition:box-shadow .25s}
+.draglift.lifted{box-shadow:0 22px 44px rgba(0,0,0,.5);cursor:grabbing;position:relative;z-index:3}
+.fan{display:flex;justify-content:center;padding:26px 0 6px}
+.fan span{width:74px;height:74px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11.5px;margin-left:-18px;transition:transform .35s}
+.fan span:first-child{margin-left:0}
+.fan:hover span{transform:translateY(-8px) rotate(var(--r,0deg))}
+.odometer{display:inline-block;overflow:hidden;height:1.2em;vertical-align:bottom}
+.odometer .wheel{display:flex;flex-direction:column}
+</style></head><body>
+<header><b>Fumbo</b><nav><a href="#download">Download</a><a href="#scoreboard">Scoreboard</a><a href="#features">Features</a><a href="#quickstart">Quickstart</a><a href="#donate">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.1 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
+<main>
+<h1 class="hero-in decode" data-text="Solve web app mysteries.">Solve web app mysteries.</h1>
+<p class="hero-in">Fumbo is a free, open-source intercepting proxy and web application security
+testing toolkit written in Rust, for Windows, Linux and macOS. Everything the
+leading commercial toolkit does, Community and Professional, and then more:
+scope enforced before any socket opens, a free full-speed Intruder and scanner,
+self-hosted Collaborator, WASM plugins, phone proxy, attack graph, bounty
+writer, and bring-your-own-key AI including local Ollama and LM Studio.
+Agent-native through MCP, CLI and a localhost API.</p>
+<p class="hero-in"><a class="btn magnetic" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/fumbo-0.8.1-setup.exe">Download for Windows (.exe)</a>
+<a class="btn ghost" href="#download">All downloads</a>
+<a class="btn ghost magnetic" href="#donate">Donate</a></p>
+<p class="muted">Only test systems you own or have written permission to test.</p>
+<img class="shot" src="img/fumbo-v080-dashboard.png" alt="Fumbo desktop UI">
+
+<div id="wipe"></div><div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee">Proxy - Repeater - Intruder - Scanner - Collaborator - Decoder - Comparer - Sequencer - Organizer - Hunt - Labs - Scoreboard - Graph - Phone - Bounty - MCP - BYOK AI - </div></div>
+<div class="term" id="term"><div class="term-head">fumbo - terminal</div><pre id="termbody">$ fumbo serve --scope example.com</pre></div>
+<h2>See it working</h2>
+<video muted autoplay loop playsinline preload="none" poster="img/fumbo-v080-dashboard.png" style="width:100%;border:1px solid var(--line);border-radius:4px">
+<source src="video/fumbo-tour.webm" type="video/webm"><source src="video/fumbo-tour.mp4" type="video/mp4"></video>
+<p class="muted">Dashboard, scoreboard, attack graph, update button and What's New. Drag the screenshots:</p>
+<div class="carousel" id="carousel">
+<img class="shot draglift" draggable="false" src="img/fumbo-v080-dashboard.png" alt="Dashboard">
+<img class="shot draglift" draggable="false" src="img/fumbo-v080-scoreboard.png" alt="Scoreboard">
+<img class="shot draglift" draggable="false" src="img/fumbo-v080-graph.png" alt="Attack graph">
+<img class="shot draglift" draggable="false" src="img/fumbo-v080-bounty.png" alt="Bounty writer">
+<img class="shot draglift" draggable="false" src="img/fumbo-v081-update-whatsnew.png" alt="Update button and What's New">
+</div>
+<div class="fan" id="fan" aria-label="Tools">
+<span>Proxy</span><span>Repeater</span><span>Intruder</span><span>Scanner</span><span>Collaborator</span><span>Decoder</span><span>Hunt</span><span>Labs</span><span>Graph</span><span>Bounty</span>
+</div>
+<h2 id="download">Download v0.8.1</h2>
+<table><tr><th>Platform</th><th>File</th><th>SHA-256</th></tr>
+<tr><td>Windows installer</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/fumbo-0.8.1-setup.exe">fumbo-0.8.1-setup.exe</a></td><td><code>f73fa7b197ee446aa4705120b93cb0b711fcab2606e32ffca10179df93d2aba0</code></td></tr>
+<tr><td>Windows portable</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/fumbo-0.8.1-windows-portable.zip">fumbo-0.8.1-windows-portable.zip</a></td><td><code>b84f9b8843999cedd7f6649726b9fb8b8d50f494587d305813df7d41a3cbc69b</code></td></tr>
+<tr><td>Linux (Debian/Ubuntu)</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/fumbo_0.8.1_amd64.deb">fumbo_0.8.1_amd64.deb</a></td><td><code>db44189df07a1f43466f4605555fc8f06fe56d9983c355d1413dec9371443dac</code></td></tr>
+<tr><td>Linux tarball</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/fumbo-0.8.1-linux-x86_64.tar.gz">fumbo-0.8.1-linux-x86_64.tar.gz</a></td><td><code>611a6c7ff72349762f34cddd6f14bc2d4edb3f85e7c8408a5c2f15ab0af2354a</code></td></tr>
+</table>
+<p class="muted">Per-user installer, no admin needed. Builds are unsigned, so
+Windows SmartScreen may warn; verify the SHA-256 above (also in
+<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.1/SHA256SUMS">SHA256SUMS</a>) before running. Updates:
+Settings &gt; Updates in the app, or <code>fumbo update install --yes</code> -
+downloads, verifies SHA-256, launches the installer. Never silent.</p>
+
+<h2 id="scoreboard">Lab scoreboard - public proof</h2>
+<p>Scanner recall on independent labs, denominator shown. Most scanners never
+publish recall. Fumbo does, with honest limits.</p>
+<table><tr><th>Lab</th><th>Recall (catalog)</th><th>Verified / findings</th><th>Requests</th><th>Scope escapes</th></tr>
+<tr><td>OWASP Juice Shop</td><td><span class="count odometer" data-n="5">5</span>/5 (1.00)</td><td>5 / 12</td><td>312</td><td>0</td></tr>
+<tr><td>Damn Vulnerable GraphQL App</td><td><span class="count odometer" data-n="4">4</span>/4 (1.00)</td><td>11 / 20</td><td>108</td><td>0</td></tr>
+<tr><td>DVWA</td><td><span class="count odometer" data-n="5">5</span>/5 (1.00)</td><td>17 / 38</td><td>559</td><td>0</td></tr>
+<tr><td>OWASP crAPI</td><td colspan="4">not run yet (needs Docker). No score claimed.</td></tr></table>
+<p class="muted">Recall is against the catalogued check classes per lab, not
+every vulnerability the lab contains. Verified share is not precision against a
+corpus. All runs loopback only, synthetic accounts. Active findings need
+baseline, control and probe evidence; the gate was never weakened to raise a
+score.</p>
+<img class="shot" src="img/fumbo-v080-scoreboard.png" alt="Fumbo lab scoreboard">
+
+<h2 id="features">Features</h2>
+<div class="grid">
+<div class="card"><b>Proxy + History</b><p class="muted">HTTP, HTTPS and HTTP/2 MITM, intercept hold/edit/drop, match and replace, request and response side by side, right-click Send to Repeater/Intruder.</p></div>
+<div class="card"><b>Repeater, Intruder, Decoder</b><p class="muted">All four Intruder attack types at full speed (1,286 req/s measured locally), no paid throttle. Comparer, Sequencer, Organizer.</p></div>
+<div class="card"><b>Scanner</b><p class="muted">Crawler, passive checks, active catalog with negative controls: XSS, SQLi, SSTI, command injection, SSRF, XXE, JWT, IDOR, GraphQL, race, smuggling and more. Pause/resume/cancel.</p></div>
+<div class="card"><b>Collaborator</b><p class="muted">Self-hosted out-of-band HTTP, DNS and SMTP callbacks with a one-command deploy bundle and doctor check. Your server, your data.</p></div>
+<div class="card"><b>Scope at the socket</b><p class="muted">Out-of-scope hosts are refused before any connection opens, in every tool. Proven by a counting-listener test: 0 connections.</p></div>
+<div class="card"><b>BYOK AI, local first</b><p class="muted">Ollama and LM Studio auto-detected, no key, data stays on your machine. Cloud keys live in the OS keyring or env only, secrets redacted.</p></div>
+<div class="card"><b>Agent-native MCP</b><p class="muted">75 MCP tools so any agent can drive Fumbo under your scope, approval, budget and kill-switch gates, with an audit log.</p></div>
+<div class="card"><b>Phone proxy + graph + bounty</b><p class="muted">QR phone setup with cert check, clickable attack graph, HackerOne/Bugcrowd/Intigriti report writer with redaction. Never auto-submits.</p></div>
+</div>
+<img class="shot" src="img/fumbo-v080-graph.png" alt="Fumbo attack graph">
+<img class="shot" src="img/fumbo-v080-bounty.png" alt="Fumbo bounty writer">
+
+<h2 id="quickstart">Quickstart</h2>
+<pre>1. Install Fumbo (Windows setup exe above, or the Linux .deb).
+2. Open Fumbo from the Start Menu / desktop shortcut.
+3. First-run wizard: set scope, download the CA cert, launch the
+   isolated browser (proxy preconfigured).
+4. Browse your target. Traffic lands in Proxy / History.
+5. Right-click a request: Send to Repeater. Or crawl + active scan
+   from the toolbar, inside your scope and budget.
+
+CLI:  fumbo serve --scope example.com --scope "*.example.com"
+      fumbo update check
+      fumbo lab list</pre>
+
+<h2 id="donate">Donate</h2>
+<p>Fumbo is free and open source under the MIT licence. If it saves you a
+commercial licence, consider supporting Sam, its author. Check the network
+before sending crypto; transfers cannot be reversed.</p>
+<div class="grid">
+<div class="card"><b>M-Pesa Till</b><br><code>4402875</code><br><button class="copy" data-copy="4402875">Copy till</button></div>
+<div class="card"><b>BTC - Bitcoin</b><br><code>15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk</code><br><button class="copy" data-copy="15MG2nFd9mpx1x2oR2shBfqiNjeo4VWEqk">Copy BTC</button></div>
+<div class="card"><b>USDT - TRC20</b><br><code>TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs</code><br><button class="copy" data-copy="TKtLZjLbsWa8st3Zr6qwzAewD1x5bdcFGs">Copy TRC20</button></div>
+<div class="card"><b>USDT - ERC20</b><br><code>0x8c0b61567ab141f129fa114d0d74951b37290ac1</code><br><button class="copy" data-copy="0x8c0b61567ab141f129fa114d0d74951b37290ac1">Copy ERC20</button></div>
+<div class="card"><b>USDT - BEP20</b><br><code>0x8c0b61567ab141f129fa114d0d74951b37290ac1</code><br><button class="copy" data-copy="0x8c0b61567ab141f129fa114d0d74951b37290ac1">Copy BEP20</button></div>
+</div>
+</main>
+<footer>Fumbo v0.8.1 - MIT licence, copyright Sam (algorethmpwd) and contributors.
+Clean-room implementation; not affiliated with any commercial proxy vendor.
+<a href="https://github.com/algorethmpwd/fumbo">Source on GitHub</a></footer>
+<script>
+document.querySelectorAll('button.copy').forEach(function(b){
+  b.addEventListener('click',function(){
+    navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function(){
+      b.textContent='Copied'; setTimeout(function(){b.textContent='Copy';},1500);
+    });
+  });
+});
+</script><script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script>
+(function(){
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Terminal typing runs with or without GSAP; reduced motion shows it full.
+  var lines = ['$ fumbo serve --scope example.com','Proxy 127.0.0.1:8080  UI http://127.0.0.1:8090','Scope enforced before any socket opens.','$ fumbo update check','current 0.8.1  latest 0.8.1  update_available=false'];
+  var term = document.getElementById('termbody');
+  if (reduced) { term.textContent = lines.join('\n'); }
+  else {
+    var li = 0, ci = 0, out = '';
+    (function type(){
+      if (li >= lines.length) return;
+      var line = lines[li];
+      if (ci <= line.length) { term.textContent = out + line.slice(0, ci) + '_'; ci++; setTimeout(type, 18); }
+      else { out += line + '\n'; li++; ci = 0; setTimeout(type, 260); }
+    })();
+  }
+  if (reduced || typeof gsap === 'undefined') return; // CDN blocked: site stays fully usable
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.from('.hero-in', {y: 26, opacity: 0, duration: .8, stagger: .12, ease: 'power3.out'});
+  gsap.utils.toArray('h2, .card, table, img.shot').forEach(function(el){
+    gsap.from(el, {y: 24, opacity: 0, duration: .7, ease: 'power2.out',
+      scrollTrigger: {trigger: el, start: 'top 88%'}});
+  });
+  document.querySelectorAll('.count:not(.odometer)').forEach(function(el){
+    var target = parseInt(el.getAttribute('data-n'), 10), obj = {n: 0};
+    gsap.to(obj, {n: target, duration: 1.2, ease: 'power2.out',
+      scrollTrigger: {trigger: el, start: 'top 90%'},
+      onUpdate: function(){ el.textContent = Math.round(obj.n); }});
+  });
+  var track = document.getElementById('marquee');
+  track.innerHTML += track.innerHTML;
+  gsap.to(track, {xPercent: -50, duration: 28, repeat: -1, ease: 'none'});
+  document.querySelectorAll('img.shot').forEach(function(img){
+    img.addEventListener('mousemove', function(e){
+      var r = img.getBoundingClientRect();
+      gsap.to(img, {rotateY: ((e.clientX - r.left) / r.width - .5) * 4,
+        rotateX: -((e.clientY - r.top) / r.height - .5) * 4,
+        transformPerspective: 900, duration: .4});
+    });
+    img.addEventListener('mouseleave', function(){ gsap.to(img, {rotateX: 0, rotateY: 0, duration: .5}); });
+  });
+  // 1 Dark mode wipe
+  var themeBtn = document.getElementById('themebtn');
+  themeBtn.addEventListener('click', function(){
+    var light = !document.body.classList.contains('light');
+    var wipe = document.getElementById('wipe');
+    wipe.style.background = light ? '#f4f5f6' : '#14171a';
+    gsap.fromTo(wipe, {clipPath: 'circle(0px at calc(100% - 70px) 26px)'},
+      {clipPath: 'circle(150vmax at calc(100% - 70px) 26px)', duration: .8, ease: 'power2.inOut',
+       onComplete: function(){ document.body.classList.toggle('light', light);
+         themeBtn.textContent = light ? 'Dark wipe' : 'Light wipe';
+         gsap.set(wipe, {clipPath: 'circle(0px at calc(100% - 70px) 26px)'}); }});
+  });
+  // 2 Number odometer wheels
+  document.querySelectorAll('.odometer').forEach(function(el){
+    var target = parseInt(el.getAttribute('data-n'), 10);
+    var wheel = document.createElement('span'); wheel.className = 'wheel';
+    for (var i = 0; i <= target; i++) { var d = document.createElement('span'); d.textContent = i; wheel.appendChild(d); }
+    el.textContent = ''; el.appendChild(wheel);
+    gsap.fromTo(wheel, {yPercent: 0}, {yPercent: -100 * target / (target + 1), duration: 1.4, ease: 'power3.out',
+      scrollTrigger: {trigger: el, start: 'top 92%'}});
+  });
+  // 3 Text decode
+  document.querySelectorAll('.decode').forEach(function(el){
+    var final = el.getAttribute('data-text'), chars = '!<>-_\/[]{}=+*^?#01', frame = 0;
+    var iv = setInterval(function(){
+      frame++;
+      el.textContent = final.split('').map(function(c, i){
+        return i < frame / 2 ? c : (c === ' ' ? ' ' : chars[Math.floor(Math.random() * chars.length)]);
+      }).join('');
+      if (frame / 2 >= final.length) { el.textContent = final; clearInterval(iv); }
+    }, 34);
+  });
+  // 4 Drag lift
+  document.querySelectorAll('.draglift').forEach(function(img){
+    var sx = 0, sy = 0, dragging = false;
+    img.addEventListener('pointerdown', function(e){ dragging = true; sx = e.clientX; sy = e.clientY; img.classList.add('lifted'); img.setPointerCapture(e.pointerId); });
+    img.addEventListener('pointermove', function(e){ if (!dragging) return;
+      gsap.to(img, {x: (e.clientX - sx) * .35, y: (e.clientY - sy) * .35 - 10, scale: 1.02, duration: .25}); });
+    ['pointerup','pointercancel'].forEach(function(ev){ img.addEventListener(ev, function(){
+      dragging = false; img.classList.remove('lifted');
+      gsap.to(img, {x: 0, y: 0, scale: 1, duration: .6, ease: 'elastic.out(1,.55)'}); }); });
+  });
+  // 5 Avatar fan-out (tool chips)
+  document.querySelectorAll('#fan span').forEach(function(chip, i, all){
+    chip.style.setProperty('--r', ((i - (all.length - 1) / 2) * 5) + 'deg');
+    chip.style.zIndex = i;
+  });
+  gsap.from('#fan span', {y: 34, opacity: 0, rotation: -14, stagger: .06, duration: .7, ease: 'back.out(1.7)',
+    scrollTrigger: {trigger: '#fan', start: 'top 90%'}});
+  document.querySelectorAll('.magnetic').forEach(function(btn){
+    btn.addEventListener('mousemove', function(e){
+      var r = btn.getBoundingClientRect();
+      gsap.to(btn, {x: (e.clientX - r.left - r.width / 2) * .18,
+        y: (e.clientY - r.top - r.height / 2) * .28, duration: .3});
+    });
+    btn.addEventListener('mouseleave', function(){ gsap.to(btn, {x: 0, y: 0, duration: .45, ease: 'elastic.out(1,.5)'}); });
+  });
+})();
+</script></body></html>

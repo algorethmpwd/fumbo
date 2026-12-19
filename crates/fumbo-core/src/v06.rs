@@ -1260,6 +1260,85 @@ pub struct UpdateInfo {
     pub update_available: bool,
     pub download_url: String,
     pub notes: String,
+    #[serde(default)]
+    pub installer_name: String,
+    #[serde(default)]
+    pub installer_url: String,
+    #[serde(default)]
+    pub installer_sha256: String,
+    #[serde(default)]
+    pub checksums_url: String,
+}
+
+/// Pick the installer asset for this OS from a GitHub release assets list.
+/// Windows prefers fumbo-*-setup.exe, Linux a .deb/AppImage/tarball,
+/// macOS a .dmg/zip. Returns (name, url, sha256-from-digest).
+pub fn pick_installer_asset(value: &serde_json::Value) -> (String, String, String, String) {
+    let assets = value["assets"].as_array().cloned().unwrap_or_default();
+    let mut checksums_url = String::new();
+    let mut best: Option<(i32, String, String, String)> = None;
+    for a in &assets {
+        let name = a["name"].as_str().unwrap_or("").to_string();
+        let url = a["browser_download_url"].as_str().unwrap_or("").to_string();
+        if name.eq_ignore_ascii_case("SHA256SUMS") || name.eq_ignore_ascii_case("SHA256SUMS.txt") {
+            checksums_url = url.clone();
+            continue;
+        }
+        let lower = name.to_lowercase();
+        let score = if cfg!(windows) {
+            if lower.ends_with("-setup.exe") {
+                100
+            } else if lower.ends_with(".exe") {
+                60
+            } else if lower.contains("windows") && lower.ends_with(".zip") {
+                40
+            } else {
+                0
+            }
+        } else if cfg!(target_os = "macos") {
+            if lower.ends_with(".dmg") {
+                100
+            } else if lower.contains("macos") || lower.contains("darwin") {
+                60
+            } else {
+                0
+            }
+        } else if lower.ends_with(".deb") {
+            100
+        } else if lower.ends_with(".appimage") {
+            90
+        } else if lower.contains("linux") && (lower.ends_with(".tar.gz") || lower.ends_with(".zip"))
+        {
+            60
+        } else {
+            0
+        };
+        if score > 0 && best.as_ref().map(|b| score > b.0).unwrap_or(true) {
+            let digest = a["digest"]
+                .as_str()
+                .unwrap_or("")
+                .trim_start_matches("sha256:")
+                .to_string();
+            best = Some((score, name, url, digest));
+        }
+    }
+    match best {
+        Some((_, n, u, d)) => (n, u, d, checksums_url),
+        None => (String::new(), String::new(), String::new(), checksums_url),
+    }
+}
+
+/// Extract the expected sha256 for `name` from SHA256SUMS text.
+pub fn checksum_for(sums_text: &str, name: &str) -> Option<String> {
+    for line in sums_text.lines() {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let file = parts.next()?.trim_start_matches('*');
+        if file == name || file.ends_with(&format!("/{name}")) {
+            return Some(hash.to_lowercase());
+        }
+    }
+    None
 }
 
 pub fn version_newer(latest: &str, current: &str) -> bool {
@@ -1290,12 +1369,23 @@ pub fn parse_github_release(json_text: &str, current: &str) -> Result<UpdateInfo
         .as_str()
         .ok_or_else(|| anyhow!("release JSON has no tag_name"))?
         .to_string();
+    let (installer_name, installer_url, installer_sha256, checksums_url) =
+        pick_installer_asset(&value);
     Ok(UpdateInfo {
         update_available: version_newer(&latest, current),
         current: current.to_string(),
         latest,
         download_url: value["html_url"].as_str().unwrap_or("").to_string(),
-        notes: value["name"].as_str().unwrap_or("").to_string(),
+        notes: value["body"]
+            .as_str()
+            .filter(|b| !b.trim().is_empty())
+            .or_else(|| value["name"].as_str())
+            .unwrap_or("")
+            .to_string(),
+        installer_name,
+        installer_url,
+        installer_sha256,
+        checksums_url,
     })
 }
 

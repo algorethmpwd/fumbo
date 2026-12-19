@@ -759,26 +759,201 @@ pub fn spawn_scheduler(state: Arc<AppState>) {
 
 // ------------------------------------------------------------ update check
 
-/// Opt-in update check against GitHub releases. Only called when the
-/// user asks (CLI/API/UI button). Never silent, never installs.
+/// Update feed: explicit argument, else FUMBO_UPDATE_FEED, else the
+/// GitHub releases API for the repo. A feed URL may point at a public
+/// website mirror (for example https://algorethmpwd.github.io/fumbo/
+/// releases/latest.json) with the same JSON shape as GitHub releases.
+pub fn update_feed_url(repo: &str, feed: &str) -> String {
+    if !feed.is_empty() {
+        return feed.to_string();
+    }
+    if let Ok(env_feed) = std::env::var("FUMBO_UPDATE_FEED") {
+        if !env_feed.trim().is_empty() {
+            return env_feed.trim().to_string();
+        }
+    }
+    // Default: the public website feed, so anyone can update without a
+    // token while the code repo stays private. Naming a repo switches
+    // to that repo's GitHub releases API (token via env if private).
+    if repo.is_empty() || repo == "algorethmpwd/fumbo" {
+        return "https://github.com/algorethmpwd/fumbo/releases/latest/download/latest.json"
+            .to_string();
+    }
+    format!("https://api.github.com/repos/{repo}/releases/latest")
+}
+
+fn github_token() -> Option<String> {
+    for key in ["FUMBO_GITHUB_TOKEN", "GITHUB_TOKEN"] {
+        if let Ok(v) = std::env::var(key) {
+            if !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// GET a URL (http or https), following up to 5 redirects. Sends the
+/// GitHub token only to api.github.com / github.com hosts, so a private
+/// code repo release can be read by its owner and the token never leaks
+/// to a mirror or CDN redirect target.
+pub async fn http_get(url: &str) -> Result<(u16, Vec<u8>)> {
+    let mut current = url.to_string();
+    for _ in 0..6 {
+        let (scheme, host, port, path) = fumbo_core::parse_absolute_target(&current)
+            .ok_or_else(|| anyhow!("not an absolute URL: {current}"))?;
+        if scheme != "http" && scheme != "https" {
+            return Err(anyhow!("unsupported update URL scheme {scheme}"));
+        }
+        let mut raw = format!(
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Fumbo/{}\r\nAccept: application/vnd.github+json, application/octet-stream\r\nConnection: close\r\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        if host == "api.github.com" || host == "github.com" {
+            if let Some(token) = github_token() {
+                raw.push_str(&format!("Authorization: Bearer {token}\r\n"));
+            }
+        }
+        raw.push_str("\r\n");
+        let resp = crate::client::send_raw(&scheme, &host, port, &raw, false).await?;
+        let status = resp.status().unwrap_or(0);
+        if [301, 302, 303, 307, 308].contains(&status) {
+            if let Some(loc) = resp.header("location") {
+                current = if loc.starts_with("http://") || loc.starts_with("https://") {
+                    loc.to_string()
+                } else {
+                    format!("{scheme}://{host}:{port}{loc}")
+                };
+                continue;
+            }
+        }
+        return Ok((status, resp.body.clone()));
+    }
+    Err(anyhow!("too many redirects fetching {url}"))
+}
+
+/// Opt-in update check. Only called when the user asks (CLI/API/UI
+/// button). Never silent, never installs by itself.
 pub async fn update_check(repo: &str) -> Result<v06::UpdateInfo> {
-    let repo = if repo.is_empty() {
-        "algorethmpwd/fumbo"
-    } else {
-        repo
-    };
-    let raw = format!(
-        "GET /repos/{repo}/releases/latest HTTP/1.1\r\nHost: api.github.com\r\nUser-Agent: Fumbo/{}\r\nAccept: application/vnd.github+json\r\nConnection: close\r\n\r\n",
-        env!("CARGO_PKG_VERSION")
-    );
-    let resp = crate::client::send_raw("https", "api.github.com", 443, &raw, false).await?;
-    if resp.status() != Some(200) {
+    update_check_feed(repo, "").await
+}
+
+pub async fn update_check_feed(repo: &str, feed: &str) -> Result<v06::UpdateInfo> {
+    let url = update_feed_url(repo, feed);
+    let (status, body) = http_get(&url).await?;
+    if status != 200 {
+        let hint = if url.contains("api.github.com") && github_token().is_none() {
+            " The code repo is private: set FUMBO_GITHUB_TOKEN, or set FUMBO_UPDATE_FEED to the public website feed."
+        } else {
+            ""
+        };
+        return Err(anyhow!("update check returned {status} from {url}.{hint}"));
+    }
+    v06::parse_github_release(&String::from_utf8_lossy(&body), env!("CARGO_PKG_VERSION"))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct UpdateInstallOutcome {
+    pub latest: String,
+    pub installer_name: String,
+    pub saved_to: String,
+    pub sha256: String,
+    pub launched: bool,
+    pub note: String,
+}
+
+/// Download the release installer, verify its SHA-256 (release digest or
+/// SHA256SUMS asset; refuses when neither is available), then launch it.
+/// Only ever called from an explicit user action: CLI `update install
+/// --yes` or the Settings install button. Never silent.
+pub async fn update_install(repo: &str, feed: &str, launch: bool) -> Result<UpdateInstallOutcome> {
+    let info = update_check_feed(repo, feed).await?;
+    if info.installer_url.is_empty() {
         return Err(anyhow!(
-            "GitHub releases check returned {:?}. The repo may be private or have no releases yet.",
-            resp.status()
+            "release {} has no installer asset for this OS. See {}",
+            info.latest,
+            info.download_url
         ));
     }
-    v06::parse_github_release(&resp.body_text(), env!("CARGO_PKG_VERSION"))
+    let (status, bytes) = http_get(&info.installer_url).await?;
+    if status != 200 {
+        return Err(anyhow!(
+            "installer download returned {status} from {}",
+            info.installer_url
+        ));
+    }
+    let mut expected = info.installer_sha256.clone();
+    if expected.is_empty() && !info.checksums_url.is_empty() {
+        let (s2, sums) = http_get(&info.checksums_url).await?;
+        if s2 == 200 {
+            expected = v06::checksum_for(&String::from_utf8_lossy(&sums), &info.installer_name)
+                .unwrap_or_default();
+        }
+    }
+    if expected.is_empty() {
+        return Err(anyhow!(
+            "no SHA-256 published for {} (no digest, no SHA256SUMS entry). Refusing to install unverified bytes.",
+            info.installer_name
+        ));
+    }
+    if !v06::verify_checksum(&bytes, &expected) {
+        return Err(anyhow!(
+            "checksum MISMATCH for {}. Do not run it.",
+            info.installer_name
+        ));
+    }
+    let dir = std::env::temp_dir().join("fumbo-update");
+    std::fs::create_dir_all(&dir)?;
+    let dest = dir.join(&info.installer_name);
+    std::fs::write(&dest, &bytes)?;
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut launched = false;
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut note = format!("verified and saved to {}", dest.display());
+    if launch {
+        // Explicit user click only. Per-OS: Windows runs the setup exe,
+        // macOS opens the dmg, Linux opens the deb/AppImage/tarball
+        // with the system handler (software centre / archive manager).
+        #[cfg(windows)]
+        {
+            std::process::Command::new(&dest).spawn()?;
+            launched = true;
+            note = "installer launched; finish the wizard, then restart Fumbo".to_string();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open").arg(&dest).spawn()?;
+            launched = true;
+            note = "disk image opened; drag Fumbo to Applications, then restart Fumbo".to_string();
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        {
+            match std::process::Command::new("xdg-open").arg(&dest).spawn() {
+                Ok(_) => {
+                    launched = true;
+                    note = format!(
+                        "installer opened from {}; finish installing, then restart Fumbo",
+                        dest.display()
+                    );
+                }
+                Err(_) => {
+                    note = format!(
+                        "verified and saved to {}. Install it (sudo dpkg -i {} for the .deb), then restart Fumbo.",
+                        dest.display(),
+                        dest.display()
+                    );
+                }
+            }
+        }
+    }
+    Ok(UpdateInstallOutcome {
+        latest: info.latest,
+        installer_name: info.installer_name,
+        saved_to: dest.display().to_string(),
+        sha256: expected.to_lowercase(),
+        launched,
+        note,
+    })
 }
 
 // ------------------------------------------------------------ analysis and Academy
@@ -810,4 +985,29 @@ pub fn academy_progress(state: &Arc<AppState>) -> Result<serde_json::Value> {
         })
         .collect();
     Ok(serde_json::json!({ "lessons": lessons }))
+}
+
+/// Bundled What's New: top CHANGELOG section for this version, shown
+/// on first launch after an update (UI remembers the seen version).
+pub fn whats_new() -> serde_json::Value {
+    let changelog = include_str!("../../../CHANGELOG.md");
+    let mut notes = String::new();
+    let mut in_section = false;
+    for line in changelog.lines() {
+        if line.starts_with("## ") {
+            if in_section {
+                break;
+            }
+            in_section = true;
+            continue;
+        }
+        if in_section {
+            notes.push_str(line);
+            notes.push('\n');
+        }
+    }
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "notes": notes.trim(),
+    })
 }

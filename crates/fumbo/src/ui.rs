@@ -94,6 +94,10 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #statusbar .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
   #statusbar .dot.off{background:var(--faint)}
   #statusbar .right{margin-left:auto;display:flex;gap:16px}
+  #updatebtn{display:none;background:var(--accent,#e8710a);color:#fff;border:0;border-radius:3px;padding:2px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+  #updatepanel,#whatsnew{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #updatepanel h3,#whatsnew h3{margin:0 0 8px;font-size:14px}
+  #updatepanel pre,#whatsnew pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
   /* tables */
   table{width:100%;border-collapse:collapse;font-size:12px}
   th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);z-index:1;white-space:nowrap;cursor:pointer;user-select:none}
@@ -250,9 +254,16 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   <span id="sb-proxy"><span class="dot"></span>Proxy 127.0.0.1:8080</span>
   <span id="sb-scope">Scope: -</span>
   <span id="sb-intercept">Intercept off</span>
-  <span class="right"><span id="sb-counts"></span><span id="sb-version"></span></span>
+  <span class="right"><button id="updatebtn" onclick="showUpdatePanel()"></button><span id="sb-counts"></span><span id="sb-version"></span></span>
 </div>
 </div>
+<div id="updatepanel"><h3 id="updatetitle">Update available</h3><pre id="updatenotes"></pre>
+<p class="muted" id="updatefile"></p>
+<button class="tbtn" onclick="updateInstallFromPanel()">Download and install</button>
+<button class="tbtn" onclick="document.getElementById('updatepanel').style.display='none'">Later</button>
+<p class="muted" id="updatestatus"></p></div>
+<div id="whatsnew"><h3 id="whatsnewtitle">What's new</h3><pre id="whatsnewnotes"></pre>
+<button class="tbtn" onclick="dismissWhatsNew()">Got it</button></div>
 <div id="ctxmenu"></div>
 <div id="toasts"></div>
 
@@ -1346,9 +1357,13 @@ async function loadMore(){
     '<input id="profileseed" placeholder="seed URL for profile run" size="36"> <button onclick="runProfile()">Run quick profile</button>' +
     '<p>Schedules: ' + (schedules.schedules.map(s => '#' + s.id + ' ' + esc(s.name) + ' ' + esc(s.cron) + ' ' + esc(s.profile)).join('; ') || 'none') + '</p>' +
     '<p>CI export: <a  href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> - <a  href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></p></div>';
+  html += '<div class="tree"><h3>Updates</h3>' +
+    '<p>Opt-in only, never silent. Check reads the release feed; Install downloads the installer, verifies its SHA-256, then launches it.</p>' +
+    '<input id="updatefeed" placeholder="update feed URL (blank = GitHub releases)" size="52"> ' +
+    '<button onclick="updateCheck()">Check for updates</button> ' +
+    '<button onclick="updateInstall()">Download + verify + install</button></div>';
   html += '<div class="tree"><h3>Browser, TLS, upstream</h3>' +
-    '<button onclick="launchBrowser()">Launch isolated browser via Fumbo proxy</button> ' +
-    '<button onclick="updateCheck()">Check for updates (opt-in)</button>' +
+    '<button onclick="launchBrowser()">Launch isolated browser via Fumbo proxy</button>' +
     '<p>TLS versions ' + esc(tls.versions || 'both') + ', ALPN ' + esc((tls.alpn || []).join(',')) +
     ', upstream ' + esc(tls.upstream_proxy || '(none)') + ', client cert ' + esc(tls.client_cert_pem ? 'set' : 'none') + '</p>' +
     '<input id="upstream" placeholder="upstream http://host:port or socks5://host:port" size="44" value="' + esc(tls.upstream_proxy || '') + '"> <button onclick="saveUpstream()">Save upstream</button></div>';
@@ -1414,10 +1429,19 @@ async function launchBrowser(){
   document.getElementById('moreout').textContent = data.error || ('launched ' + data.browser + '\n' + data.note);
 }
 async function updateCheck(){
-  document.getElementById('moreout').textContent = 'checking GitHub releases (opt-in)...';
-  const res = await fetch('/api/update/check', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'});
+  document.getElementById('moreout').textContent = 'checking release feed (opt-in)...';
+  const feed = (document.getElementById('updatefeed') || {}).value || '';
+  const res = await fetch('/api/update/check', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: feed.trim()})});
   const data = await res.json();
-  document.getElementById('moreout').textContent = data.error || ('current ' + data.current + ' latest ' + data.latest + ' update_available=' + data.update_available + ' ' + data.download_url);
+  document.getElementById('moreout').textContent = data.error || ('current ' + data.current + ' latest ' + data.latest + ' update_available=' + data.update_available + (data.installer_name ? ' installer=' + data.installer_name : '') + ' ' + data.download_url);
+}
+async function updateInstall(){
+  if (!confirm('Download the latest Fumbo installer, verify its SHA-256 and launch it?')) return;
+  document.getElementById('moreout').textContent = 'downloading and verifying installer...';
+  const feed = (document.getElementById('updatefeed') || {}).value || '';
+  const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: feed.trim()})});
+  const data = await res.json();
+  document.getElementById('moreout').textContent = data.error || (data.note + ' sha256=' + data.sha256);
 }
 async function saveUpstream(){
   const value = document.getElementById('upstream').value.trim();
@@ -1461,8 +1485,59 @@ document.addEventListener('keydown', e => {
     const pct = Math.min(80, Math.max(20, (e.clientX - rect.left) / rect.width * 100));
     main.style.gridTemplateColumns = pct + '% 6px 1fr'; });
 })();
+let pendingUpdate = null;
+const updateFeedParam = new URLSearchParams(location.search).get('feed') || '';
+async function checkForUpdateQuiet(){
+  try {
+    const res = await fetch('/api/update/check', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: updateFeedParam})});
+    const data = await res.json();
+    if (data && data.update_available) {
+      pendingUpdate = data;
+      const btn = document.getElementById('updatebtn');
+      btn.textContent = 'Update available: ' + data.latest;
+      btn.style.display = 'inline-block';
+    }
+  } catch (e) { /* offline or no release yet: stay quiet */ }
+}
+function showUpdatePanel(){
+  if (!pendingUpdate) return;
+  document.getElementById('updatetitle').textContent = 'Fumbo ' + pendingUpdate.latest + ' is available';
+  document.getElementById('updatenotes').textContent = pendingUpdate.notes || 'See the release page for notes.';
+  document.getElementById('updatefile').textContent = pendingUpdate.installer_name ? ('Installer for this computer: ' + pendingUpdate.installer_name) : '';
+  document.getElementById('updatepanel').style.display = 'block';
+}
+async function updateInstallFromPanel(){
+  const st = document.getElementById('updatestatus');
+  st.textContent = 'Downloading and verifying SHA-256...';
+  const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: updateFeedParam})});
+  const data = await res.json();
+  st.textContent = data.error || (data.note + ' Restart Fumbo to finish; What\'s New will show on first launch.');
+}
+let whatsNewVersion = '';
+async function maybeShowWhatsNew(){
+  try {
+    const data = await (await fetch('/api/whatsnew')).json();
+    whatsNewVersion = data.version;
+    const seen = localStorage.getItem('fumbo_seen_version');
+    const force = new URLSearchParams(location.search).get('whatsnew') === '1';
+    if (force || (seen && seen !== data.version)) {
+      document.getElementById('whatsnewtitle').textContent = "What's new in Fumbo " + data.version;
+      document.getElementById('whatsnewnotes').textContent = data.notes;
+      document.getElementById('whatsnew').style.display = 'block';
+    } else if (!seen) {
+      localStorage.setItem('fumbo_seen_version', data.version);
+    }
+  } catch (e) {}
+}
+function dismissWhatsNew(){
+  if (whatsNewVersion) localStorage.setItem('fumbo_seen_version', whatsNewVersion);
+  document.getElementById('whatsnew').style.display = 'none';
+}
 renderToolstrip();
 load();
+checkForUpdateQuiet();
+maybeShowWhatsNew();
+setInterval(checkForUpdateQuiet, 6 * 60 * 60 * 1000);
 setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 4000);
 </script>
 </body>
