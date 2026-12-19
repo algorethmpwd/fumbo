@@ -10,6 +10,7 @@ use fumbo_core::v06;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -580,11 +581,30 @@ pub fn apply_update_inner(
     Ok(())
 }
 
+/// Unique work dir per update attempt. A fixed temp/fumbo-update
+/// staging dir races with itself: parallel installs (and the parallel
+/// updater tests) delete, rewrite and extract the same archive and
+/// staging files, which is a sharing violation on Windows.
+pub fn unique_update_dir() -> PathBuf {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!("fumbo-update-{}-{nanos}-{n}", std::process::id()))
+}
+
 fn spawn_helper(staging: &Path, payload: &Path, install_dir: &Path) -> Result<()> {
     // Helper is a copy of the NEW fumbo binary under a different name,
     // in temp, so replacing/killing the installed exes cannot lock it.
+    // It lives beside this attempt's staging dir, never at a fixed
+    // path another attempt could replace while it runs.
     let helper_name = exe_name("fumbo-update-helper");
-    let helper = std::env::temp_dir().join("fumbo-update").join(&helper_name);
+    let helper = staging
+        .parent()
+        .map(|p| p.join(&helper_name))
+        .unwrap_or_else(|| std::env::temp_dir().join(&helper_name));
     if let Some(parent) = helper.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -680,9 +700,8 @@ async fn update_install_inner(
             info.installer_name
         ));
     }
-    let dir = std::env::temp_dir().join("fumbo-update");
+    let dir = unique_update_dir();
     let staging = dir.join("staging");
-    let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     let archive = dir.join(&info.installer_name);
     std::fs::write(&archive, &bytes)?;

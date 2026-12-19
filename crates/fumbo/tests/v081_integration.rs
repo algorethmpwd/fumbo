@@ -28,8 +28,10 @@ async fn mock_release(tamper: bool, with_digest: bool) -> String {
     // A real archive holding dummy payload binaries, so the silent
     // updater can extract and stage it exactly like a release.
     let installer: Vec<u8> = {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "fumbo-mock-{}-{tamper}-{with_digest}",
+            "fumbo-mock-{}-{tamper}-{with_digest}-{n}",
             std::process::id()
         ));
         let payload = dir.join("payload");
@@ -141,6 +143,26 @@ async fn update_install_verifies_via_sha256sums_and_refuses_tamper() {
         .await
         .unwrap_err();
     assert!(format!("{err:#}").contains("MISMATCH"), "{err:#}");
+}
+
+#[tokio::test]
+async fn concurrent_update_installs_do_not_share_staging() {
+    // Regression: staging used to be one fixed temp/fumbo-update dir,
+    // so parallel installs deleted/rewrote each other's archive and
+    // staging files - a sharing violation on Windows (CI flake).
+    let base_a = mock_release(false, true).await;
+    let base_b = mock_release(false, false).await;
+    let feed_a = format!("{base_a}/latest.json");
+    let feed_b = format!("{base_b}/latest.json");
+    let (a, b) = tokio::join!(
+        fumbo::gaps::update_install("", &feed_a, false),
+        fumbo::gaps::update_install("", &feed_b, false),
+    );
+    let a = a.unwrap();
+    let b = b.unwrap();
+    assert_ne!(a.saved_to, b.saved_to, "installs shared a staging dir");
+    assert!(std::path::Path::new(&a.saved_to).is_file());
+    assert!(std::path::Path::new(&b.saved_to).is_file());
 }
 
 #[test]
