@@ -3,185 +3,259 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Fumbo</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%237fd4ff'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23ff8c42' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23ff8c42' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23d6d6d6'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23e07b2a' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23e07b2a' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  body { background:#101418; color:#d7dee8; font-family:ui-monospace,Menlo,Consolas,monospace; margin:0; }
-  header { background:#161c24; padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:18px; margin:0; color:#7fd4ff; }
-  button { background:#1f6feb; color:#fff; border:0; padding:6px 12px; border-radius:6px; cursor:pointer; font-family:inherit; }
-  button.off { background:#39424f; }
-  button.tab { background:#232b36; }
-  button.tab.active { background:#1f6feb; }
-  input, select { background:#0d1117; color:#d7dee8; border:1px solid #39424f; padding:6px; border-radius:6px; font-family:inherit; }
-  main { display:grid; grid-template-columns:1fr 1fr; gap:0; height:calc(100vh - 104px); }
-  #list { overflow:auto; border-right:1px solid #2a333f; }
-  table { width:100%; border-collapse:collapse; font-size:12px; }
-  td, th { padding:5px 8px; text-align:left; border-bottom:1px solid #1e262f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
-  tr.row { cursor:pointer; }
-  tr.row:hover { background:#1a222d; }
-  #detail { overflow:auto; padding:12px; }
-  pre { background:#0d1117; padding:10px; border-radius:8px; overflow:auto; white-space:pre-wrap; word-break:break-all; font-size:12px; }
-  .tag { color:#7fd4ff; }
-  #interceptbar { background:#3a2b12; padding:8px 16px; display:none; }
-  #tabs { background:#12181f; padding:8px 16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .sev-critical { color:#ff5c5c; font-weight:bold; }
-  .sev-high { color:#ff8c42; font-weight:bold; }
-  .sev-medium { color:#ffd166; }
-  .sev-low { color:#8ecae6; }
-  .sev-info { color:#9aa7b4; }
-  .tree { font-size:12px; line-height:1.7; padding:10px; }
-  .tree .host { color:#7fd4ff; font-weight:bold; }
-  .tree .oos { color:#ff8c42; }
-  .tree ul { list-style:none; margin:0; padding-left:18px; border-left:1px solid #2a333f; }
-  .params { color:#9aa7b4; }
-  .empty { padding:18px; color:#9aa7b4; line-height:1.6; }
-  .loading { padding:18px; color:#7fd4ff; }
-  button:disabled { opacity:.55; cursor:wait; }
-  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid #7fd4ff; outline-offset:2px; }
-  header img.logo { width:26px; height:26px; border-radius:6px; }
-  textarea { background:#0d1117; color:#d7dee8; border:1px solid #39424f; padding:8px; border-radius:6px; font-family:inherit; width:96%; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; padding:14px; }
-  .card { background:#161c24; border:1px solid #2a333f; border-radius:10px; padding:14px; cursor:pointer; }
-  .card:hover { border-color:#1f6feb; }
-  .card h3 { margin:0 0 6px 0; color:#7fd4ff; font-size:15px; }
-  .card p { margin:0; color:#9aa7b4; font-size:12px; line-height:1.5; }
-  .card .count { font-size:22px; color:#d7dee8; font-weight:bold; }
-  .split { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  @media (max-width:900px){ .split{grid-template-columns:1fr;} main{grid-template-columns:1fr;} }
-  .pane h4 { margin:8px 0 4px 0; color:#7fd4ff; }
-  .tool { padding:12px; line-height:1.6; }
-  .tool label { color:#9aa7b4; font-size:12px; }
-  #tabs2 { background:#0e1319; padding:6px 16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .kbd { background:#232b36; border:1px solid #39424f; border-radius:4px; padding:0 5px; }
+  :root{
+    --bg:#191a1b; --panel:#1f2022; --panel2:#242628; --panel3:#2b2d2f;
+    --border:#34373a; --border2:#2a2c2e; --text:#d6d6d6; --muted:#9c9c9c; --faint:#767676;
+    --accent:#e07b2a; --accent-dim:#8a4d1c; --sel:#35322c; --hover:#282a2c; --zebra:#1c1d1f;
+    --code:#151617; --ok:#7fae6e; --warn:#d8a13a; --bad:#d66a5e; --info:#8aa3b8;
+    --rowpad:3px; --fs:12.5px;
+  }
+  html[data-theme="light"]{
+    --bg:#e8e8e6; --panel:#f2f2f0; --panel2:#e9e9e7; --panel3:#dededb;
+    --border:#c4c4c0; --border2:#d2d2ce; --text:#262626; --muted:#5c5c5c; --faint:#8a8a8a;
+    --accent:#c2610f; --accent-dim:#e0a468; --sel:#f0e2d2; --hover:#e2e2de; --zebra:#ececea;
+    --code:#fbfbfa; --ok:#4a7a3c; --warn:#9a6d14; --bad:#b03a2e; --info:#47657e;
+  }
+  body[data-density="comfortable"]{ --rowpad:6px; --fs:13.5px; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);margin:0;font:var(--fs)/1.45 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+  button{background:var(--panel3);color:var(--text);border:1px solid var(--border);padding:3px 10px;border-radius:4px;cursor:pointer;font:inherit;font-size:12px;min-height:24px}
+  button:hover{background:var(--hover);border-color:var(--faint)}
+  button.primary{background:#a85a18;border-color:#a85a18;color:#fff}
+  button.primary:hover{background:#bc651c}
+  button.off{color:var(--muted)}
+  button:disabled{opacity:.5;cursor:wait}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+  input,select,textarea{background:var(--code);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 7px;font:inherit;font-size:12px;min-height:24px}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+  textarea{font-family:ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;font-size:12px;line-height:1.5;width:100%}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-thumb{background:var(--panel3);border:3px solid var(--bg);border-radius:6px}
+  ::-webkit-scrollbar-track{background:transparent}
 
-  /* Desktop app shell */
-  * { box-sizing:border-box; }
-  body { background:#0b0f14; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; font-size:13px; }
-  #app { display:flex; height:100vh; overflow:hidden; }
-  #sidebar { width:228px; min-width:228px; background:linear-gradient(180deg,#11161e,#0d1219); border-right:1px solid #1f2937; display:flex; flex-direction:column; overflow-y:auto; }
-  #brand { display:flex; align-items:center; gap:10px; padding:16px 16px 12px; }
-  #brand img { width:34px; height:34px; border-radius:9px; }
-  #brand .name { font-size:19px; font-weight:700; color:#e6edf3; letter-spacing:.2px; }
-  #brand .sub { font-size:10px; color:#7d8590; text-transform:uppercase; letter-spacing:1.2px; }
-  .navgroup { padding:10px 14px 4px; font-size:10px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; color:#5b6b7f; }
-  #tabs, #tabs2 { background:transparent; padding:2px 10px; display:flex; flex-direction:column; gap:2px; align-items:stretch; }
-  button.tab { display:flex; align-items:center; gap:10px; text-align:left; background:transparent; color:#aebac7; padding:8px 10px; border-radius:8px; font-size:13px; width:100%; }
-  button.tab:hover { background:#182130; color:#e6edf3; }
-  button.tab.active { background:linear-gradient(90deg,#1f6feb,#1858c4); color:#fff; box-shadow:0 2px 10px rgba(31,111,235,.35); }
-  button.tab .ico { width:18px; text-align:center; font-size:14px; opacity:.9; }
-  button.tab .badge { margin-left:auto; font-size:11px; color:#7fd4ff; }
-  button.tab.active .badge { color:#dbeafe; }
-  #sidebar .sidefoot { margin-top:auto; padding:12px 14px; color:#5b6b7f; font-size:11px; line-height:1.6; border-top:1px solid #1a2330; }
-  #sidebar input, #sidebar select { width:100%; margin:4px 0; }
-  #content { flex:1; display:flex; flex-direction:column; min-width:0; }
-  header { background:#10161f; border-bottom:1px solid #1f2937; padding:10px 16px; }
-  header h1 { display:none; }
-  header img.logo { display:none; }
-  #scope { color:#8ecae6; font-size:12px; background:#13202f; border:1px solid #1e3a52; padding:5px 10px; border-radius:20px; }
-  #statusline { color:#9aa7b4; font-size:12px; }
-  button { background:#1f6feb; padding:7px 14px; border-radius:8px; font-size:13px; }
-  button:hover { background:#2b7bff; }
-  button.off { background:#232d3b; color:#c9d4e0; }
-  button.off:hover { background:#2b3748; }
-  main { flex:1; display:grid; grid-template-columns:1fr 6px 1fr; height:auto; min-height:0; background:#0b0f14; }
-  #resizer { cursor:col-resize; background:#141b25; border-left:1px solid #1a2330; border-right:1px solid #1a2330; }
-  #resizer:hover { background:#1f6feb; }
-  #list { border-right:none; background:#0d1219; }
-  #detail { background:#0b0f14; padding:16px; }
-  #detail h3, .tool h3 { color:#e6edf3; font-size:16px; margin:4px 0 8px; }
-  table { font-size:12.5px; }
-  th { position:sticky; top:0; background:#131a24; color:#7d8590; text-transform:uppercase; font-size:10.5px; letter-spacing:.8px; padding:8px; z-index:1; }
-  td { padding:7px 8px; border-bottom:1px solid #151d28; color:#c9d4e0; max-width:300px; }
-  tr.row:hover { background:#16202e; }
-  tr.row.selected { background:#173a63; }
-  tr.row.selected td { color:#fff; }
-  pre, textarea { font-family:ui-monospace,"Cascadia Code",Menlo,Consolas,monospace; font-size:12.5px; line-height:1.55; }
-  pre { background:#0a0e13; border:1px solid #1a2330; border-radius:10px; padding:12px; }
-  textarea { background:#0a0e13; border:1px solid #263242; border-radius:10px; padding:12px; }
-  textarea:focus, input:focus, select:focus { border-color:#1f6feb; outline:none; box-shadow:0 0 0 3px rgba(31,111,235,.25); }
-  .cards { grid-template-columns:repeat(auto-fill,minmax(225px,1fr)); gap:14px; padding:18px; }
-  .card { background:linear-gradient(160deg,#141c28,#10161f); border:1px solid #22304a; border-radius:14px; padding:16px; transition:border-color .15s, transform .15s; }
-  .card:hover { border-color:#1f6feb; transform:translateY(-2px); }
-  .card h3 { font-size:15px; }
-  .card .count { font-size:26px; color:#7fd4ff; }
-  .chip { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
-  .chip-critical { background:#4a1414; color:#ff7b72; }
-  .chip-high { background:#4a2a10; color:#ffa657; }
-  .chip-medium { background:#4a3d10; color:#e3b341; }
-  .chip-low { background:#12314a; color:#79c0ff; }
-  .chip-info { background:#21262d; color:#9aa7b4; }
-  .http-method { color:#7ee787; font-weight:700; }
-  .http-status { color:#ffa657; font-weight:700; }
-  .http-head { color:#79c0ff; }
-  .http-path { color:#e6edf3; font-weight:600; }
-  .empty { padding:28px; text-align:center; color:#7d8590; font-size:13px; }
-  .tool { padding:16px; }
-  .pane h4 { text-transform:uppercase; font-size:11px; letter-spacing:1px; }
-  ::-webkit-scrollbar { width:10px; height:10px; }
-  ::-webkit-scrollbar-thumb { background:#263242; border-radius:6px; }
-  ::-webkit-scrollbar-track { background:transparent; }
-  @media (max-width:1100px){ #sidebar{width:190px;min-width:190px;} }
-  @media (max-width:820px){ #sidebar{width:62px;min-width:62px;} #brand .name,#brand .sub,.navgroup,button.tab .lbl,#sidebar .sidefoot{display:none;} button.tab{justify-content:center;} }
+  #app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  /* menu bar */
+  #menubar{display:flex;align-items:center;gap:2px;background:var(--panel);border-bottom:1px solid var(--border2);padding:0 8px;height:30px;flex:none;position:relative;z-index:40}
+  #menubar .brand{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px;margin-right:10px}
+  #menubar .brand svg{display:block}
+  .menu{position:relative}
+  .menu>button{background:none;border:0;min-height:24px;padding:2px 9px;color:var(--text);border-radius:3px}
+  .menu>button:hover,.menu.open>button{background:var(--panel3)}
+  .dropdown{display:none;position:absolute;top:26px;left:0;min-width:210px;background:var(--panel2);border:1px solid var(--border);border-radius:4px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .menu.open .dropdown{display:block}
+  .dropdown button{display:flex;width:100%;background:none;border:0;text-align:left;padding:4px 8px;border-radius:3px;align-items:center;gap:8px}
+  .dropdown button:hover{background:var(--hover)}
+  .dropdown .hint{margin-left:auto;color:var(--faint);font-size:11px}
+  .dropdown hr{border:0;border-top:1px solid var(--border2);margin:4px 2px}
+  #menubar .right{margin-left:auto;color:var(--faint);font-size:11.5px;display:flex;gap:14px;align-items:center}
+  /* toolbar */
+  #toolbar{display:flex;align-items:center;gap:6px;background:var(--panel);border-bottom:1px solid var(--border);padding:5px 10px;flex:none;flex-wrap:wrap}
+  #toolbar .sep{width:1px;height:20px;background:var(--border);margin:0 3px}
+  #toolbar label{color:var(--muted);font-size:11.5px}
+  #scope{color:var(--muted);font-size:12px;white-space:nowrap}
+  #scope b{color:var(--text);font-weight:600}
+  #statusline{color:var(--muted);font-size:12px;margin-left:auto}
+  .tbtn{display:inline-flex;align-items:center;gap:6px}
+  .tbtn svg{flex:none}
+  #intercept.on{border-color:var(--accent);color:var(--accent)}
+  /* work area */
+  #work{flex:1;display:flex;min-height:0}
+  #sidebar{width:198px;min-width:198px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;padding:6px 0}
+  .navgroup{padding:9px 12px 3px;font-size:10.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
+  #tabs,#tabs2{display:flex;flex-direction:column}
+  button.tab{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-left:2px solid transparent;border-radius:0;text-align:left;color:var(--muted);padding:4px 12px 4px 10px;min-height:26px;font-size:12.5px}
+  button.tab:hover{background:var(--hover);color:var(--text)}
+  button.tab.active{background:var(--sel);color:var(--text);border-left-color:var(--accent)}
+  button.tab svg{flex:none;opacity:.85}
+  button.tab .badge{margin-left:auto;color:var(--faint);font-size:11px}
+  button.tab.active .badge{color:var(--accent)}
+  #sidebar .sidefoot{margin-top:auto;padding:8px 12px;border-top:1px solid var(--border2);color:var(--faint);font-size:11px;line-height:1.7}
+  .kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:3px;padding:0 4px;font-size:10.5px;color:var(--muted);background:var(--panel2)}
+  #content{flex:1;display:flex;flex-direction:column;min-width:0}
+  /* open-tool tab strip */
+  #toolstrip{display:flex;align-items:flex-end;gap:1px;background:var(--panel2);border-bottom:1px solid var(--border);padding:4px 8px 0;flex:none;overflow-x:auto}
+  .opentab{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--border2);border-bottom:0;border-radius:4px 4px 0 0;color:var(--muted);padding:4px 8px 4px 11px;font-size:12px;cursor:pointer;white-space:nowrap}
+  .opentab.active{background:var(--bg);color:var(--text);box-shadow:inset 0 2px 0 var(--accent)}
+  .opentab .x{color:var(--faint);border:0;background:none;padding:0 2px;min-height:0;font-size:13px;line-height:1}
+  .opentab .x:hover{color:var(--text)}
+  #interceptbar{background:#3a2c14;color:#e8c88a;padding:5px 12px;display:none;font-size:12px;border-bottom:1px solid var(--border)}
+  html[data-theme="light"] #interceptbar{background:#f5e8cd;color:#6b4d10}
+  main{flex:1;display:grid;grid-template-columns:1fr 5px 1fr;min-height:0}
+  #list{overflow:auto;background:var(--bg);min-width:0}
+  #detail{overflow:auto;background:var(--bg);padding:10px 14px;min-width:0}
+  #resizer{cursor:col-resize;background:var(--panel2);border-left:1px solid var(--border2);border-right:1px solid var(--border2)}
+  #resizer:hover{background:var(--accent-dim)}
+  /* status bar */
+  #statusbar{display:flex;align-items:center;gap:16px;background:var(--panel);border-top:1px solid var(--border);padding:0 12px;height:25px;flex:none;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+  #statusbar .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
+  #statusbar .dot.off{background:var(--faint)}
+  #statusbar .right{margin-left:auto;display:flex;gap:16px}
+  /* tables */
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);z-index:1;white-space:nowrap;cursor:pointer;user-select:none}
+  th:hover{color:var(--text)}
+  th .arr{color:var(--accent);font-size:10px}
+  td{padding:var(--rowpad) 8px;border-bottom:1px solid var(--border2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px;color:var(--text)}
+  tbody tr:nth-child(even){background:var(--zebra)}
+  tr.row{cursor:pointer}
+  tr.row:hover{background:var(--hover)}
+  tr.row.selected{background:var(--sel);box-shadow:inset 2px 0 0 var(--accent)}
+  .histtable td:nth-child(4){max-width:200px}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  /* sections / overview */
+  .section{border-bottom:1px solid var(--border2);padding:10px 14px 12px}
+  .section>h2,.tool>h3,#detail>h3{font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin:2px 0 8px}
+  #detail h3{font-size:13px;text-transform:none;letter-spacing:0;color:var(--text)}
+  .tool{padding:10px 14px}
+  .tool h4,.pane h4{font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin:12px 0 5px}
+  .tool label{color:var(--muted);font-size:11.5px}
+  .tool p,#detail p{color:var(--muted);margin:5px 0;max-width:76ch}
+  .kv{display:grid;grid-template-columns:150px 1fr;row-gap:3px;font-size:12.5px}
+  .kv dt{color:var(--faint)} .kv dd{margin:0}
+  .sevbar{display:flex;align-items:center;gap:8px;font-size:12px;padding:2px 0}
+  .sevbar .name{width:64px;color:var(--muted)}
+  .sevbar .track{flex:1;height:9px;background:var(--panel2);border:1px solid var(--border2)}
+  .sevbar .fill{height:100%}
+  .sevbar .n{width:34px;text-align:right;font-variant-numeric:tabular-nums}
+  .actions{list-style:none;margin:0;padding:0}
+  .actions li{padding:3px 0;border-bottom:1px solid var(--border2)}
+  .actions a{color:var(--text)} .actions a:hover{color:var(--accent);text-decoration:none}
+  .actions .desc{color:var(--faint);font-size:11.5px;margin-left:8px}
+  /* code panes with line numbers */
+  pre:empty{display:none}
+  pre{background:var(--code);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.5 ui-monospace,"Cascadia Code",Menlo,Consolas,monospace}
+  .code{background:var(--code);border:1px solid var(--border2);border-radius:4px;overflow:auto;font:12px/1.55 ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;padding:6px 0}
+  .code .ln{display:flex;min-height:1.55em}
+  .code .ln:hover{background:var(--hover)}
+  .code .no{flex:none;width:42px;text-align:right;padding-right:10px;color:var(--faint);user-select:none;border-right:1px solid var(--border2);margin-right:10px}
+  .code .tx{white-space:pre-wrap;word-break:break-all;padding-right:10px}
+  .editor{display:flex;border:1px solid var(--border);border-radius:4px;background:var(--code);overflow:hidden}
+  .editor .gutter{flex:none;width:42px;text-align:right;padding:6px 10px 6px 0;color:var(--faint);border-right:1px solid var(--border2);font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;overflow:hidden;user-select:none}
+  .editor textarea{border:0;border-radius:0;background:transparent;resize:vertical;line-height:1.55;padding:6px 10px}
+  .http-method{color:var(--ok);font-weight:600}
+  .http-status{color:var(--warn);font-weight:600}
+  .http-head{color:var(--info)}
+  .tag{color:var(--accent)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:1050px){.split{grid-template-columns:1fr}}
+  /* severity: plain text with marker, no pills */
+  .sev{font-size:11.5px;font-weight:600}
+  .sev::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:currentColor}
+  .sev-critical{color:#e05a4e}.sev-high{color:#e07b2a}.sev-medium{color:#d8a13a}.sev-low{color:#8aa3b8}.sev-info{color:var(--faint)}
+  .chip{font-size:11.5px;font-weight:600}
+  .chip::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;background:currentColor}
+  .chip-critical{color:#e05a4e}.chip-high{color:#e07b2a}.chip-medium{color:#d8a13a}.chip-low{color:#8aa3b8}.chip-info{color:var(--faint)}
+  .tree{font-size:12.5px;line-height:1.65;padding:8px 14px}
+  .tree .host{font-weight:600}
+  .tree .oos{color:var(--warn)}
+  .tree ul{list-style:none;margin:0;padding-left:16px;border-left:1px solid var(--border2)}
+  .params{color:var(--faint)}
+  .empty{padding:14px;color:var(--faint);font-size:12.5px}
+  .loading{padding:14px;color:var(--muted)}
+  /* repeater sub-tabs */
+  .subtabs{display:flex;gap:1px;border-bottom:1px solid var(--border);margin:0 0 10px;align-items:flex-end}
+  .subtab{background:var(--panel2);border:1px solid var(--border2);border-bottom:0;border-radius:4px 4px 0 0;color:var(--muted);padding:4px 10px;cursor:pointer;font-size:12px;display:inline-flex;gap:7px;align-items:center}
+  .subtab.active{background:var(--bg);color:var(--text);box-shadow:inset 0 2px 0 var(--accent)}
+  .subtab .x{color:var(--faint);background:none;border:0;padding:0;min-height:0}
+  /* context menu + toasts */
+  #ctxmenu{display:none;position:fixed;z-index:100;min-width:190px;background:var(--panel2);border:1px solid var(--border);border-radius:4px;padding:4px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+  #ctxmenu button{display:block;width:100%;background:none;border:0;text-align:left;padding:5px 9px;border-radius:3px}
+  #ctxmenu button:hover{background:var(--hover)}
+  #ctxmenu hr{border:0;border-top:1px solid var(--border2);margin:4px 2px}
+  #toasts{position:fixed;right:14px;bottom:38px;z-index:110;display:flex;flex-direction:column;gap:6px}
+  .toast{background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:4px;padding:8px 12px;font-size:12.5px;max-width:360px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .toast.err{border-left-color:var(--bad)}
+  @media (max-width:900px){#sidebar{width:52px;min-width:52px}button.tab .lbl,button.tab .badge,.navgroup,#sidebar .sidefoot{display:none}button.tab{justify-content:center;padding:6px 0}}
 </style>
 </head>
 <body>
 <div id="app">
-<nav id="sidebar">
-  <div id="brand"><svg width="34" height="34" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#16202e"/><text x="13" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#7fd4ff">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#ff8c42" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#ff8c42" stroke-width="5" stroke-linecap="round"/></svg><div><div class="name">Fumbo</div><div class="sub">Solve the mystery</div></div></div>
-<div id="tabs"><div class="navgroup">Tools</div>
-  <button class="tab" data-tab="dashboard"><span class="ico">▦</span><span class="lbl">Dashboard</span></button>
-  <button class="tab" data-tab="history"><span class="ico">◎</span><span class="lbl">Proxy / History</span></button>
-  <button class="tab" data-tab="sitemap"><span class="ico">⌖</span><span class="lbl">Target / Site map</span></button>
-  <button class="tab" data-tab="repeater"><span class="ico">↻</span><span class="lbl">Repeater</span></button>
-  <button class="tab" data-tab="intruder"><span class="ico">⚔</span><span class="lbl">Intruder</span></button>
-  <button class="tab" data-tab="issues"><span class="ico">◉</span><span class="lbl">Scanner / Issues</span><span class="badge" id="issuecount"></span></button>
-  <button class="tab" data-tab="collaborator"><span class="ico">☎</span><span class="lbl">Collaborator</span><span class="badge" id="oastcount"></span></button>
-  <button class="tab" data-tab="decoder"><span class="ico">{}</span><span class="lbl">Decoder</span></button>
-  <button class="tab" data-tab="comparer"><span class="ico">≠</span><span class="lbl">Comparer</span></button>
-  <button class="tab" data-tab="sequencer"><span class="ico">⚄</span><span class="lbl">Sequencer</span></button>
-  <button class="tab" data-tab="organizer"><span class="ico">▤</span><span class="lbl">Organizer</span></button>
-  <button class="tab" data-tab="hunt"><span class="ico">⌁</span><span class="lbl">Hunt</span><span class="badge" id="huntcount"></span></button>
-  <button class="tab" data-tab="labs"><span class="ico">⚗</span><span class="lbl">Labs</span></button>
-  <button class="tab" data-tab="graph"><span class="ico">⬡</span><span class="lbl">Graph</span></button>
-  <button class="tab" data-tab="phone"><span class="ico">▣</span><span class="lbl">Phone</span></button>
-  <button class="tab" data-tab="more"><span class="ico">⚙</span><span class="lbl">Settings / More</span></button>
+<div id="menubar">
+  <span class="brand"><svg width="20" height="20" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#242628"/><text x="12" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#d6d6d6">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#e07b2a" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#e07b2a" stroke-width="5" stroke-linecap="round"/></svg>Fumbo</span>
+  <div class="menu"><button data-menu>Project</button><div class="dropdown">
+    <button onclick="gotoTab('dashboard')">Project overview<span class="hint">1</span></button>
+    <button onclick="gotoTab('report')">Export report</button>
+    <button onclick="gotoTab('more')">Export project (team merge)</button>
+    <hr><button onclick="load()">Reload project data<span class="hint">F5</span></button>
+  </div></div>
+  <div class="menu"><button data-menu>Proxy</button><div class="dropdown">
+    <button onclick="gotoTab('history')">HTTP history</button>
+    <button onclick="gotoTab('intercept')">Intercept</button>
+    <button onclick="document.getElementById('intercept').click()">Toggle intercept</button>
+    <hr><a href="/ca.pem"><button>Download CA certificate</button></a>
+    <button onclick="gotoTab('phone')">Phone setup (QR)</button>
+  </div></div>
+  <div class="menu"><button data-menu>Tools</button><div class="dropdown">
+    <button onclick="gotoTab('repeater')">Repeater<span class="hint">Ctrl+R</span></button>
+    <button onclick="gotoTab('intruder')">Intruder</button>
+    <button onclick="gotoTab('collaborator')">Collaborator</button>
+    <button onclick="gotoTab('decoder')">Decoder</button>
+    <button onclick="gotoTab('comparer')">Comparer</button>
+    <button onclick="gotoTab('sequencer')">Sequencer</button>
+    <hr><button onclick="gotoTab('hunt')">Agent hunt</button>
+    <button onclick="gotoTab('labs')">Labs</button>
+  </div></div>
+  <div class="menu"><button data-menu>View</button><div class="dropdown">
+    <button onclick="setTheme(document.documentElement.dataset.theme==='light'?'dark':'light')">Toggle light / dark theme</button>
+    <button onclick="setDensity(document.body.dataset.density==='comfortable'?'compact':'comfortable')">Toggle density</button>
+    <hr><button onclick="gotoTab('search')">Search<span class="hint">/</span></button>
+    <button onclick="gotoTab('logger')">Logger</button>
+    <button onclick="gotoTab('graph')">Attack graph</button>
+  </div></div>
+  <div class="menu"><button data-menu>Help</button><div class="dropdown">
+    <button onclick="toast('Ctrl+R Repeater - Ctrl+Enter Send - / Search - 1-9 tools - right-click a history row for actions')">Keyboard shortcuts</button>
+    <button onclick="gotoTab('more')">Academy lessons</button>
+    <button onclick="toast('Fumbo: free intercepting proxy and scanner. Scope is enforced before any socket opens.')">About Fumbo</button>
+  </div></div>
+  <span class="right"><span id="menu-scope"></span><span id="menu-version"></span></span>
 </div>
-<div class="navgroup">More tools</div><div id="tabs2">
-  <button class="tab" data-tab="intercept"><span class="ico">✋</span><span class="lbl">Intercept</span><span class="badge" id="pendingcount"></span></button>
-  <button class="tab" data-tab="api"><span class="ico">{ }</span><span class="lbl">API import</span></button>
-  <button class="tab" data-tab="report"><span class="ico">▧</span><span class="lbl">Report</span></button>
-  <button class="tab" data-tab="logger"><span class="ico">≡</span><span class="lbl">Logger</span></button>
-  <button class="tab" data-tab="search"><span class="ico">⌕</span><span class="lbl">Search</span></button>
-  <input id="search" placeholder="search history">
-  <select id="severity">
+<div id="toolbar">
+  <span id="scope"></span><span class="sep"></span>
+  <input id="seed" placeholder="seed URL or host" size="30" spellcheck="false">
+  <button id="crawl" class="primary tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>Crawl + passive</button>
+  <button id="scanactive" class="tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg>Active scan</button>
+  <span class="sep"></span>
+  <button id="intercept" class="off tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a1.8 1.8 0 0 1 3.6 0v5V4.5a1.8 1.8 0 0 1 3.6 0V11V6a1.8 1.8 0 0 1 3.6 0v7c0 4-2.6 8-6.6 8S6 17.5 4.6 13.6L3 9.4c-.4-1.2 1.2-2.2 2.2-1.4L8 10"/></svg>Intercept: off</button>
+  <a href="/ca.pem"><button class="tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h9L20 7.5v14H6z"/><path d="M14.5 2.5v5.5H20M9 13h7M9 17h7"/></svg>CA cert</button></a>
+  <span class="sep"></span>
+  <input id="search" placeholder="filter history" size="18" spellcheck="false">
+  <select id="severity" title="Issue severity filter">
     <option value="">all severities</option>
     <option>critical</option><option>high</option><option>medium</option>
     <option>low</option><option>info</option>
   </select>
-  <button id="refresh">Refresh</button>
+  <button id="refresh" class="tbtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg>Refresh</button>
+  <span id="statusline" role="status" aria-live="polite"></span>
 </div>
-
-  <div class="sidefoot">Shortcuts: Ctrl+R Repeater, Ctrl+Enter Send, / Search, 1-9 tabs<br>Free. Full speed. Beat Burp.</div>
+<div id="work">
+<nav id="sidebar">
+<div class="navgroup">Tools</div><div id="tabs"><button class="tab" data-tab="dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span class="lbl">Dashboard</span></button><button class="tab" data-tab="history"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Proxy / History</span></button><button class="tab" data-tab="sitemap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/></svg><span class="lbl">Target / Site map</span></button><button class="tab" data-tab="repeater"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg><span class="lbl">Repeater</span></button><button class="tab" data-tab="intruder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="lbl">Intruder</span></button><button class="tab" data-tab="issues"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg><span class="lbl">Scanner / Issues</span><span class="badge" id="issuecount"></span></button><button class="tab" data-tab="collaborator"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/></svg><span class="lbl">Collaborator</span><span class="badge" id="oastcount"></span></button><button class="tab" data-tab="decoder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-2.5 0-3 1.5-3 4v2c0 1-.5 2-2 2 1.5 0 2 1 2 2v2c0 2.5.5 4 3 4M16 4c2.5 0 3 1.5 3 4v2c0 1 .5 2 2 2-1.5 0-2 1-2 2v2c0 2.5-.5 4-3 4"/></svg><span class="lbl">Decoder</span></button><button class="tab" data-tab="comparer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="16"/><rect x="13" y="4" width="8" height="16"/><path d="M6 9h2M6 13h2M16 9h2M16 15h2"/></svg><span class="lbl">Comparer</span></button><button class="tab" data-tab="sequencer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19V10M10 19V5M15 19v-8M20 19V7"/></svg><span class="lbl">Sequencer</span></button><button class="tab" data-tab="organizer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Organizer</span></button><button class="tab" data-tab="hunt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5 21 21M11 8v3l2 2"/></svg><span class="lbl">Hunt</span><span class="badge" id="huntcount"></span></button></div><div class="navgroup">More tools</div><div id="tabs2"><button class="tab" data-tab="labs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4M11 3v6l-5.5 9A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L13 9V3"/><path d="M8 15h8"/></svg><span class="lbl">Labs</span></button><button class="tab" data-tab="graph"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="8" r="2.5"/><circle cx="9" cy="19" r="2.5"/><path d="M7.3 7.2 16.6 7.8M6.2 8.3l1.8 8.2M17.2 10.2l-5.6 6.4"/></svg><span class="lbl">Graph</span></button><button class="tab" data-tab="phone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><span class="lbl">Phone</span></button><button class="tab" data-tab="intercept"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V6a1.8 1.8 0 0 1 3.6 0v5V4.5a1.8 1.8 0 0 1 3.6 0V11V6a1.8 1.8 0 0 1 3.6 0v7c0 4-2.6 8-6.6 8S6 17.5 4.6 13.6L3 9.4c-.4-1.2 1.2-2.2 2.2-1.4L8 10"/></svg><span class="lbl">Intercept</span><span class="badge" id="pendingcount"></span></button><button class="tab" data-tab="api"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg><span class="lbl">API import</span></button><button class="tab" data-tab="report"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h9L20 7.5v14H6z"/><path d="M14.5 2.5v5.5H20M9 13h7M9 17h7"/></svg><span class="lbl">Report</span></button><button class="tab" data-tab="logger"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M5 9h14M5 14h9M5 19h12"/></svg><span class="lbl">Logger</span></button><button class="tab" data-tab="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span class="lbl">Search</span></button><button class="tab" data-tab="more"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg><span class="lbl">Settings / More</span></button></div>
+  <div class="sidefoot"><span class="kbd">Ctrl+R</span> Repeater<br><span class="kbd">Ctrl+Enter</span> Send<br><span class="kbd">/</span> Search <span class="kbd">1-9</span> tools</div>
 </nav>
 <div id="content">
-<header>
-  <img class="logo" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%237fd4ff'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23ff8c42' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23ff8c42' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"><h1>Fumbo</h1>
-  <span id="scope"></span>
-  <input id="seed" placeholder="crawl seed URL https://target/" size="34">
-  <button id="crawl">Crawl + passive</button>
-  <button id="scanactive">Active scan (budget 100)</button>
-  <button id="intercept" class="off">Intercept: off</button>
-  <a href="/ca.pem" style="color:#7fd4ff">CA cert</a>
-  <span id="statusline" role="status" aria-live="polite"></span>
-</header>
+<div id="toolstrip"></div>
 <div id="interceptbar"></div>
 <main>
   <div id="list"></div>
   <div id="resizer" title="Drag to resize panes"></div>
-  <div id="detail"><p>Select an item. Fumbo solves web app mysteries: intercept, crawl, scan, replay, fuzz, and let your own AI help find bugs.</p></div>
+  <div id="detail"><div class="empty">Nothing selected.</div></div>
 </main>
 </div>
 </div>
+<div id="statusbar">
+  <span id="sb-proxy"><span class="dot"></span>Proxy 127.0.0.1:8080</span>
+  <span id="sb-scope">Scope: -</span>
+  <span id="sb-intercept">Intercept off</span>
+  <span class="right"><span id="sb-counts"></span><span id="sb-version"></span></span>
+</div>
+</div>
+<div id="ctxmenu"></div>
+<div id="toasts"></div>
+
 <script>
 const list = document.getElementById('list');
 const detail = document.getElementById('detail');
@@ -190,10 +264,120 @@ let tab = location.hash.slice(1);
 if (tab === 'oast') tab = 'collaborator';
 if (!ALL_TABS.includes(tab)) tab = 'dashboard';
 function gotoTab(name){ tab = name; location.hash = name;
+  if (!openTools.includes(name)) openTools.push(name);
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === name ? ' active' : ''));
+  renderToolstrip();
   load(); }
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
+
+/* --- shell: theme, density, menus, toasts, open-tool strip --- */
+function setTheme(t){ document.documentElement.dataset.theme = t; try{localStorage.setItem('fumbo-theme',t);}catch(e){} }
+function setDensity(d){ document.body.dataset.density = d; try{localStorage.setItem('fumbo-density',d);}catch(e){} }
+try{ setTheme(localStorage.getItem('fumbo-theme') || 'dark'); setDensity(localStorage.getItem('fumbo-density') || 'compact'); }catch(e){}
+function toast(msg, err){
+  const box = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = 'toast' + (err ? ' err' : '');
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+document.querySelectorAll('.menu > button[data-menu]').forEach(b => b.onclick = e => {
+  const m = b.parentElement, was = m.classList.contains('open');
+  document.querySelectorAll('.menu.open').forEach(x => x.classList.remove('open'));
+  if (!was) m.classList.add('open');
+  e.stopPropagation();
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.menu')) document.querySelectorAll('.menu.open').forEach(x => x.classList.remove('open'));
+  if (!e.target.closest('#ctxmenu')) hideCtx();
+});
+const TAB_LABELS = {dashboard:'Dashboard',history:'Proxy / History',sitemap:'Target / Site map',repeater:'Repeater',intruder:'Intruder',issues:'Scanner / Issues',collaborator:'Collaborator',decoder:'Decoder',comparer:'Comparer',sequencer:'Sequencer',organizer:'Organizer',hunt:'Hunt',labs:'Labs',graph:'Graph',phone:'Phone',more:'Settings / More',intercept:'Intercept',api:'API import',report:'Report',logger:'Logger',search:'Search'};
+let openTools = ['dashboard'];
+function renderToolstrip(){
+  const strip = document.getElementById('toolstrip');
+  strip.innerHTML = openTools.map(t =>
+    `<span class="opentab ${t === tab ? 'active' : ''}" data-open="${t}">${TAB_LABELS[t] || t}` +
+    (t === 'dashboard' ? '' : `<button class="x" data-close="${t}" title="Close tab">x</button>`) + '</span>').join('');
+  strip.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
+    if (e.target.dataset.close) return;
+    gotoTab(el.dataset.open);
+  });
+  strip.querySelectorAll('[data-close]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    openTools = openTools.filter(t => t !== el.dataset.close);
+    if (tab === el.dataset.close) gotoTab(openTools[openTools.length - 1] || 'dashboard');
+    else renderToolstrip();
+  });
+}
+/* context menu on history rows */
+function hideCtx(){ document.getElementById('ctxmenu').style.display = 'none'; }
+document.addEventListener('contextmenu', e => {
+  const tr = e.target.closest('tr.row[data-id]');
+  if (!tr || tab !== 'history') return;
+  e.preventDefault();
+  const id = tr.dataset.id;
+  const menu = document.getElementById('ctxmenu');
+  menu.innerHTML =
+    `<button data-act="open">Open request / response</button><hr>` +
+    `<button data-act="repeater">Send to Repeater</button>` +
+    `<button data-act="intruder">Send to Intruder</button>` +
+    `<button data-act="organizer">Send to Organizer</button><hr>` +
+    `<button data-act="copy">Copy URL</button>`;
+  menu.style.display = 'block';
+  menu.style.left = Math.min(e.clientX, innerWidth - 210) + 'px';
+  menu.style.top = Math.min(e.clientY, innerHeight - 190) + 'px';
+  menu.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    hideCtx();
+    if (b.dataset.act === 'open') showHistory(id);
+    else if (b.dataset.act === 'repeater') sendToRepeater(id);
+    else if (b.dataset.act === 'intruder') sendToIntruder(id);
+    else if (b.dataset.act === 'organizer') organize(id);
+    else if (b.dataset.act === 'copy') {
+      const en = await (await fetch('/api/history/' + id)).json();
+      const url = en.scheme + '://' + en.host + ':' + en.port + en.path;
+      if (navigator.clipboard) navigator.clipboard.writeText(url);
+      toast('Copied ' + url);
+    }
+  });
+});
+/* sortable tables: click a header */
+document.addEventListener('click', e => {
+  const th = e.target.closest('th');
+  if (!th || !th.closest('table') || !th.closest('#list')) return;
+  const table = th.closest('table'), idx = [...th.parentElement.children].indexOf(th);
+  const dir = th.dataset.dir === 'asc' ? -1 : 1;
+  table.querySelectorAll('th').forEach(x => { x.dataset.dir = ''; const a = x.querySelector('.arr'); if (a) a.remove(); });
+  th.dataset.dir = dir === 1 ? 'asc' : 'desc';
+  th.insertAdjacentHTML('beforeend', ' <span class="arr">' + (dir === 1 ? '^' : 'v') + '</span>');
+  const rows = [...table.querySelectorAll('tbody tr')];
+  rows.sort((a, b) => {
+    const av = a.children[idx] ? a.children[idx].textContent.trim() : '';
+    const bv = b.children[idx] ? b.children[idx].textContent.trim() : '';
+    const an = parseFloat(av), bn = parseFloat(bv);
+    const cmp = (!isNaN(an) && !isNaN(bn) && /^[\d.]+/.test(av) && /^[\d.]+/.test(bv)) ? an - bn : av.localeCompare(bv);
+    return cmp * dir;
+  });
+  rows.forEach(r => table.querySelector('tbody').appendChild(r));
+});
+/* numbered code pane */
+function codePane(text){
+  const lines = colorHttp(text).split('\n');
+  return '<div class="code">' + lines.map((l, i) =>
+    `<div class="ln"><span class="no">${i + 1}</span><span class="tx">${l || ' '}</span></div>`).join('') + '</div>';
+}
+function updateStatusbar(st, histCount, issueCount, oastCount){
+  const scope = (st.scope || []).join(', ') || '(empty)';
+  document.getElementById('sb-scope').textContent = 'Scope: ' + scope;
+  document.getElementById('sb-intercept').textContent = 'Intercept ' + (st.intercept ? 'on' : 'off');
+  document.getElementById('sb-counts').textContent =
+    'History ' + histCount + '   Issues ' + issueCount + '   Collaborator ' + oastCount;
+  document.getElementById('sb-version').textContent = 'Fumbo ' + (st.version || '');
+  document.getElementById('menu-version').textContent = 'v' + (st.version || '');
+  document.getElementById('menu-scope').textContent = scope;
+}
+
 function colorHttp(text){
   const lines = String(text == null ? '' : text).split('\n');
   return lines.map((line, i) => {
@@ -212,26 +396,28 @@ async function load(){
   const mainEl = document.querySelector('main');
   if (mainEl && !window.__paneDragged) {
     mainEl.style.gridTemplateColumns = (tab === 'dashboard' || tab === 'repeater' || tab === 'intruder' || tab === 'collaborator')
-      ? '2.2fr 6px 1fr' : '1fr 6px 1fr';
+      ? '2.4fr 5px 1fr' : '1.15fr 5px 1fr';
   }
   if (!list.innerHTML) list.innerHTML = '<div class="loading">Loading...</div>';
   const st = await (await fetch('/api/status')).json();
-  document.getElementById('scope').textContent = 'Scope: ' + (st.scope.length ? st.scope.join(', ') : '(empty - proxy intercepts all, active tools refuse)');
+  document.getElementById('scope').innerHTML = 'Scope <b>' + esc(st.scope.length ? st.scope.join(', ') : '(empty)') + '</b>';
   interceptOn = st.intercept;
   const btn = document.getElementById('intercept');
   btn.textContent = 'Intercept: ' + (interceptOn ? 'on' : 'off');
-  btn.className = interceptOn ? '' : 'off';
+  btn.className = 'tbtn ' + (interceptOn ? 'on' : 'off');
   const pending = await (await fetch('/api/intercept/pending')).json();
-  document.getElementById('pendingcount').textContent = pending.length ? '(' + pending.length + ' held)' : '';
+  document.getElementById('pendingcount').textContent = pending.length ? pending.length + ' held' : '';
   const bar = document.getElementById('interceptbar');
   if (pending.length && tab !== 'intercept') {
     bar.style.display = 'block';
     bar.textContent = pending.length + ' request(s) held by intercept. Open the Intercept tab.';
   } else { bar.style.display = 'none'; }
   const oast = await (await fetch('/api/oast')).json();
-  document.getElementById('oastcount').textContent = oast.interactions.length ? '(' + oast.interactions.length + ')' : '';
+  document.getElementById('oastcount').textContent = oast.interactions.length ? String(oast.interactions.length) : '';
   const issues = await (await fetch('/api/issues?limit=500')).json();
-  document.getElementById('issuecount').textContent = issues.length ? '(' + issues.length + ')' : '';
+  const histCount = (await (await fetch('/api/history?limit=500')).json()).length;
+  updateStatusbar(st, histCount, issues.length, oast.interactions.length);
+  document.getElementById('issuecount').textContent = issues.length ? String(issues.length) : '';
   if (tab === 'dashboard') return loadDashboard(st, issues, oast);
   if (tab === 'history') return loadHistory();
   if (tab === 'repeater') return loadRepeater();
@@ -257,8 +443,8 @@ async function load(){
 async function loadHistory(){
   const q = document.getElementById('search').value;
   const data = await (await fetch('/api/history?limit=200' + (q ? '&text=' + encodeURIComponent(q) : ''))).json();
-  if (!data.length) { list.innerHTML = '<div class="empty">No history yet. Point your browser proxy at 127.0.0.1:8080, trust the CA cert, and browse an in-scope target, or crawl a seed above.</div>'; return; }
-  list.innerHTML = '<table><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Length</th><th>Time</th><th>Source</th></tr></thead><tbody>' +
+  if (!data.length) { list.innerHTML = '<div class="empty">No history. Browse via proxy 127.0.0.1:8080 (trust the CA), or crawl a seed.</div>'; return; }
+  list.innerHTML = '<table class="histtable"><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Length</th><th>Time</th><th>Source</th></tr></thead><tbody>' +
     data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${(e.resp_body||'').length}</td><td>${e.duration_ms} ms</td><td>${esc(e.source)}</td></tr>`).join('') +
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
@@ -275,15 +461,15 @@ async function showHistory(id){
   window.__hist = e;
   detail.innerHTML = `<h3>#${e.id} ${esc(e.method)} ${esc(e.scheme)}://${esc(e.host)}:${e.port}${esc(e.path)}</h3>
     <p>Status <span class="tag">${esc(e.status)}</span> - length ${(e.resp_body||'').length} - ${e.duration_ms} ms - source ${esc(e.source)}</p>
-    <button onclick="sendToRepeater(${e.id})">Send to Repeater</button>
+    <button class="primary" onclick="sendToRepeater(${e.id})">Send to Repeater</button>
     <button onclick="sendToIntruder(${e.id})">Send to Intruder</button>
     <button onclick="organize(${e.id})">Send to Organizer</button>
     <button class="off" onclick="prettyOn=!prettyOn;showHistory(${e.id})">${prettyOn ? 'Raw' : 'Pretty'}</button>
     <button onclick="inspectEntry(${e.id})">Inspector</button>
     <button onclick="ai(${e.id},'explain')">AI explain (BYOK)</button>
     <div class="split">
-      <div class="pane"><h4>Request</h4><pre>${colorHttp(prettyBody(e.req_head, e.req_body))}</pre></div>
-      <div class="pane"><h4>Response</h4><pre>${colorHttp(prettyBody(e.resp_head, e.resp_body))}</pre></div>
+      <div class="pane"><h4>Request</h4>${codePane(prettyBody(e.req_head, e.req_body))}</div>
+      <div class="pane"><h4>Response</h4>${codePane(prettyBody(e.resp_head, e.resp_body))}</div>
     </div>
     <pre id="aiout"></pre>`;
 }
@@ -293,7 +479,9 @@ async function entryRaw(id){
 }
 async function sendToRepeater(id){
   const {e, raw} = await entryRaw(id);
-  repeaterState = {scheme:e.scheme, host:e.host, port:e.port, raw:raw, sends:repeaterState.sends, last:repeaterState.last};
+  repeaterTabs.push({scheme:e.scheme, host:e.host, port:e.port, raw:raw, sends:[], last:null});
+  repeaterIdx = repeaterTabs.length - 1;
+  repeaterState = repeaterTabs[repeaterIdx];
   gotoTab('repeater');
 }
 async function sendToIntruder(id){
@@ -309,7 +497,7 @@ function treeHtml(node){
 }
 async function loadSitemap(){
   const data = await (await fetch('/api/sitemap')).json();
-  if (!data.hosts.length) { list.innerHTML = '<div class="empty">No site map yet. Crawl a seed or proxy some traffic.</div>'; return; }
+  if (!data.hosts.length) { list.innerHTML = '<div class="empty">No site map. Crawl a seed or proxy traffic.</div>'; return; }
   list.innerHTML = '<div class="tree">' + data.hosts.map(h =>
     `<div><span class="host">${esc(h.host)}</span> ${h.endpoint_count} endpoints ${h.in_scope ? '' : '<span class="oos">out of scope</span>'}${treeHtml(h.tree)}</div>`
   ).join('') + '</div>';
@@ -318,7 +506,7 @@ async function loadSitemap(){
 async function loadIssues(all){
   const sev = document.getElementById('severity').value;
   const data = sev ? all.filter(f => f.severity === sev) : all;
-  if (!data.length) { list.innerHTML = '<div class="empty">No issues yet. Crawl, then passive and active checks fill this in.</div>'; return; }
+  if (!data.length) { list.innerHTML = '<div class="empty">No issues. Run a crawl or scan.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th><th>Param</th></tr></thead><tbody>' +
     data.map(f => `<tr class="row" data-id="${f.id}"><td>${f.id}</td><td><span class="chip chip-${esc(f.severity)}">${esc(f.severity)}</span></td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td><td>${esc(f.param)}</td></tr>`).join('') +
     '</tbody></table>';
@@ -333,8 +521,8 @@ async function showIssue(id){
     <h4>Fix</h4><p>${esc(f.remediation)}</p>
     ${f.history_id ? `<button onclick="showHistory(${f.history_id})">Open evidence history #${f.history_id}</button>` : ''}
     <button onclick="aiTriage(${f.id})">AI triage (BYOK)</button>
-    <a style="color:#7fd4ff" href="/api/report/bounty?issue=${f.id}&platform=hackerone" target="_blank">HackerOne report</a>
-    <a style="color:#7fd4ff" href="/api/report/bounty?issue=${f.id}&platform=bugcrowd" target="_blank">Bugcrowd report</a>
+    <a  href="/api/report/bounty?issue=${f.id}&platform=hackerone" target="_blank">HackerOne report</a>
+    <a  href="/api/report/bounty?issue=${f.id}&platform=bugcrowd" target="_blank">Bugcrowd report</a>
     <button class="off" onclick="markFp(${f.id})">Mark false positive</button>
     <h4>Team comments</h4><div id="comments">loading...</div>
     <input id="commentbody" placeholder="comment" size="34">
@@ -363,36 +551,89 @@ async function loadIntercept(pending){
 
 async function loadDashboard(st, issues, oast){
   const hist = await (await fetch('/api/history?limit=500')).json();
-  const cards = [
-    ['history','Proxy / History', hist.length, 'Every request and response. Click a row to see both, send to Repeater or Intruder.'],
-    ['sitemap','Target / Site map', '', 'Hosts, paths, methods and parameters found by crawl and proxy.'],
-    ['repeater','Repeater', '', 'Edit a raw request by hand and resend it. See the full response.'],
-    ['intruder','Intruder', '', 'Fuzz payload positions at full speed. Sniper, Battering Ram, Pitchfork, Cluster Bomb.'],
-    ['issues','Scanner / Issues', issues.length, 'Passive and active findings with evidence and fixes.'],
-    ['collaborator','Collaborator', oast.interactions.length, 'Server callback catcher. Generate a payload URL, put it in a target, see when it calls back. Proves SSRF, XXE and blind bugs.'],
-    ['decoder','Decoder', '', 'Base64, URL, hex, HTML, JWT and hashes.'],
-    ['comparer','Comparer', '', 'Diff two responses or texts line by line.'],
-    ['sequencer','Sequencer', '', 'Test session tokens and reset codes for randomness.'],
-    ['organizer','Organizer', '', 'Saved requests with notes and tags.'],
-    ['hunt','Hunt', '', 'Agent hunt planner with your approval queue. Nothing sends without you.'],
-    ['labs','Labs', '', 'Built-in vulnerable practice targets. Score 100 percent.'],
-    ['graph','Graph', '', 'Attack graph: hosts, pages, params, findings.'],
-    ['phone','Phone', '', 'QR code phone proxy setup.'],
-    ['intercept','Intercept', '', 'Hold requests, edit, forward or drop.'],
-    ['more','More', '', 'Plugin store, profiles, schedules, browser, TLS, Academy.'],
-  ];
-  list.innerHTML = '<div class="cards">' + cards.map(c =>
-    `<div class="card" onclick="gotoTab('${c[0]}')"><div class="count">${c[2]}</div><h3>${c[1]}</h3><p>${c[3]}</p></div>`).join('') + '</div>';
-  detail.innerHTML = `<h3>Dashboard</h3><p>Fumbo ${esc(st.version || '')}. Scope: ${esc((st.scope || []).join(', ') || 'empty')}</p>
-    <p>Start: set scope, crawl a seed above, or point your browser proxy at 127.0.0.1:8080 and trust the CA cert.</p>
-    <p>Repeater resends one request. Intruder fuzzes many. Collaborator catches server callbacks. Responses live in Proxy / History, click any row.</p>`;
+  const sevOrder = ['critical','high','medium','low','info'];
+  const sevColors = {critical:'#e05a4e',high:'#e07b2a',medium:'#d8a13a',low:'#8aa3b8',info:'#767676'};
+  const counts = {};
+  issues.forEach(f => counts[f.severity] = (counts[f.severity] || 0) + 1);
+  const maxSev = Math.max(1, ...sevOrder.map(x => counts[x] || 0));
+  const hosts = [...new Set(hist.map(e => e.host))];
+  list.innerHTML =
+    '<div class="section"><h2>Project</h2><dl class="kv">' +
+    '<dt>Version</dt><dd>Fumbo ' + esc(st.version || '') + '</dd>' +
+    '<dt>Proxy</dt><dd>127.0.0.1:8080, intercept ' + (st.intercept ? 'on' : 'off') + '</dd>' +
+    '<dt>Scope</dt><dd>' + esc((st.scope || []).join(', ') || '(empty - active tools refuse)') + '</dd>' +
+    '<dt>Hosts seen</dt><dd>' + hosts.length + (hosts.length ? ' (' + esc(hosts.slice(0, 6).join(', ')) + (hosts.length > 6 ? ', ...' : '') + ')' : '') + '</dd>' +
+    '<dt>History</dt><dd>' + hist.length + ' requests</dd>' +
+    '<dt>Collaborator</dt><dd>' + oast.interactions.length + ' interactions</dd>' +
+    '<dt>AI (BYOK)</dt><dd>' + esc((st.ai && st.ai.provider) || 'not configured') + '</dd>' +
+    '</dl></div>' +
+    '<div class="section"><h2>Issues by severity (' + issues.length + ')</h2>' +
+    sevOrder.map(x => `<div class="sevbar"><span class="name">${x}</span><span class="track"><span class="fill" style="display:block;width:${Math.round((counts[x]||0)/maxSev*100)}%;background:${sevColors[x]}"></span></span><span class="n">${counts[x] || 0}</span></div>`).join('') +
+    '</div>' +
+    '<div class="section" style="padding:0"><h2 style="padding:10px 14px 0">Recent activity</h2>' +
+    (hist.length
+      ? '<table><thead><tr><th>#</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Length</th><th>Time</th><th>Source</th></tr></thead><tbody>' +
+        hist.slice(0, 14).map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td class="num">${(e.resp_body||'').length}</td><td class="num">${e.duration_ms} ms</td><td>${esc(e.source)}</td></tr>`).join('') +
+        '</tbody></table>'
+      : '<div class="empty">No traffic yet. Crawl a seed, start a lab, or browse via the proxy.</div>') +
+    '</div>' +
+    '<div class="section" style="padding:0"><h2 style="padding:10px 14px 0">Latest issues</h2>' +
+    (issues.length
+      ? '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th></tr></thead><tbody>' +
+        issues.slice(0, 10).map(f => `<tr class="row" data-issue="${f.id}"><td>${f.id}</td><td><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span></td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td></tr>`).join('') +
+        '</tbody></table>'
+      : '<div class="empty">None recorded.</div>') +
+    '</div>';
+  list.querySelectorAll('tr.row[data-id]').forEach(tr => tr.onclick = () => { gotoTab('history'); setTimeout(() => showHistory(tr.dataset.id), 60); });
+  list.querySelectorAll('tr.row[data-issue]').forEach(tr => tr.onclick = () => { gotoTab('issues'); setTimeout(() => showIssue(tr.dataset.issue), 60); });
+  detail.innerHTML =
+    '<h3>Quick actions</h3><ul class="actions">' +
+    '<li><a href="#" onclick="gotoTab(\'labs\');return false">Start a lab</a><span class="desc">local practice target</span></li>' +
+    '<li><a href="#" onclick="document.getElementById(\'seed\').focus();return false">Crawl a seed</a><span class="desc">passive checks included</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'history\');return false">Review history</a><span class="desc">request / response, right-click for actions</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'repeater\');return false">Open Repeater</a><span class="desc">Ctrl+R from a history item</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'collaborator\');return false">Generate Collaborator payload</a><span class="desc">server callback catcher</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'hunt\');return false">Plan an agent hunt</a><span class="desc">approval queue, budget capped</span></li>' +
+    '<li><a href="#" onclick="gotoTab(\'report\');return false">Export report</a><span class="desc">HTML, Markdown, JSON</span></li>' +
+    '</ul>' +
+    '<h3 style="margin-top:16px">Scope</h3><p>' + esc((st.scope || []).join(', ') || '(empty)') + '</p>' +
+    '<p>Active tools refuse out-of-scope hosts before any socket opens. Set scope at launch: <span class="kbd">fumbo serve --scope host</span></p>' +
+    '<h3 style="margin-top:16px">Session</h3><dl class="kv">' +
+    '<dt>Intercept</dt><dd>' + (st.intercept ? 'on' : 'off') + '</dd>' +
+    '<dt>Collaborator</dt><dd>' + ((oast.listeners || []).length ? oast.listeners.map(l => esc(l.protocol) + ' ' + esc(l.addr)).join(', ') : 'no listener') + '</dd>' +
+    '<dt>AI provider</dt><dd>' + esc((st.ai && st.ai.provider) || '-') + '</dd>' +
+    '<dt>AI key</dt><dd>' + esc((st.ai && st.ai.key_status) || '-') + '</dd></dl>';
 }
-let repeaterState = {scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n', sends:[], last:null};
+let repeaterTabs = [{scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n', sends:[], last:null}];
+let repeaterIdx = 0;
+let repeaterState = repeaterTabs[0];
+function repSync(){ repeaterTabs[repeaterIdx] = repeaterState; }
+function repSwitch(i){ repSave(); repeaterIdx = i; repeaterState = repeaterTabs[i]; loadRepeater(); }
+function repNew(){ repSave(); repeaterTabs.push({scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n', sends:[], last:null}); repeaterIdx = repeaterTabs.length - 1; repeaterState = repeaterTabs[repeaterIdx]; loadRepeater(); }
+function repClose(i){ repeaterTabs.splice(i, 1); if (!repeaterTabs.length) repeaterTabs.push({scheme:'https', host:'', port:443, raw:'GET / HTTP/1.1\r\nHost: \r\n\r\n', sends:[], last:null}); repeaterIdx = Math.min(repeaterIdx, repeaterTabs.length - 1); repeaterState = repeaterTabs[repeaterIdx]; loadRepeater(); }
+function repSave(){
+  const raw = document.getElementById('rep-raw');
+  if (!raw) return;
+  repeaterState.scheme = document.getElementById('rep-scheme').value;
+  repeaterState.host = document.getElementById('rep-host').value.trim();
+  repeaterState.port = parseInt(document.getElementById('rep-port').value || '443', 10);
+  repeaterState.raw = raw.value;
+  repSync();
+}
+function gutterSync(ta){
+  const g = document.getElementById('rep-gutter');
+  if (!g) return;
+  const n = ta.value.split('\n').length;
+  g.innerHTML = Array.from({length:n}, (_, i) => i + 1).join('<br>');
+  g.scrollTop = ta.scrollTop;
+}
 async function loadRepeater(){
   const hist = await (await fetch('/api/history?limit=100')).json();
   const r = repeaterState;
-  list.innerHTML = `<div class="tool"><h3>Repeater</h3>
-    <p>Edit the raw request, press Send, read the full response. Scope is checked before sending.</p>
+  list.innerHTML = `<div class="tool">
+    <div class="subtabs">${repeaterTabs.map((t, i) =>
+      `<span class="subtab ${i === repeaterIdx ? 'active' : ''}" onclick="repSwitch(${i})">${i + 1}${t.host ? ' ' + esc(t.host) : ''}<button class="x" onclick="event.stopPropagation();repClose(${i})" title="Close">x</button></span>`).join('')}
+      <button class="off" onclick="repNew()" title="New request tab">+</button></div>
     <label>Load from history</label>
     <select id="rep-history"><option value="">pick a history item</option>
     ${hist.map(e => `<option value="${e.id}">#${e.id} ${esc(e.method)} ${esc(e.host)}${esc(e.path)} ${esc(e.status)}</option>`).join('')}</select>
@@ -401,10 +642,12 @@ async function loadRepeater(){
     <label>Host</label> <input id="rep-host" value="${esc(r.host)}" size="26" placeholder="target host">
     <label>Port</label> <input id="rep-port" type="number" value="${r.port}" style="width:80px">
     <label><input type="checkbox" id="rep-tls" ${r.scheme==='https'?'checked':''} onchange="document.getElementById('rep-scheme').value=this.checked?'https':'http'"> TLS</label>
-    <h4>Request</h4><textarea id="rep-raw" rows="14">${esc(r.raw)}</textarea><br>
-    <button onclick="repSend()">Send</button>
-    <span id="rep-status"></span>
-    <h4>Response</h4><pre id="rep-response">${r.last ? colorHttp(r.last) : 'No response yet. Press Send.'}</pre></div>`;
+    <h4>Request</h4>
+    <div class="editor"><div class="gutter" id="rep-gutter"></div><textarea id="rep-raw" rows="14" spellcheck="false" oninput="gutterSync(this)" onscroll="gutterSync(this)">${esc(r.raw)}</textarea></div>
+    <div style="margin-top:8px"><button class="primary" onclick="repSend()">Send</button>
+    <span id="rep-status" style="color:var(--muted)"></span></div>
+    <h4>Response</h4><div id="rep-response">${r.last ? codePane(r.last) : '<div class="empty">No response yet.</div>'}</div></div>`;
+  gutterSync(document.getElementById('rep-raw'));
   detail.innerHTML = '<h3>Repeater sends</h3>' + (r.sends.length
     ? r.sends.map((x,i) => `<div class="tree">#${i+1} ${esc(x.when)} status ${esc(x.status)} length ${x.length} ${x.ms} ms history #${x.history_id}</div>`).join('')
     : '<p>No sends yet this session.</p>');
@@ -419,17 +662,17 @@ async function repSend(){
   const host = document.getElementById('rep-host').value.trim();
   const port = parseInt(document.getElementById('rep-port').value || (scheme==='https'?'443':'80'), 10);
   const raw = document.getElementById('rep-raw').value;
-  repeaterState = {scheme, host, port, raw, sends:repeaterState.sends, last:repeaterState.last};
+  Object.assign(repeaterState, {scheme, host, port, raw}); repSync();
   const statusEl = document.getElementById('rep-status');
   statusEl.textContent = 'sending...';
   const res = await fetch('/api/repeater', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scheme, host, port, raw})});
   const data = await res.json();
-  if (data.error) { statusEl.textContent = data.error; document.getElementById('rep-response').textContent = data.error; return; }
+  if (data.error) { statusEl.textContent = data.error; toast(data.error, true); return; }
   const text = data.response_head + '\n' + data.response_body;
   repeaterState.last = text;
   repeaterState.sends.unshift({when:new Date().toLocaleTimeString(), status:data.status, length:(data.response_body||'').length, ms:data.duration_ms, history_id:data.history_id});
   statusEl.textContent = 'status ' + data.status + ' length ' + (data.response_body||'').length + ' ' + data.duration_ms + ' ms';
-  document.getElementById('rep-response').innerHTML = colorHttp(text);
+  document.getElementById('rep-response').innerHTML = codePane(text);
   detail.innerHTML = '<h3>Repeater sends</h3>' + repeaterState.sends.map((x,i) =>
     `<div class="tree">#${i+1} ${esc(x.when)} status ${esc(x.status)} length ${x.length} ${x.ms} ms history #${x.history_id}</div>`).join('');
 }
@@ -446,7 +689,7 @@ function loadIntruder(){
     <button class="off" onclick="intMark()">Add \u00a7 \u00a7 around selection</button>
     <h4>Request template</h4><textarea id="int-raw" rows="12">${esc(r.raw)}</textarea>
     <h4>Payloads (one per line)</h4><textarea id="int-payloads" rows="6">${esc(r.payloads)}</textarea><br>
-    <button onclick="intStart()">Start attack</button> <span id="int-status"></span>
+    <button class="primary" onclick="intStart()">Start attack</button> <span id="int-status"></span>
     <div id="int-results">${intResultsHtml(r.results)}</div></div>`;
   detail.innerHTML = '<h3>Intruder</h3><p>Sniper: one position at a time. Battering Ram: same payload everywhere. Pitchfork: payload lists in step. Cluster Bomb: every combination.</p>';
 }
@@ -482,12 +725,12 @@ async function intStart(){
 let collaboratorPayload = null;
 async function loadCollaborator(){
   const data = await (await fetch('/api/oast')).json();
-  document.getElementById('oastcount').textContent = data.interactions.length ? '(' + data.interactions.length + ')' : '';
+  document.getElementById('oastcount').textContent = data.interactions.length ? String(data.interactions.length) : '';
   const listeners = data.listeners || [];
-  list.innerHTML = `<div class="tool"><h3>Collaborator (server callback catcher)</h3>
-    <p>This is the server callback thing. Generate a payload URL, put it where a target might fetch it (SSRF, XXE, blind injection, webhook, email). If the target server calls back, the interaction appears below. That proves the bug even when you cannot see the response.</p>
+  list.innerHTML = `<div class="tool"><h3>Collaborator</h3>
+    <p>Server callback catcher. Place a payload URL where a target may fetch it (SSRF, XXE, blind injection). Callbacks are recorded below.</p>
     <p>Listeners: ${listeners.length ? listeners.map(l => esc(l.protocol) + ' ' + esc(l.addr) + ' running').join(', ') : 'none running in this serve. Start with: fumbo serve --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353 (local), or fumbo oast serve on a VPS with your domain for real targets.'}</p>
-    <button onclick="collabGenerate()">Generate payload</button>
+    <button class="primary" onclick="collabGenerate()">Generate payload</button>
     <button class="off" onclick="loadCollaborator()">Poll interactions</button>
     <div id="collab-payload">${collaboratorPayload ? collabPayloadHtml(collaboratorPayload) : '<p>No payload yet. Press Generate payload.</p>'}</div>
     <h4>Interactions (${data.interactions.length})</h4>
@@ -513,14 +756,14 @@ function copyText(id){
   const el = document.getElementById(id);
   el.select();
   if (navigator.clipboard) navigator.clipboard.writeText(el.value);
-  document.getElementById('statusline').textContent = 'copied ' + el.value;
+  toast('Copied ' + el.value);
 }
 function loadDecoder(){
   const ops = ['base64-encode','base64-decode','url-encode','url-decode','hex-encode','hex-decode','html-encode','html-decode','jwt','md5','sha1','sha256'];
   list.innerHTML = `<div class="tool"><h3>Decoder</h3>
     <label>Operation</label> <select id="dec-op">${ops.map(o => `<option>${o}</option>`).join('')}</select>
     <h4>Input</h4><textarea id="dec-input" rows="6" placeholder="paste text, token or JWT"></textarea><br>
-    <button onclick="decRun()">Decode / encode</button>
+    <button class="primary" onclick="decRun()">Decode / encode</button>
     <button class="off" onclick="document.getElementById('dec-input').value=document.getElementById('dec-output').value">Output to input</button>
     <h4>Output</h4><textarea id="dec-output" rows="6" readonly></textarea></div>`;
   detail.innerHTML = '<h3>Decoder</h3><p>Chain operations with Output to input, like Burp Decoder.</p>';
@@ -562,7 +805,7 @@ async function seqRun(){
 function loadApi(){
   list.innerHTML = `<div class="tree">
     <p>Paste an OpenAPI 3 JSON/YAML, Postman collection, or WSDL. Import builds site map entries; sending is scope-gated and budget-capped.</p>
-    <textarea id="apispec" rows="16" style="width:96%;background:#0d1117;color:#d7dee8;border:1px solid #39424f;border-radius:6px" placeholder="{\"openapi\":\"3.0.0\", ...}"></textarea><br>
+    <textarea id="apispec" rows="16" placeholder="{\"openapi\":\"3.0.0\", ...}"></textarea><br>
     <input id="apibase" placeholder="base URL override (optional)" size="34">
     <label><input type="checkbox" id="apisend"> send requests</label>
     <button onclick="importApi()">Import API</button>
@@ -582,15 +825,17 @@ async function importApi(){
 }
 async function loadReport(){
   const oast = await (await fetch('/api/oast')).json();
-  document.getElementById('oastcount').textContent = oast.interactions.length ? '(' + oast.interactions.length + ')' : '';
+  document.getElementById('oastcount').textContent = oast.interactions.length ? String(oast.interactions.length) : '';
   const issues = await (await fetch('/api/issues?limit=500')).json();
+  const histCount = (await (await fetch('/api/history?limit=500')).json()).length;
+  updateStatusbar(st, histCount, issues.length, oast.interactions.length);
   const counts = {};
   issues.forEach(f => counts[f.severity] = (counts[f.severity] || 0) + 1);
   list.innerHTML = '<div class="tree"><h3>Report</h3><p>' + issues.length + ' findings: ' +
     ['critical','high','medium','low','info'].map(s => s + ' ' + (counts[s] || 0)).join(', ') + '</p>' +
-    '<p><a style="color:#7fd4ff" href="/api/report?format=html" target="_blank">HTML report</a> - ' +
-    '<a style="color:#7fd4ff" href="/api/report?format=markdown" target="_blank">Markdown</a> - ' +
-    '<a style="color:#7fd4ff" href="/api/report?format=json" target="_blank">JSON</a></p>' +
+    '<p><a  href="/api/report?format=html" target="_blank">HTML report</a> - ' +
+    '<a  href="/api/report?format=markdown" target="_blank">Markdown</a> - ' +
+    '<a  href="/api/report?format=json" target="_blank">JSON</a></p>' +
     '<button onclick="aiHunt()">AI hunt suggestions (BYOK, suggestions only)</button><pre id="aiout"></pre></div>';
   detail.innerHTML = '<h3>Reporting</h3><p>Reports include severity summary, evidence and history ids. CLI: fumbo report --format html --out report.html</p>';
 }
@@ -620,7 +865,7 @@ async function inspectEdit(id, send){
 }
 async function loadLogger(){
   const data = await (await fetch('/api/logger?limit=200')).json();
-  if (!data.length) { list.innerHTML = '<div class="empty">No tool traffic yet. Proxy, crawl, scan or replay something first.</div>'; return; }
+  if (!data.length) { list.innerHTML = '<div class="empty">No tool traffic yet.</div>'; return; }
   list.innerHTML = '<table><thead><tr><th>#</th><th>Source</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>ms</th></tr></thead><tbody>' +
     data.map(e => `<tr class="row" data-id="${e.id}"><td>${e.id}</td><td>${esc(e.source)}</td><td>${esc(e.method)}</td><td>${esc(e.host)}</td><td>${esc(e.path)}</td><td>${esc(e.status)}</td><td>${e.duration_ms}</td></tr>`).join('') +
     '</tbody></table>';
@@ -681,7 +926,7 @@ async function loadHunt(){
   html += await loadBrain();
   list.innerHTML = html;
   const pending = hunts.length;
-  document.getElementById('huntcount').textContent = pending ? '(' + pending + ')' : '';
+  document.getElementById('huntcount').textContent = pending ? String(pending) : '';
   detail.innerHTML = '<h3>Hunt approval queue</h3><p>Every proposal, approval, rejection and run is in the audit log: fumbo hunt audit. MCP tools: hunt_start, hunt_propose, hunt_status, hunt_approve, hunt_kill.</p><pre id="huntout"></pre>';
 }
 async function startHunt(){
@@ -716,7 +961,7 @@ async function organize(id){
   if (note === null) return;
   await fetch('/api/organizer', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({collection:'interesting', history_id:id, note:note})});
-  document.getElementById('statusline').textContent = 'saved to Organizer';
+  toast('Saved to Organizer');
 }
 async function ai(id, kind){
   const out = document.getElementById('aiout');
@@ -760,7 +1005,7 @@ document.getElementById('crawl').onclick = async (ev) => { await busy(ev.current
   document.getElementById('statusline').textContent = 'crawling...';
   const res = await fetch('/api/crawl', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({seeds:[seed]})});
   const data = await res.json();
-  document.getElementById('statusline').textContent = data.error || ('crawled ' + data.crawl.fetched + ' pages, ' + (data.passive ? data.passive.total_findings : '?') + ' issues');
+  document.getElementById('statusline').textContent = data.error || ('crawled ' + data.crawl.fetched + ' pages'); toast(data.error || ('Crawled ' + data.crawl.fetched + ' pages, ' + (data.passive ? data.passive.total_findings : '?') + ' issues'), !!data.error);
   tab = 'issues';
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === 'issues' ? ' active' : ''));
   load();
@@ -769,7 +1014,7 @@ document.getElementById('scanactive').onclick = async (ev) => { await busy(ev.cu
   document.getElementById('statusline').textContent = 'active scanning (budget 100)...';
   const res = await fetch('/api/scan-active', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({budget:100})});
   const data = await res.json();
-  document.getElementById('statusline').textContent = data.error || ('sent ' + data.requests_sent + ' requests, ' + data.findings.length + ' verified findings');
+  document.getElementById('statusline').textContent = data.error || ('sent ' + data.requests_sent + ' requests'); toast(data.error || ('Active scan: ' + data.requests_sent + ' requests, ' + data.findings.length + ' verified findings'), !!data.error);
   tab = 'issues';
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === 'issues' ? ' active' : ''));
   load();
@@ -791,7 +1036,7 @@ async function loadLabs(){
     const score = await (await fetch('/api/labs/score?id=' + lab.id)).json();
     html += `<div class="tree"><span class="host">${esc(lab.name)}</span> ${esc(lab.description)}<br>` +
       `expected: ${lab.expected.map(esc).join(', ')}<br>` +
-      (lab.running_url ? `running: <a style="color:#7fd4ff" href="${esc(lab.running_url)}" target="_blank">${esc(lab.running_url)}</a> ` : '') +
+      (lab.running_url ? `running: <a  href="${esc(lab.running_url)}" target="_blank">${esc(lab.running_url)}</a> ` : '') +
       `<button onclick="startLab('${lab.id}')">Start lab</button> ` +
       (lab.running_url ? `<button onclick="crawlLab('${esc(lab.running_url)}')">Crawl + passive</button> <button class="off" onclick="resetLab('${lab.id}')">Reset</button>` : '') +
       `<br>score: <b>${score.score_percent}%</b> found ${score.found.map(esc).join(', ') || 'none'}; missing ${score.missing.map(esc).join(', ') || 'none'}</div>`;
@@ -819,10 +1064,10 @@ async function crawlLab(url){
 }
 async function loadGraph(){
   const data = await (await fetch('/api/graph')).json();
-  if (!data.nodes.length) { list.innerHTML = '<div class="empty">No graph yet. Crawl a target or start a lab first.</div>'; return; }
+  if (!data.nodes.length) { list.innerHTML = '<div class="empty">No graph. Crawl a target or start a lab.</div>'; return; }
   const cols = {host:64, page:196, param:330, finding:486};
-  const colors = {host:'#7fd4ff', page:'#8ecae6', param:'#ffd166', finding:'#ff8c42'};
-  const sevColors = {critical:'#ff5c5c', high:'#ff8c42', medium:'#ffd166', low:'#8ecae6', info:'#9aa7b4'};
+  const colors = {host:'#9c9c9c', page:'#8aa3b8', param:'#d8a13a', finding:'#e07b2a'};
+  const sevColors = {critical:'#e05a4e', high:'#e07b2a', medium:'#d8a13a', low:'#8aa3b8', info:'#767676'};
   const byKind = {host:[], page:[], param:[], finding:[]};
   data.nodes.forEach(n => (byKind[n.kind] || byKind.page).push(n));
   const pos = {};
@@ -831,22 +1076,22 @@ async function loadGraph(){
   for (const kind of Object.keys(byKind)) {
     byKind[kind].forEach((n, i) => { pos[n.id] = {x: cols[kind], y: 50 + i * rowH}; });
   }
-  let svg = `<svg width="640" height="${height}" style="background:#0d1117;border-radius:8px">`;
+  let svg = `<svg width="640" height="${height}" style="background:var(--code);border:1px solid var(--border2);border-radius:4px">`;
   for (const kind of Object.keys(cols)) {
-    svg += `<text x="${cols[kind]}" y="24" fill="#9aa7b4" font-size="12" text-anchor="middle">${kind}s</text>`;
+    svg += `<text x="${cols[kind]}" y="24" fill="#9c9c9c" font-size="12" text-anchor="middle">${kind}s</text>`;
   }
   for (const e of data.edges) {
     const a = pos[e.from], b = pos[e.to];
     if (!a || !b) continue;
     const dash = e.kind === 'links-to' ? ' stroke-dasharray="4 3"' : '';
-    svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#39424f" stroke-width="1"${dash}><title>${esc(e.kind)}</title></line>`;
+    svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#34373a" stroke-width="1"${dash}><title>${esc(e.kind)}</title></line>`;
   }
   for (const n of data.nodes) {
     const p = pos[n.id];
     const fill = n.kind === 'finding' ? (sevColors[n.severity] || colors.finding) : colors[n.kind];
     const label = n.label.length > 17 ? n.label.slice(0, 17) + '..' : n.label;
     svg += `<g class="gnode" data-id="${esc(n.id)}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="7" fill="${fill}"><title>${esc(n.detail)}</title></circle>` +
-      `<text x="${p.x + 11}" y="${p.y + 4}" fill="#d7dee8" font-size="11">${esc(label)}</text></g>`;
+      `<text x="${p.x + 11}" y="${p.y + 4}" fill="#d6d6d6" font-size="11">${esc(label)}</text></g>`;
   }
   svg += '</svg>';
   list.innerHTML = '<div class="tree"><h3>Attack graph</h3><p>' + data.nodes.length + ' nodes, ' + data.edges.length + ' edges. Dashed lines are page links. Click a node for detail.</p>' + svg + '</div>';
@@ -867,8 +1112,8 @@ async function loadPhone(){
   }
   list.innerHTML = `<div class="tree"><h3>Phone proxy setup</h3>
     <p>Scan with your phone camera (same Wi-Fi):</p>
-    <div style="background:#fff;display:inline-block;padding:10px;border-radius:8px">${data.qr_svg}</div>
-    <p>Setup page: <a style="color:#7fd4ff" href="${esc(data.setup_url)}">${esc(data.setup_url)}</a></p>
+    <div style="background:#fff;display:inline-block;padding:10px;border-radius:4px">${data.qr_svg}</div>
+    <p>Setup page: <a  href="${esc(data.setup_url)}">${esc(data.setup_url)}</a></p>
     <p>Phone proxy: <b>${esc(data.proxy_host)}:${data.proxy_port}</b></p>
     ${data.warnings.map(w => '<p>' + esc(w) + '</p>').join('')}
     </div>`;
@@ -933,7 +1178,7 @@ async function loadMore(){
     profiles.profiles.map(p => `<div>${esc(p.name)} budget=${p.budget} checks=${esc(p.checks.join(','))} - ${esc(p.description)}</div>`).join('') +
     '<input id="profileseed" placeholder="seed URL for profile run" size="36"> <button onclick="runProfile()">Run quick profile</button>' +
     '<p>Schedules: ' + (schedules.schedules.map(s => '#' + s.id + ' ' + esc(s.name) + ' ' + esc(s.cron) + ' ' + esc(s.profile)).join('; ') || 'none') + '</p>' +
-    '<p>CI export: <a style="color:#7fd4ff" href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> - <a style="color:#7fd4ff" href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></p></div>';
+    '<p>CI export: <a  href="/api/ci?platform=github&profile=standard" target="_blank">GitHub YAML</a> - <a  href="/api/ci?platform=gitlab&profile=standard" target="_blank">GitLab YAML</a></p></div>';
   html += '<div class="tree"><h3>Browser, TLS, upstream</h3>' +
     '<button onclick="launchBrowser()">Launch isolated browser via Fumbo proxy</button> ' +
     '<button onclick="updateCheck()">Check for updates (opt-in)</button>' +
@@ -949,8 +1194,8 @@ async function loadMore(){
     ', endpoints ' + analysis.endpoint_count + ', params ' + analysis.param_count +
     ', tech ' + esc((analysis.technologies || []).join(', ') || 'unknown') + '</p>' +
     '<p>Top risks: ' + esc((analysis.top_risks || []).join('; ') || 'none yet') + '</p>' +
-    '<p><a style="color:#7fd4ff" href="/api/analysis?format=markdown" target="_blank">Full analysis markdown</a> - ' +
-    '<a style="color:#7fd4ff" href="/api/project/export" target="_blank">Export project (team merge)</a></p></div>';
+    '<p><a  href="/api/analysis?format=markdown" target="_blank">Full analysis markdown</a> - ' +
+    '<a  href="/api/project/export" target="_blank">Export project (team merge)</a></p></div>';
   html += '<div class="tree"><h3>Academy lessons (labs)</h3>' +
     academy.lessons.map(l => `<div>${l.done ? '[done]' : '[ ]'} ${esc(l.title)} - lab ${esc(l.lab)}, expected ${esc(l.expected_check)}<br>${esc(l.goal)}</div>`).join('') +
     '</div>';
@@ -1032,6 +1277,7 @@ document.addEventListener('keydown', e => {
     const pct = Math.min(80, Math.max(20, (e.clientX - rect.left) / rect.width * 100));
     main.style.gridTemplateColumns = pct + '% 6px 1fr'; });
 })();
+renderToolstrip();
 load();
 setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 4000);
 </script>

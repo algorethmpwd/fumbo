@@ -81,8 +81,30 @@ async fn ui_tabs_visible_and_repeater_history_collaborator_work() {
         "id=\"resizer\"",
         "Settings / More",
         "colorHttp",
+        "id=\"menubar\"",
+        "id=\"toolbar\"",
+        "id=\"statusbar\"",
+        "id=\"toolstrip\"",
+        "id=\"ctxmenu\"",
+        "Project overview",
+        "Issues by severity",
+        "Recent activity",
+        "Send to Organizer",
+        "Copy URL",
     ] {
         assert!(html.contains(label), "desktop UI missing: {label}");
+    }
+    // v0.6.2: no AI-dashboard tells.
+    for banned in [
+        "linear-gradient",
+        "class=\"cards\"",
+        "class=\"card\"",
+        "Solve the mystery",
+    ] {
+        assert!(
+            !html.contains(banned),
+            "AI-gen UI tell still present: {banned}"
+        );
     }
 
     let state = test_state();

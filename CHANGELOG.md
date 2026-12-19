@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.2 - Desktop UI redesign
+
+- Rebuilt the shell as a compact native desktop tool: menu bar,
+  toolbar, status bar, open-tool tab strip, flat neutral surfaces,
+  single orange accent, 12-13px text, sharp corners. No card grid,
+  no gradients, no glowing buttons, no emoji icons (inline SVG line
+  icons instead).
+- Dashboard is now a Project overview: project facts, issues by
+  severity with bars, recent activity and latest issues tables,
+  quick actions list.
+- History: sortable dense table, right-click context menu (Open,
+  Send to Repeater/Intruder/Organizer, Copy URL), request/response
+  panes with line numbers.
+- Repeater: multiple request sub-tabs, editor line-number gutter,
+  numbered response pane.
+- Toast notifications, dark/light theme and compact/comfortable
+  density toggles persisted in the browser, terse empty states.
+
 ## 0.6.1 - Visible tools UI
 
 - Burp-like visible top tabs: Dashboard, Proxy / History, Target /
