@@ -76,6 +76,7 @@ jobs:
           New-Item -ItemType Directory -Force dist, stage | Out-Null
           Copy-Item target/release/fumbo.exe, target/release/fumbo-desktop.exe stage/
           Copy-Item scripts/fumbo.nsi stage/
+          Copy-Item crates/fumbo/assets/fumbo.ico stage/
           choco install nsis -y --no-progress
           Push-Location stage
           & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$VERSION" fumbo.nsi
