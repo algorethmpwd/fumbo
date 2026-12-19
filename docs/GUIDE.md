@@ -24,8 +24,9 @@ Only test systems you own or have written permission to test.
 - Verify SHA256SUMS from the release before running. Builds are unsigned,
   so Windows SmartScreen may warn.
 - Update later from inside Fumbo: Settings > Updates, or
-  `fumbo update install --yes` (downloads, verifies SHA-256, launches
-  the installer; never silent).
+  `fumbo update install --yes` (one click/confirm, then silent:
+  portable package downloaded, SHA-256 verified, install replaced
+  in place, app relaunches. No installer wizard).
 
 ## Status
 
@@ -624,7 +625,7 @@ planned means a named phase delivers it.
 | TLS settings, client certs, upstream proxy | done | v0.6: TLS versions and ALPN, client certificate mutual TLS with PEM validation, upstream HTTP CONNECT and SOCKS5 (no-auth) wired into client paths, fake-upstream tests. Authenticated SOCKS5 not supported yet |
 | Scan profiles and scheduling | done | v0.6: quick/standard/deep/api/passive-only plus custom profiles, cron-like schedules checked every minute in serve, run-due, GitHub/GitLab CI YAML export |
 | Team collaboration | partial | v0.6: issue comments and assignees, API tokens (hash only), shared hunt queue token auth, project export/import merge with dedup. No realtime multi-user server |
-| Auto-update | partial | v0.6: opt-in GitHub releases check and checksum verify, never silent, never installs. Public feed at algorethmpwd.github.io/fumbo/releases/latest.json; v0.8.1 downloads, verifies SHA-256 and launches the installer on explicit user action only |
+| Auto-update | done | v0.8.4: one click, then silent in-place update. Portable zip/tarball/deb/dmg downloaded, SHA-256 verified (digest or SHA256SUMS, refuses unverified), progress bar, hidden helper closes core+desktop, renames locked exe aside, replaces install, relaunches with What's New. No installer wizard. NSIS closes running Fumbo and upgrades existing installs silently |
 | Signed installers | partial | v0.6: unsigned artifacts plus SHA256SUMS and release scripts for Linux/macOS/Windows. Signing certificates cost money; see docs/RELEASE.md. No fake signing claims |
 | Academy / training | done | v0.6: seven lessons on the built-in labs with done tracking, CLI/API/UI and docs/ACADEMY.md |
 | BYOK AI bug-finding help | partial | Phase 4 plus polish: hunt mode proposals from BYOK AI into the approval queue. OpenAI-compatible, Anthropic and Gemini request shapes, auth headers, redaction and response parsing all verified against local mock providers; live provider keys still untested |

@@ -832,8 +832,8 @@ pub async fn http_get(url: &str) -> Result<(u16, Vec<u8>)> {
     Err(anyhow!("too many redirects fetching {url}"))
 }
 
-/// Opt-in update check. Only called when the user asks (CLI/API/UI
-/// button). Never silent, never installs by itself.
+/// Update check. The UI checks quietly; installing only ever happens
+/// from an explicit user click, then silently in place (updater.rs).
 pub async fn update_check(repo: &str) -> Result<v06::UpdateInfo> {
     update_check_feed(repo, "").await
 }
@@ -852,109 +852,7 @@ pub async fn update_check_feed(repo: &str, feed: &str) -> Result<v06::UpdateInfo
     v06::parse_github_release(&String::from_utf8_lossy(&body), env!("CARGO_PKG_VERSION"))
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct UpdateInstallOutcome {
-    pub latest: String,
-    pub installer_name: String,
-    pub saved_to: String,
-    pub sha256: String,
-    pub launched: bool,
-    pub note: String,
-}
-
-/// Download the release installer, verify its SHA-256 (release digest or
-/// SHA256SUMS asset; refuses when neither is available), then launch it.
-/// Only ever called from an explicit user action: CLI `update install
-/// --yes` or the Settings install button. Never silent.
-pub async fn update_install(repo: &str, feed: &str, launch: bool) -> Result<UpdateInstallOutcome> {
-    let info = update_check_feed(repo, feed).await?;
-    if info.installer_url.is_empty() {
-        return Err(anyhow!(
-            "release {} has no installer asset for this OS. See {}",
-            info.latest,
-            info.download_url
-        ));
-    }
-    let (status, bytes) = http_get(&info.installer_url).await?;
-    if status != 200 {
-        return Err(anyhow!(
-            "installer download returned {status} from {}",
-            info.installer_url
-        ));
-    }
-    let mut expected = info.installer_sha256.clone();
-    if expected.is_empty() && !info.checksums_url.is_empty() {
-        let (s2, sums) = http_get(&info.checksums_url).await?;
-        if s2 == 200 {
-            expected = v06::checksum_for(&String::from_utf8_lossy(&sums), &info.installer_name)
-                .unwrap_or_default();
-        }
-    }
-    if expected.is_empty() {
-        return Err(anyhow!(
-            "no SHA-256 published for {} (no digest, no SHA256SUMS entry). Refusing to install unverified bytes.",
-            info.installer_name
-        ));
-    }
-    if !v06::verify_checksum(&bytes, &expected) {
-        return Err(anyhow!(
-            "checksum MISMATCH for {}. Do not run it.",
-            info.installer_name
-        ));
-    }
-    let dir = std::env::temp_dir().join("fumbo-update");
-    std::fs::create_dir_all(&dir)?;
-    let dest = dir.join(&info.installer_name);
-    std::fs::write(&dest, &bytes)?;
-    #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut launched = false;
-    #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut note = format!("verified and saved to {}", dest.display());
-    if launch {
-        // Explicit user click only. Per-OS: Windows runs the setup exe,
-        // macOS opens the dmg, Linux opens the deb/AppImage/tarball
-        // with the system handler (software centre / archive manager).
-        #[cfg(windows)]
-        {
-            std::process::Command::new(&dest).spawn()?;
-            launched = true;
-            note = "installer launched; finish the wizard, then restart Fumbo".to_string();
-        }
-        #[cfg(target_os = "macos")]
-        {
-            std::process::Command::new("open").arg(&dest).spawn()?;
-            launched = true;
-            note = "disk image opened; drag Fumbo to Applications, then restart Fumbo".to_string();
-        }
-        #[cfg(all(not(windows), not(target_os = "macos")))]
-        {
-            match std::process::Command::new("xdg-open").arg(&dest).spawn() {
-                Ok(_) => {
-                    launched = true;
-                    note = format!(
-                        "installer opened from {}; finish installing, then restart Fumbo",
-                        dest.display()
-                    );
-                }
-                Err(_) => {
-                    note = format!(
-                        "verified and saved to {}. Install it (sudo dpkg -i {} for the .deb), then restart Fumbo.",
-                        dest.display(),
-                        dest.display()
-                    );
-                }
-            }
-        }
-    }
-    Ok(UpdateInstallOutcome {
-        latest: info.latest,
-        installer_name: info.installer_name,
-        saved_to: dest.display().to_string(),
-        sha256: expected.to_lowercase(),
-        launched,
-        note,
-    })
-}
+pub use crate::updater::{update_install, UpdateInstallOutcome};
 
 // ------------------------------------------------------------ analysis and Academy
 

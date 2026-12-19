@@ -546,7 +546,7 @@ enum Command {
         #[arg(long, default_value = "markdown")]
         format: String,
     },
-    /// Opt-in update check against GitHub releases. Never silent.
+    /// Check for / silently install updates in place.
     Update {
         #[command(subcommand)]
         action: UpdateAction,
@@ -1246,19 +1246,31 @@ enum UpdateAction {
         #[arg(long, default_value = "")]
         feed: String,
     },
-    /// Download, verify SHA-256 and launch the release installer.
-    /// Requires --yes: updates are never silent.
+    /// Download, verify SHA-256 and silently replace this install
+    /// in place, then relaunch. No installer wizard. Requires --yes.
     Install {
         #[arg(long, default_value = "algorethmpwd/fumbo")]
         repo: String,
         #[arg(long, default_value = "")]
         feed: String,
-        /// Confirm you want to download and launch the installer.
+        /// Confirm you want to download and silently install.
         #[arg(long)]
         yes: bool,
-        /// Download and verify only, do not launch.
+        /// Download, verify and stage only, do not replace/relaunch.
         #[arg(long)]
         no_launch: bool,
+    },
+    /// Hidden helper: replace the install from staging, relaunch.
+    #[command(hide = true)]
+    Apply {
+        #[arg(long)]
+        staging: PathBuf,
+        #[arg(long)]
+        install_dir: PathBuf,
+        #[arg(long, default_value_t = 0)]
+        wait_pid: u32,
+        #[arg(long)]
+        no_relaunch: bool,
     },
     /// Verify a downloaded file against a SHA-256 checksum.
     Verify {
@@ -3579,9 +3591,12 @@ async fn main() -> Result<()> {
                     info.current, info.latest, info.update_available, info.download_url
                 );
                 if !info.installer_name.is_empty() {
-                    println!("installer {} {}", info.installer_name, info.installer_url);
+                    println!(
+                        "update asset {} {}",
+                        info.installer_name, info.installer_url
+                    );
                 }
-                println!("Run: fumbo update install --yes  (downloads, verifies SHA-256, launches installer. Never silent.)");
+                println!("Run: fumbo update install --yes  (downloads, verifies SHA-256, silently replaces this install and relaunches. No wizard.)");
                 Ok(())
             }
             UpdateAction::Install {
@@ -3592,15 +3607,25 @@ async fn main() -> Result<()> {
             } => {
                 if !yes {
                     return Err(anyhow::anyhow!(
-                        "refusing: pass --yes to confirm downloading and launching the installer. Updates are never silent."
+                        "refusing: pass --yes to confirm downloading and silently installing the update."
                     ));
                 }
                 let outcome = gaps::update_install(&repo, &feed, !no_launch).await?;
                 println!(
-                    "latest {} installer {} sha256 {} launched={}",
+                    "latest {} asset {} sha256 {} launched={}",
                     outcome.latest, outcome.installer_name, outcome.sha256, outcome.launched
                 );
                 println!("{}", outcome.note);
+                Ok(())
+            }
+            UpdateAction::Apply {
+                staging,
+                install_dir,
+                wait_pid,
+                no_relaunch,
+            } => {
+                fumbo::updater::apply_update(&staging, &install_dir, wait_pid, !no_relaunch)?;
+                println!("silent update applied into {}", install_dir.display());
                 Ok(())
             }
             UpdateAction::Verify { file, sha256 } => {

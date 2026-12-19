@@ -1270,9 +1270,10 @@ pub struct UpdateInfo {
     pub checksums_url: String,
 }
 
-/// Pick the installer asset for this OS from a GitHub release assets list.
-/// Windows prefers fumbo-*-setup.exe, Linux a .deb/AppImage/tarball,
-/// macOS a .dmg/zip. Returns (name, url, sha256-from-digest).
+/// Pick the silent-update asset for this OS from a GitHub release.
+/// Windows uses the portable zip (never the NSIS setup wizard),
+/// Linux the tarball (deb as fallback), macOS the dmg (zip fallback).
+/// Returns (name, url, sha256-from-digest, checksums_url).
 pub fn pick_installer_asset(value: &serde_json::Value) -> (String, String, String, String) {
     let assets = value["assets"].as_array().cloned().unwrap_or_default();
     let mut checksums_url = String::new();
@@ -1286,30 +1287,27 @@ pub fn pick_installer_asset(value: &serde_json::Value) -> (String, String, Strin
         }
         let lower = name.to_lowercase();
         let score = if cfg!(windows) {
-            if lower.ends_with("-setup.exe") {
+            if lower.contains("windows") && lower.ends_with(".zip") {
                 100
-            } else if lower.ends_with(".exe") {
-                60
-            } else if lower.contains("windows") && lower.ends_with(".zip") {
-                40
             } else {
                 0
             }
         } else if cfg!(target_os = "macos") {
             if lower.ends_with(".dmg") {
                 100
-            } else if lower.contains("macos") || lower.contains("darwin") {
-                60
+            } else if (lower.contains("macos") || lower.contains("darwin"))
+                && lower.ends_with(".zip")
+            {
+                90
             } else {
                 0
             }
-        } else if lower.ends_with(".deb") {
+        } else if lower.contains("linux") && lower.ends_with(".tar.gz") {
             100
-        } else if lower.ends_with(".appimage") {
+        } else if lower.ends_with(".deb") {
             90
-        } else if lower.contains("linux") && (lower.ends_with(".tar.gz") || lower.ends_with(".zip"))
-        {
-            60
+        } else if lower.ends_with(".appimage") {
+            80
         } else {
             0
         };

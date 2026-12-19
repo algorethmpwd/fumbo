@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.4 - silent in-place updates, no installer wizard
+
+- Update button now truly silent after one click: downloads the
+  portable package (Windows zip, Linux tarball/deb, macOS dmg),
+  verifies SHA-256, shows a progress bar, extracts to temp, then a
+  hidden helper closes Fumbo core + desktop, renames any locked exe
+  aside, replaces the installed files in place and relaunches with
+  What's New. No NSIS wizard, no folder prompt, no terminal.
+- Windows installer also closes running Fumbo before writing files
+  (fixes "Error opening file for writing" on fumbo.exe), renames
+  locked exes aside, and upgrades an existing install silently and
+  relaunches, so updating from older versions is silent too.
+- Linux: tarball payload replaces the install in place; a .deb
+  payload is extracted to a per-user install when the system dir is
+  not writable, no dpkg/admin prompt. macOS: dmg is mounted, the app
+  copied over the old install, detached, relaunched.
+
 ## 0.8.3 - one title bar, clean Settings, AI panel, MCP docs
 
 - One title bar only: Windows desktop app is a native frameless

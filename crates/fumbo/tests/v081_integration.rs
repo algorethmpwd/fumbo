@@ -12,20 +12,48 @@ fn sha256_hex(data: &[u8]) -> String {
     format!("{:x}", h.finalize())
 }
 
-/// Mock release server: /latest.json, /fumbo-9.9.9-setup.exe (or the
-/// OS-appropriate asset name), /SHA256SUMS. `tamper` flips installer
-/// bytes after the digest was computed.
+/// Mock release server: /latest.json, the OS silent-update asset
+/// (portable zip / tarball, never a setup wizard), /SHA256SUMS.
+/// `tamper` flips asset bytes after the digest was computed.
 async fn mock_release(tamper: bool, with_digest: bool) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let asset = if cfg!(windows) {
-        "fumbo-9.9.9-setup.exe"
+        "fumbo-9.9.9-windows-portable.zip"
     } else if cfg!(target_os = "macos") {
-        "fumbo-9.9.9-macos.dmg"
+        "fumbo-9.9.9-macos.zip"
     } else {
-        "fumbo_9.9.9_amd64.deb"
+        "fumbo-9.9.9-linux-x86_64.tar.gz"
     };
-    let installer: Vec<u8> = b"FAKE-FUMBO-INSTALLER-BYTES".to_vec();
+    // A real archive holding dummy payload binaries, so the silent
+    // updater can extract and stage it exactly like a release.
+    let installer: Vec<u8> = {
+        let dir = std::env::temp_dir().join(format!(
+            "fumbo-mock-{}-{tamper}-{with_digest}",
+            std::process::id()
+        ));
+        let payload = dir.join("payload");
+        std::fs::create_dir_all(&payload).unwrap();
+        let exe = if cfg!(windows) { ".exe" } else { "" };
+        std::fs::write(payload.join(format!("fumbo{exe}")), b"NEW-FUMBO").unwrap();
+        std::fs::write(payload.join(format!("fumbo-desktop{exe}")), b"NEW-DESKTOP").unwrap();
+        let archive = dir.join(asset);
+        let status = std::process::Command::new("tar")
+            .args(if asset.ends_with(".zip") {
+                vec!["-a", "-cf"]
+            } else {
+                vec!["-czf"]
+            })
+            .arg(&archive)
+            .arg("-C")
+            .arg(&payload)
+            .arg(format!("fumbo{exe}"))
+            .arg(format!("fumbo-desktop{exe}"))
+            .status()
+            .unwrap();
+        assert!(status.success(), "tar must build the mock update archive");
+        std::fs::read(&archive).unwrap()
+    };
     let digest = sha256_hex(&installer);
     let base = format!("http://127.0.0.1:{port}");
     let release = serde_json::json!({
@@ -91,10 +119,12 @@ async fn update_check_and_install_verify_digest() {
     assert_eq!(info.installer_sha256.len(), 64);
     let outcome = fumbo::gaps::update_install("", &feed, false).await.unwrap();
     assert!(!outcome.launched);
-    assert_eq!(
-        std::fs::read(&outcome.saved_to).unwrap(),
-        b"FAKE-FUMBO-INSTALLER-BYTES"
+    assert!(
+        outcome.installer_name.ends_with(".zip") || outcome.installer_name.ends_with(".tar.gz")
     );
+    assert!(!outcome.installer_name.contains("setup"));
+    assert!(std::path::Path::new(&outcome.saved_to).is_file());
+    assert!(outcome.note.contains("staged"), "{}", outcome.note);
 }
 
 #[tokio::test]

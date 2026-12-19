@@ -1,32 +1,32 @@
 {
-  "tag_name": "v0.8.3",
-  "name": "Fumbo 0.8.3",
-  "body": "## 0.8.3 - one title bar, clean Settings, AI panel, MCP docs\n\n- One title bar only: Windows desktop app is a native frameless\n  window (tao + wry/WebView2, free), Fumbo dark menu bar is the\n  title bar with lime icon, drag, minimize/maximize/close and edge\n  resize. No white native bar, no terminal. Browser fallback keeps\n  the native bar only, in-page controls hidden.\n- Decluttered UI: short labels, tables/cards, detail behind\n  expandable help. Settings is AI / Plugins / Profiles / Updates,\n  advanced collapsed. No more text walls.\n- AI Settings panel: provider picker (OpenAI-compatible, Anthropic,\n  Gemini, Ollama, LM Studio), model, base URL, API key saved to the\n  OS keyring only (never shown or logged), Test connection, local\n  detect, and an Ask box that can call Fumbo tools safely: read-only\n  tools run at once, scans become hunt proposals needing approval,\n  scope and budget enforced, zero traffic before approval.\n- Website: MCP section with copy-paste Claude/Codex/generic agent\n  setup, Docs section (quickstart, proxy CA, scanner,\n  Repeater/Intruder, Collaborator, MCP, AI BYOK, labs, FAQ).\n\n",
-  "html_url": "https://github.com/algorethmpwd/fumbo/releases/tag/v0.8.3",
+  "tag_name": "v0.8.4",
+  "name": "Fumbo 0.8.4",
+  "body": "\n- Update button now truly silent after one click: downloads the\n  portable package (Windows zip, Linux tarball/deb, macOS dmg),\n  verifies SHA-256, shows a progress bar, extracts to temp, then a\n  hidden helper closes Fumbo core + desktop, renames any locked exe\n  aside, replaces the installed files in place and relaunches with\n  What's New. No NSIS wizard, no folder prompt, no terminal.\n- Windows installer also closes running Fumbo before writing files\n  (fixes \"Error opening file for writing\" on fumbo.exe), renames\n  locked exes aside, and upgrades an existing install silently and\n  relaunches, so updating from older versions is silent too.\n- Linux: tarball payload replaces the install in place; a .deb\n  payload is extracted to a per-user install when the system dir is\n  not writable, no dpkg/admin prompt. macOS: dmg is mounted, the app\n  copied over the old install, detached, relaunched.\n\n",
+  "html_url": "https://github.com/algorethmpwd/fumbo/releases/tag/v0.8.4",
   "assets": [
     {
-      "name": "fumbo-0.8.3-linux-x86_64.tar.gz",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-linux-x86_64.tar.gz",
-      "digest": "sha256:19a72c1dbf7be5a74b9f819cdf1c532fd0a371963a8bf58b491c60a432ef6837"
+      "name": "fumbo-0.8.4-linux-x86_64.tar.gz",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-linux-x86_64.tar.gz",
+      "digest": "sha256:bb2fecc2cf1b7a1dd4d019fdcbf3d0ae0a96ba1c6a0326d15609dd78a192db29"
     },
     {
-      "name": "fumbo-0.8.3-setup.exe",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-setup.exe",
-      "digest": "sha256:c9a5a7762d0d091ad05df50e7a403f36b9ee62c77a88e3863f36c4b0134b2974"
+      "name": "fumbo-0.8.4-setup.exe",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-setup.exe",
+      "digest": "sha256:57a2332f564e526d4b4fd1155e7fbb931294bbd0703990742299e38c116e09a8"
     },
     {
-      "name": "fumbo-0.8.3-windows-portable.zip",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo-0.8.3-windows-portable.zip",
-      "digest": "sha256:1f7536914bc82cbc81f76f51566d6588cec9cdd388c08540e3d53442b471f279"
+      "name": "fumbo-0.8.4-windows-portable.zip",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-windows-portable.zip",
+      "digest": "sha256:92b682bc60ddc5a9422d99f7f970a15c80a227a02ef9dd4c748f681c412f55cc"
     },
     {
-      "name": "fumbo_0.8.3_amd64.deb",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/fumbo_0.8.3_amd64.deb",
-      "digest": "sha256:f1a8b266d9c93aa8ce2f012a1037a7824bbebefdac61bd94b932bb873b81acb0"
+      "name": "fumbo_0.8.4_amd64.deb",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo_0.8.4_amd64.deb",
+      "digest": "sha256:3e832c3db6cce7c943feb534fe19ae48bdd5427746e394d6bfae2ca4553b18ca"
     },
     {
       "name": "SHA256SUMS",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.3/SHA256SUMS"
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/SHA256SUMS"
     }
   ]
 }

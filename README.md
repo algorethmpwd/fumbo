@@ -56,7 +56,7 @@ Honest limits and reproduce steps: [docs/SCOREBOARD.md](docs/SCOREBOARD.md)
 
 ## Updates
 
-Fumbo checks for new releases and shows a small **Update available** button in the app. Press it, read the notes, download and install - SHA-256 verified, never silent, on exe, deb and dmg. First launch after updating shows **What's New**.
+Fumbo checks for new releases and shows a small **Update available** button in the app. Press it once and it updates silently in place - portable package downloaded, SHA-256 verified, files replaced, app relaunches. No installer wizard, on Windows, Linux and macOS. First launch after updating shows **What's New**.
 
 ## Docs
 

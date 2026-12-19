@@ -110,6 +110,8 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #updatepanel,#whatsnew,#donatepanel,#capanel,#scopepanel{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
   #updatepanel h3,#whatsnew h3,#donatepanel h3,#capanel h3,#scopepanel h3{margin:0 0 8px;font-size:14px}
   #updatepanel pre,#whatsnew pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
+  #updatebarwrap{display:none;height:8px;background:var(--panel2);border:1px solid var(--border);border-radius:4px;overflow:hidden;margin:10px 0 4px}
+  #updatebar{height:100%;width:0;background:var(--accent,#c3d809);transition:width .3s ease}
   /* labs */
   .labgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:12px}
   .labcard{background:var(--panel);border:1px solid var(--border2);border-top:3px solid var(--accent);border-radius:6px;padding:12px}
@@ -329,8 +331,9 @@ Wildcard <code>*.example.com</code> covers subdomains. Only test what you own or
 </div>
 <div id="updatepanel"><h3 id="updatetitle">Update available</h3><pre id="updatenotes"></pre>
 <p class="muted" id="updatefile"></p>
-<button class="tbtn" onclick="updateInstallFromPanel()">Download and install</button>
+<button class="tbtn" id="updateinstallbtn" onclick="updateInstallFromPanel()">Update now (silent, restarts itself)</button>
 <button class="tbtn" onclick="document.getElementById('updatepanel').style.display='none'">Later</button>
+<div id="updatebarwrap"><div id="updatebar"></div></div>
 <p class="muted" id="updatestatus"></p></div>
 <div id="whatsnew"><h3 id="whatsnewtitle">What's new</h3><pre id="whatsnewnotes"></pre>
 <button class="tbtn" onclick="dismissWhatsNew()">Got it</button></div>
@@ -1526,7 +1529,7 @@ async function loadMore(){
   // Updates
   html += '<section class="setcard"><h3>Updates</h3>' +
     '<div class="setrow"><button onclick="updateCheck()">Check</button><button onclick="updateInstall()">Download + install</button></div>' +
-    '<details class="help"><summary>Help</summary>Never silent. SHA-256 verified before launch. <input id="updatefeed" placeholder="feed URL (blank = GitHub)" size="40"></details><pre id="moreout"></pre></section>';
+    '<details class="help"><summary>Help</summary>One click, then silent: downloads the portable package, verifies SHA-256, replaces this install in place and restarts. No installer wizard. <input id="updatefeed" placeholder="feed URL (blank = GitHub)" size="40"></details><pre id="moreout"></pre></section>';
   // Advanced, collapsed
   html += '<section class="setcard"><h3>Advanced</h3>' +
     '<details class="help"><summary>Browser / TLS / upstream</summary>' +
@@ -1631,13 +1634,35 @@ async function updateCheck(){
   const data = await res.json();
   document.getElementById('moreout').textContent = data.error || ('current ' + data.current + ' latest ' + data.latest + ' update_available=' + data.update_available + (data.installer_name ? ' installer=' + data.installer_name : '') + ' ' + data.download_url);
 }
+async function pollUpdateProgress(statusEl){
+  const wrap = document.getElementById('updatebarwrap');
+  const bar = document.getElementById('updatebar');
+  if (wrap) wrap.style.display = 'block';
+  for (let i = 0; i < 600; i++) {
+    try {
+      const p = await (await fetch('/api/update/progress')).json();
+      if (bar) bar.style.width = (p.percent || 0) + '%';
+      if (statusEl) statusEl.textContent = (p.message || p.phase || '') + (p.percent ? ' ' + p.percent + '%' : '');
+      if (p.error) return p;
+      if (p.restarting) { if (statusEl) statusEl.textContent = 'Installing silently, Fumbo is restarting itself...'; return p; }
+      if (p.done) return p;
+    } catch (e) { /* core exiting for restart: keep last message */ return null; }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  return null;
+}
 async function updateInstall(){
-  if (!confirm('Download the latest Fumbo installer, verify its SHA-256 and launch it?')) return;
-  document.getElementById('moreout').textContent = 'downloading and verifying installer...';
+  if (!confirm('Download the update, verify its SHA-256, silently replace this install and restart Fumbo?')) return;
+  const out = document.getElementById('moreout');
+  out.textContent = 'downloading, verifying and installing silently...';
   const feed = (document.getElementById('updatefeed') || {}).value || '';
-  const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: feed.trim()})});
-  const data = await res.json();
-  document.getElementById('moreout').textContent = data.error || (data.note + ' sha256=' + data.sha256);
+  const polling = pollUpdateProgress(out);
+  try {
+    const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: feed.trim()})});
+    const data = await res.json();
+    out.textContent = data.error || (data.note + ' sha256=' + data.sha256);
+  } catch (e) { out.textContent = 'Installing silently, Fumbo is restarting itself...'; }
+  await polling;
 }
 async function saveUpstream(){
   const value = document.getElementById('upstream').value.trim();
@@ -1699,15 +1724,22 @@ function showUpdatePanel(){
   if (!pendingUpdate) return;
   document.getElementById('updatetitle').textContent = 'Fumbo ' + pendingUpdate.latest + ' is available';
   document.getElementById('updatenotes').textContent = pendingUpdate.notes || 'See the release page for notes.';
-  document.getElementById('updatefile').textContent = pendingUpdate.installer_name ? ('Installer for this computer: ' + pendingUpdate.installer_name) : '';
+  document.getElementById('updatefile').textContent = pendingUpdate.installer_name ? ('Silent update package: ' + pendingUpdate.installer_name) : '';
   document.getElementById('updatepanel').style.display = 'block';
 }
 async function updateInstallFromPanel(){
   const st = document.getElementById('updatestatus');
-  st.textContent = 'Downloading and verifying SHA-256...';
-  const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: updateFeedParam})});
-  const data = await res.json();
-  st.textContent = data.error || (data.note + ' Restart Fumbo to finish; What\'s New will show on first launch.');
+  const btn = document.getElementById('updateinstallbtn');
+  if (btn) btn.disabled = true;
+  st.textContent = 'Downloading update...';
+  const polling = pollUpdateProgress(st);
+  try {
+    const res = await fetch('/api/update/install', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({feed: updateFeedParam})});
+    const data = await res.json();
+    st.textContent = data.error || 'Installing silently, Fumbo is restarting itself. What\'s New shows on relaunch.';
+    if (data.error && btn) btn.disabled = false;
+  } catch (e) { st.textContent = 'Installing silently, Fumbo is restarting itself...'; }
+  await polling;
 }
 let whatsNewVersion = '';
 async function maybeShowWhatsNew(){

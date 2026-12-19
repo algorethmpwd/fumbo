@@ -18,5 +18,6 @@ pub mod scanner4;
 pub mod state;
 pub mod tools;
 pub mod ui;
+pub mod updater;
 pub mod v07;
 pub mod v08;

@@ -118,6 +118,7 @@ fn find_browser() -> Option<PathBuf> {
 /// hidden, still one bar).
 #[cfg(windows)]
 fn run_frameless(url: &str) -> Result<(), String> {
+    // url may already carry ?whatsnew=1 after a silent update.
     use tao::dpi::{LogicalPosition, LogicalSize};
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -140,7 +141,11 @@ fn run_frameless(url: &str) -> Result<(), String> {
         .with_window_icon(icon)
         .build(&event_loop)
         .map_err(|e| format!("tao window: {e}"))?;
-    let frameless_url = format!("{url}?frameless=1");
+    let frameless_url = if url.contains('?') {
+        format!("{url}&frameless=1")
+    } else {
+        format!("{url}?frameless=1")
+    };
     let webview = WebViewBuilder::new()
         .with_url(&frameless_url)
         .with_ipc_handler(move |req| {
@@ -196,6 +201,7 @@ fn run_frameless(url: &str) -> Result<(), String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let check_only = args.iter().any(|a| a == "--check");
+    let whatsnew = args.iter().any(|a| a == "--whatsnew");
     // Project open/save: --project PATH picks the .fumbo file
     // (created if missing); --scope HOST is repeatable and passed to
     // the core. Default project lives in ~/.fumbo/project.fumbo.
@@ -217,7 +223,11 @@ fn main() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(8090);
-    let url = format!("http://127.0.0.1:{api_port}/");
+    let url = if whatsnew {
+        format!("http://127.0.0.1:{api_port}/?whatsnew=1")
+    } else {
+        format!("http://127.0.0.1:{api_port}/")
+    };
     let mut child: Option<Child> = None;
     if !api_up(api_port) {
         let core = sibling_fumbo();

@@ -2020,8 +2020,12 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 Err(e) => err_json(format!("{e:#}")),
             }
         }
-        // Explicit user click in Settings only. Downloads, verifies
-        // SHA-256, launches installer. Never called silently.
+        // Explicit user click only. Downloads the portable asset,
+        // verifies SHA-256, then the hidden helper replaces the
+        // install in place and relaunches. No installer wizard.
+        ("GET", "/api/update/progress") => {
+            json(serde_json::to_value(crate::updater::progress()).unwrap())
+        }
         ("POST", "/api/update/install") => {
             let repo = body_json["repo"].as_str().unwrap_or("");
             let feed = body_json["feed"].as_str().unwrap_or("");
