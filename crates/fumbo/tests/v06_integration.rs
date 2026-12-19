@@ -565,7 +565,7 @@ fn infiltrator_sources_and_release_docs_exist() {
     .unwrap();
     assert!(java.contains("premain"));
     assert!(java.contains("onSql"));
-    assert!(java.contains("NOT compile-tested"));
+    assert!(java.contains("compile-tested"));
     let dotnet =
         std::fs::read_to_string(root.join("infiltrator/dotnet/FumboInfiltrator.cs")).unwrap();
     assert!(dotnet.contains("FUMBO_OAST_URL"));

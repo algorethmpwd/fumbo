@@ -1245,6 +1245,59 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 fumbo_core::v06::clickjack_recorder_poc(url),
             )
         }
+
+        ("POST", "/api/scan-control") => {
+            let action = body_json["action"].as_str().unwrap_or("status");
+            if action == "recovery" {
+                json(crate::v07::scan_recovery(state))
+            } else {
+                match crate::v07::scan_control(action) {
+                    Ok(v) => json(serde_json::json!({"scan": v})),
+                    Err(e) => err_json(format!("{e:#}")),
+                }
+            }
+        }
+        ("GET", "/api/labs/external") => {
+            json(serde_json::json!({"labs": crate::v07::external_labs()}))
+        }
+        ("POST", "/api/labs/run-external") => {
+            match crate::v07::run_external_lab(
+                state,
+                body_json["lab"].as_str().unwrap_or(""),
+                body_json["url"].as_str().unwrap_or(""),
+                body_json["budget"].as_u64().unwrap_or(0) as usize,
+            )
+            .await
+            {
+                Ok(score) => json(serde_json::to_value(score).unwrap()),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/deep-checks") => {
+            match crate::v07::run_deep_checks(
+                state,
+                body_json["url"].as_str().unwrap_or(""),
+                body_json["budget"].as_u64().unwrap_or(0) as usize,
+                body_json["oast_base"].as_str(),
+            )
+            .await
+            {
+                Ok(out) => json(out),
+                Err(e) => err_json(format!("{e:#}")),
+            }
+        }
+        ("POST", "/api/oast/doctor") => json(
+            crate::v07::oast_doctor(
+                state,
+                body_json["domain"].as_str(),
+                body_json["dns"].as_str(),
+            )
+            .await,
+        ),
+        ("GET", "/api/benchmark") => match crate::v07::history_benchmark(100_000) {
+            Ok(out) => json(out),
+            Err(e) => err_json(format!("{e:#}")),
+        },
         ("POST", "/api/browser/launch") => {
             let url = body_json["url"].as_str().unwrap_or("about:blank");
             let proxy = body_json["proxy_addr"].as_str().unwrap_or("127.0.0.1:8080");
@@ -1277,7 +1330,7 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             match fumbo_core::v06::build_h2_frame(frame_type, flags, stream_id, &payload) {
                 Ok(frame) => json(serde_json::json!({
                     "hex": frame.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-                    "note": "Frame editor builds raw frames. Live injection into an existing MITM h2 connection is not done yet.",
+                    "note": "Frame editor builds raw frames. Live injection: POST /api/h2/inject or fumbo h2 inject.",
                 })),
                 Err(e) => err_json(format!("{e:#}")),
             }

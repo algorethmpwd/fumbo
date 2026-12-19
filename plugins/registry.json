@@ -5,7 +5,9 @@
       "version": "1.0.0",
       "description": "Flags internal hostnames and debug headers in responses.",
       "source": "plugins/example-passive",
-      "hooks": ["passive"],
+      "hooks": [
+        "passive"
+      ],
       "sha256": "888f31fdb06ee13b43d9ad68687b6c8f524ceacd777aa589374ae1cc069d4b2a"
     },
     {
@@ -13,7 +15,10 @@
       "version": "1.0.0",
       "description": "Expression injection payload proposal plus match-replace demo.",
       "source": "plugins/example-active",
-      "hooks": ["active", "match-replace"],
+      "hooks": [
+        "active",
+        "match-replace"
+      ],
       "sha256": "f8901cf91b6420d4919ad2c93ba233847744da3965d527d8b5a6cf698dec8878"
     },
     {
@@ -21,8 +26,30 @@
       "version": "1.0.0",
       "description": "Flags missing security headers and version disclosure in responses.",
       "source": "plugins/example-headers",
-      "hooks": ["passive"],
+      "hooks": [
+        "passive"
+      ],
       "sha256": "911d77e4f3f06128e85af15489ece73ae93e6878054bde2f3729d712f8d8272e"
+    },
+    {
+      "name": "example-cors",
+      "version": "1.0.0",
+      "description": "Flags wildcard CORS with credentials.",
+      "source": "plugins/example-cors",
+      "hooks": [
+        "passive"
+      ],
+      "sha256": "8b8deb83b20cd84a7dffac309231b82d5228fd2947e7c829605ea78795183434"
+    },
+    {
+      "name": "example-secrets",
+      "version": "1.0.0",
+      "description": "Flags leaked API-key shapes in responses (values never echoed).",
+      "source": "plugins/example-secrets",
+      "hooks": [
+        "passive"
+      ],
+      "sha256": "ab0411f1018e03729d2a6de38d0c8dec96e9dd1202ae8e11b506f34308dd43be"
     }
   ]
 }

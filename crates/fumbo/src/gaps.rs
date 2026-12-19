@@ -179,9 +179,37 @@ pub fn plugin_verify(name: &str, plugins_dir: &Path, expected_sha256: &str) -> R
 }
 
 pub fn load_registry(path: &Path) -> Result<v06::Registry> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("reading registry {}", path.display()))?;
-    v06::parse_registry(&text)
+    let bytes =
+        std::fs::read(path).with_context(|| format!("reading registry {}", path.display()))?;
+    // Signed registry: a sibling registry.json.sig must verify against
+    // the maintainer key baked into the binary. Tampered = refused.
+    let sig_path = path.with_extension("json.sig");
+    if sig_path.exists() {
+        let sig = std::fs::read_to_string(&sig_path)?;
+        if !crate::v07::verify_registry_signature(&bytes, &sig, crate::v07::REGISTRY_PUBKEY_HEX)? {
+            return Err(anyhow!("registry signature verification FAILED for {} - refusing to install from a tampered registry", path.display()));
+        }
+    }
+    v06::parse_registry(&String::from_utf8_lossy(&bytes))
+}
+
+/// Update check for installed plugins against a (signed) registry.
+pub fn plugin_updates(registry: &v06::Registry, plugins_dir: &Path) -> Vec<serde_json::Value> {
+    registry
+        .plugins
+        .iter()
+        .filter_map(|e| {
+            let installed = plugins_dir.join(&e.name).join("plugin.json");
+            let text = std::fs::read_to_string(installed).ok()?;
+            let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let cur = v["version"].as_str().unwrap_or("");
+            if cur != e.version {
+                Some(serde_json::json!({"name": e.name, "installed": cur, "available": e.version}))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------ OAST deploy
@@ -230,6 +258,25 @@ pub fn oast_deploy_files(domain: &str) -> Vec<(String, String)> {
              sudo cp fumbo-oast.service /etc/systemd/system/fumbo-oast.service\n\
              sudo systemctl daemon-reload\nsudo systemctl enable --now fumbo-oast\n\
              echo \"OAST up for $DOMAIN. Delegate DNS as README.md describes.\"\n"
+        )),
+        ("Caddyfile".into(), format!(
+            "# Optional HTTPS callbacks + management TLS via free Lets Encrypt.\n\
+             # Point {domain} A record at this VPS first, then: caddy run\n\
+             {domain} {{\n    reverse_proxy 127.0.0.1:18080\n}}\n\
+             # Keep the OAST HTTP listener on 127.0.0.1:18080 when Caddy fronts it;\n\
+             # DNS (53/udp) and SMTP (25) still bind directly.\n"
+        )),
+        ("DNS-CHECKLIST.md".into(), format!(
+            "# DNS checklist for {domain}\n\n\
+             - [ ] {domain}. NS ns1.{domain}.\n\
+             - [ ] ns1.{domain}. A <vps-ip>\n\
+             - [ ] {domain}. A <vps-ip>\n\
+             - [ ] *.{domain}. A <vps-ip>\n\
+             - [ ] {domain}. MX 10 mail.{domain}.\n\
+             - [ ] mail.{domain}. A <vps-ip>\n\
+             - [ ] Firewall: 80/tcp 443/tcp 53/udp 25/tcp open\n\
+             - [ ] FUMBO_OAST_AUTH_TOKEN set (long random)\n\
+             - [ ] Verify: fumbo oast doctor --domain {domain} --dns <vps-ip>:53\n"
         )),
         ("README.md".into(), format!(
             "# Self-hosted Fumbo OAST (Collaborator equivalent)\n\n\
@@ -340,6 +387,15 @@ pub fn browser_launch_command(
     ];
     if insecure_lab {
         args.push("--ignore-certificate-errors".to_string());
+    }
+    // DOM Invader extension, when the extension folder is present next
+    // to the working directory or pointed to by FUMBO_EXTENSION_DIR.
+    let ext_dir = std::env::var("FUMBO_EXTENSION_DIR").unwrap_or_else(|_| "extension".into());
+    if std::path::Path::new(&ext_dir)
+        .join("manifest.json")
+        .exists()
+    {
+        args.push(format!("--load-extension={ext_dir}"));
     }
     args.push(url.to_string());
     BrowserLaunch {

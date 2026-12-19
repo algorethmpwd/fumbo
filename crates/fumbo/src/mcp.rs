@@ -1,6 +1,6 @@
 use crate::ai;
 use crate::state::AppState;
-use crate::{cdp, hunt, scanner, scanner4, tools};
+use crate::{cdp, gaps, hunt, labs, scanner, scanner4, tools, v07};
 use anyhow::Result;
 use fumbo_core::{HistoryFilter, IntruderMode, Scope};
 use std::sync::Arc;
@@ -41,7 +41,19 @@ pub async fn serve_mcp(state: Arc<AppState>) -> Result<()> {
                     .get("arguments")
                     .cloned()
                     .unwrap_or(serde_json::json!({}));
-                match Box::pin(call_tool(&state, name, &args)).await {
+                let audit_detail = fumbo_core::redact_for_ai(&args.to_string());
+                let result = Box::pin(call_tool(&state, name, &args)).await;
+                let _ = state.store.lock().unwrap().audit(
+                    0,
+                    "mcp",
+                    name,
+                    &format!(
+                        "{} -> {}",
+                        audit_detail.chars().take(300).collect::<String>(),
+                        if result.is_ok() { "ok" } else { "error" }
+                    ),
+                );
+                match result {
                     Ok(text) => Some(serde_json::json!({
                         "content": [{"type": "text", "text": text}],
                         "isError": false,
@@ -189,6 +201,49 @@ fn tool_definitions() -> serde_json::Value {
          "inputSchema": {"type": "object", "properties": {"issue_id": {"type": "integer"}, "author": {"type": "string"}, "body": {"type": "string"}, "assignee": {"type": "string"}}, "required": ["issue_id", "body"]}},
         {"name": "clickjack_recorder", "description": "Clickbandit-style clickjacking recorder PoC HTML for a URL. Args: url.",
          "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
+
+        {"name": "proxy_status", "description": "Proxy/scope/intercept/counts status. Sends nothing.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "intercept_toggle", "description": "Turn proxy intercept on or off. Args: on (bool).",
+         "inputSchema": {"type": "object", "properties": {"on": {"type": "boolean"}}, "required": ["on"]}},
+        {"name": "comparer", "description": "Diff two texts. Args: left, right.",
+         "inputSchema": {"type": "object", "properties": {"left": {"type": "string"}, "right": {"type": "string"}}, "required": ["left", "right"]}},
+        {"name": "sequencer", "description": "Token randomness analysis. Args: tokens (array).",
+         "inputSchema": {"type": "object", "properties": {"tokens": {"type": "array", "items": {"type": "string"}}}, "required": ["tokens"]}},
+        {"name": "scan_control", "description": "Pause/resume/cancel/status/recovery for running scans. Args: action.",
+         "inputSchema": {"type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"]}},
+        {"name": "deep_checks", "description": "Deep verified checks: second-order, auth bypass, deserialization OAST, smuggling differential. Scope-gated, budget required. Args: url, budget, oast_base.",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "budget": {"type": "integer"}, "oast_base": {"type": "string"}}, "required": ["url", "budget"]}},
+        {"name": "lab_start", "description": "Start a built-in lab (shop|api|auth) on loopback. Args: lab.",
+         "inputSchema": {"type": "object", "properties": {"lab": {"type": "string"}}, "required": ["lab"]}},
+        {"name": "lab_external", "description": "External lab catalog (juice-shop, dvga, crapi, dvwa) with run hints and expected checks.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "lab_run_external", "description": "Crawl+passive+active a running external lab and score verified/precision/recall/requests. Scope-gated, budget required. Args: lab, url, budget.",
+         "inputSchema": {"type": "object", "properties": {"lab": {"type": "string"}, "url": {"type": "string"}, "budget": {"type": "integer"}}, "required": ["lab", "url", "budget"]}},
+        {"name": "oast_doctor", "description": "Diagnose Collaborator deployment: listeners, DNS live, records needed. Args: domain, dns.",
+         "inputSchema": {"type": "object", "properties": {"domain": {"type": "string"}, "dns": {"type": "string"}}}},
+        {"name": "plugins_list", "description": "List discovered plugins. Args: dir.",
+         "inputSchema": {"type": "object", "properties": {"dir": {"type": "string"}}}},
+        {"name": "plugin_install", "description": "Install a plugin from the signed registry (signature + checksum verified, tamper refused). Args: name, registry, dir.",
+         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "registry": {"type": "string"}, "dir": {"type": "string"}}, "required": ["name"]}},
+        {"name": "plugin_remove", "description": "Remove an installed plugin. Args: name, dir.",
+         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "dir": {"type": "string"}}, "required": ["name"]}},
+        {"name": "plugin_updates", "description": "Check installed plugins against the signed registry. Args: registry, dir.",
+         "inputSchema": {"type": "object", "properties": {"registry": {"type": "string"}, "dir": {"type": "string"}}}},
+        {"name": "session_status", "description": "Session config, cookie names, token rule names (values never returned).",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "session_login", "description": "Replay the login macro chain and refresh cookies/tokens. Scope-gated.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "browser_launch", "description": "Launch isolated Chrome/Chromium/Edge through Fumbo with DOM extension. Args: url, proxy_addr, insecure_lab.",
+         "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "proxy_addr": {"type": "string"}, "insecure_lab": {"type": "boolean"}}}},
+        {"name": "project_export", "description": "Export project bundle JSON (findings, sitemap, optional history). Args: include_history.",
+         "inputSchema": {"type": "object", "properties": {"include_history": {"type": "boolean"}}}},
+        {"name": "audit_log", "description": "Audit log of MCP/hunt actions (redacted). Args: limit.",
+         "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
+        {"name": "h2_inject", "description": "Inject raw HEADERS frame into live h2c connection. Scope-gated. Args: host, port, path.",
+         "inputSchema": {"type": "object", "properties": {"host": {"type": "string"}, "port": {"type": "integer"}, "path": {"type": "string"}}, "required": ["host"]}},
+        {"name": "benchmark", "description": "100k history benchmark timings. Args: rows.",
+         "inputSchema": {"type": "object", "properties": {"rows": {"type": "integer"}}}},
         {"name": "ai_explain", "description": "Explain a history entry with the user BYOK AI provider. Traffic is redacted first.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
     ])
@@ -770,6 +825,181 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         "clickjack_recorder" => Ok(fumbo_core::v06::clickjack_recorder_poc(
             args["url"].as_str().unwrap_or(""),
         )),
+
+        "proxy_status" => {
+            let store = state.store.lock().unwrap();
+            Ok(serde_json::to_string_pretty(&serde_json::json!({
+                "scope": state.scope().patterns,
+                "intercept": *state.intercept_on.read().unwrap(),
+                "history": store.history_count()?,
+                "issues": store.findings_count()?,
+                "scan": v07::scan_status(),
+                "version": env!("CARGO_PKG_VERSION"),
+            }))?)
+        }
+        "intercept_toggle" => {
+            let on = args["on"].as_bool().unwrap_or(false);
+            *state.intercept_on.write().unwrap() = on;
+            Ok(format!("intercept {}", if on { "on" } else { "off" }))
+        }
+        "comparer" => Ok(fumbo_core::compare(
+            args["left"].as_str().unwrap_or(""),
+            args["right"].as_str().unwrap_or(""),
+        )),
+        "sequencer" => {
+            let tokens: Vec<String> = args["tokens"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(serde_json::to_string_pretty(&fumbo_core::sequencer(
+                &tokens,
+            ))?)
+        }
+        "scan_control" => {
+            let action = args["action"].as_str().unwrap_or("status");
+            if action == "recovery" {
+                Ok(serde_json::to_string_pretty(&v07::scan_recovery(state))?)
+            } else {
+                Ok(format!("scan {}", v07::scan_control(action)?))
+            }
+        }
+        "deep_checks" => {
+            let out = v07::run_deep_checks(
+                state,
+                args["url"].as_str().unwrap_or(""),
+                args["budget"].as_u64().unwrap_or(0) as usize,
+                args["oast_base"].as_str(),
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&out)?)
+        }
+        "lab_start" => {
+            let id = args["lab"].as_str().unwrap_or("shop").to_string();
+            let lab_state = labs::LabState::default();
+            let running = labs::start_lab_ephemeral(&id, lab_state.clone()).await?;
+            state
+                .labs
+                .lock()
+                .unwrap()
+                .insert(id, (running.url.clone(), lab_state));
+            Ok(serde_json::to_string_pretty(&running)?)
+        }
+        "lab_external" => Ok(serde_json::to_string_pretty(&v07::external_labs())?),
+        "lab_run_external" => {
+            let score = v07::run_external_lab(
+                state,
+                args["lab"].as_str().unwrap_or(""),
+                args["url"].as_str().unwrap_or(""),
+                args["budget"].as_u64().unwrap_or(0) as usize,
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&score)?)
+        }
+        "oast_doctor" => Ok(serde_json::to_string_pretty(
+            &v07::oast_doctor(state, args["domain"].as_str(), args["dns"].as_str()).await,
+        )?),
+        "plugins_list" => {
+            let dir = args["dir"].as_str().unwrap_or("plugins");
+            let found = crate::plugins::discover_plugins(std::path::Path::new(dir))?;
+            let list: Vec<_> = found
+                .iter()
+                .map(|(m, p)| {
+                    serde_json::json!({
+                "name": m.name, "version": m.version, "hooks": m.hooks,
+                "path": p.display().to_string()})
+                })
+                .collect();
+            Ok(serde_json::to_string_pretty(&list)?)
+        }
+        "plugin_install" => {
+            let registry = gaps::load_registry(std::path::Path::new(
+                args["registry"].as_str().unwrap_or("plugins/registry.json"),
+            ))?;
+            let name = args["name"].as_str().unwrap_or("");
+            let entry = registry
+                .plugins
+                .iter()
+                .find(|e| e.name == name)
+                .ok_or_else(|| anyhow::anyhow!("plugin {name} not in registry"))?;
+            let install = gaps::plugin_install(
+                entry,
+                std::path::Path::new(args["dir"].as_str().unwrap_or("plugins-installed")),
+            )?;
+            Ok(serde_json::to_string_pretty(&install)?)
+        }
+        "plugin_remove" => {
+            gaps::plugin_remove(
+                args["name"].as_str().unwrap_or(""),
+                std::path::Path::new(args["dir"].as_str().unwrap_or("plugins-installed")),
+            )?;
+            Ok("removed".into())
+        }
+        "plugin_updates" => {
+            let registry = gaps::load_registry(std::path::Path::new(
+                args["registry"].as_str().unwrap_or("plugins/registry.json"),
+            ))?;
+            Ok(serde_json::to_string_pretty(&gaps::plugin_updates(
+                &registry,
+                std::path::Path::new(args["dir"].as_str().unwrap_or("plugins-installed")),
+            ))?)
+        }
+        "session_status" => {
+            let store = state.store.lock().unwrap();
+            let config = store.session_config()?;
+            let rules = store.token_rules().unwrap_or_default();
+            Ok(serde_json::to_string_pretty(&serde_json::json!({
+                "login_history_ids": config.login_history_ids,
+                "check_url": config.check_url,
+                "token_rules": rules.iter().map(|r| r.name.clone()).collect::<Vec<_>>(),
+                "note": "cookie and token values are never returned over MCP"
+            }))?)
+        }
+        "session_login" => {
+            let n = scanner::session_login(state).await?;
+            Ok(format!(
+                "login macro replayed {n} request(s), session refreshed"
+            ))
+        }
+        "browser_launch" => {
+            let launch = gaps::launch_browser(
+                args["url"].as_str().unwrap_or("about:blank"),
+                args["proxy_addr"].as_str().unwrap_or("127.0.0.1:8080"),
+                args["insecure_lab"].as_bool().unwrap_or(false),
+            )?;
+            Ok(serde_json::to_string_pretty(&launch)?)
+        }
+        "project_export" => {
+            let store = state.store.lock().unwrap();
+            Ok(serde_json::to_string_pretty(&gaps::project_export(
+                &store,
+                args["include_history"].as_bool().unwrap_or(false),
+            )?)?)
+        }
+        "audit_log" => {
+            let entries = state
+                .store
+                .lock()
+                .unwrap()
+                .audit_log(None, args["limit"].as_i64().unwrap_or(100))?;
+            Ok(serde_json::to_string_pretty(&entries)?)
+        }
+        "h2_inject" => {
+            let out = v07::h2_inject(
+                state,
+                args["host"].as_str().unwrap_or(""),
+                args["port"].as_u64().unwrap_or(80) as u16,
+                args["path"].as_str().unwrap_or("/"),
+            )
+            .await?;
+            Ok(serde_json::to_string_pretty(&out)?)
+        }
+        "benchmark" => Ok(serde_json::to_string_pretty(&v07::history_benchmark(
+            args["rows"].as_u64().unwrap_or(100_000) as usize,
+        )?)?),
         other => Err(anyhow::anyhow!("unknown tool {other}")),
     }
 }

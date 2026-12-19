@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.7.0 - Functionality upgrades (all 10 + full MCP)
+
+- External lab scoreboard: Juice Shop, DVGA, crAPI, DVWA catalog with
+  run hints; `fumbo lab run-external --lab juice-shop --url ... --budget N`
+  crawls, passive and active scans, scores verified/precision/recall/
+  requests/scope escapes. UI scoreboard in Labs tab.
+- Desktop: `fumbo-desktop` launcher binary (starts core, opens
+  chromeless app window), Linux install script + .desktop + .deb,
+  Windows per-user install script + NSIS script. Tauri config remains;
+  Tauri binary still needs a real OS build (WebKitGTK).
+- Collaborator: `fumbo oast doctor` (listeners, DNS live check, exact
+  DNS records), deploy bundle gains Caddyfile (free Lets Encrypt) and
+  DNS checklist. Public instance still needs your VPS and domain.
+- Deep verified checks: second-order, auth bypass and deserialization
+  (OAST) confirmed certain with negative controls; smuggling
+  differential repeated to firm. `fumbo lab deep`, Scanner tab button.
+- Browser: launch loads the DOM extension (--load-extension) in the
+  isolated proxied profile.
+- Session handling everywhere: token extraction, rule chains, cookie
+  jar and auto re-login now apply in Repeater and Intruder too.
+- HTTP/2: live HEADERS frame injection into an h2c connection
+  (`fumbo h2 inject`), scope-gated, fixture tested.
+- Plugin store: ed25519-signed registry (tamper refused), 5 example
+  plugins, update check.
+- Speed: history/findings indexes, 100k benchmark (`fumbo benchmark`),
+  scan pause/resume/cancel, WAL crash recovery state.
+- MCP: 71 tools, every tool drivable by an agent (ASTA or any MCP
+  client) inside scope/approval/budget gates, audit log of every
+  call with redacted arguments. See docs/AGENT-MCP.md.
+
 ## 0.6.2 - Desktop UI redesign
 
 - Rebuilt the shell as a compact native desktop tool: menu bar,

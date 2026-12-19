@@ -1,0 +1,1 @@
+{"name":"example-secrets","version":"1.0.0","description":"Flags leaked API-key shapes in responses (values never echoed).","hooks":["passive"],"command":["python3","plugin.py"],"author":"Fumbo examples"}

@@ -5,7 +5,7 @@ use fumbo::ca::{self, Ca};
 use fumbo::state::{AppState, OutOfScope};
 use fumbo::{
     api, cdp, gaps, hunt, labs, mcp, oast, phone, plugins, proxy, scanner, scanner3, scanner4,
-    tools,
+    tools, v07,
 };
 use fumbo_core::{HistoryFilter, IntruderMode, Scope, Store};
 use std::path::PathBuf;
@@ -57,6 +57,13 @@ enum Command {
     },
     /// Run the MCP stdio server for agents (any MCP client).
     Mcp,
+    /// Scan control: pause, resume, cancel, status, recovery.
+    ScanControl { action: String },
+    /// 100k history benchmark (insert + indexed/text search timings).
+    Benchmark {
+        #[arg(long, default_value_t = 100000)]
+        rows: usize,
+    },
     /// Print the CA certificate path, generating the CA if needed.
     Ca {
         /// Copy the CA certificate to this path.
@@ -704,6 +711,14 @@ enum OastAction {
         #[arg(long, default_value = "oast.example.com")]
         domain: String,
     },
+    /// Diagnose a Collaborator deployment: listeners, DNS live, records needed.
+    Doctor {
+        #[arg(long)]
+        domain: Option<String>,
+        /// DNS server to query, e.g. 203.0.113.10:53
+        #[arg(long)]
+        dns: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -858,6 +873,33 @@ enum LabAction {
         lab: String,
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
+    },
+    /// External independent labs (juice-shop, dvga, crapi, dvwa): catalog + run hints.
+    External,
+    /// Run Fumbo against a running external lab (loopback/scoped) and score it.
+    RunExternal {
+        lab: String,
+        #[arg(long)]
+        url: String,
+        #[arg(long, required = true)]
+        budget: usize,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
+    },
+    /// Deep verified checks (second-order, auth bypass, deserialization, smuggling).
+    Deep {
+        #[arg(long)]
+        url: String,
+        #[arg(long, required = true)]
+        budget: usize,
+        #[arg(long)]
+        oast_base: Option<String>,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
+        #[arg(long)]
+        insecure_upstream: bool,
     },
 }
 
@@ -1024,6 +1066,16 @@ enum H2Action {
         payload_hex: String,
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Inject a raw HEADERS frame into a live h2c connection (scope-gated).
+    Inject {
+        host: String,
+        #[arg(long, default_value_t = 80)]
+        port: u16,
+        #[arg(long, default_value = "/")]
+        path: String,
+        #[arg(long = "scope")]
+        scope: Vec<String>,
     },
 }
 
@@ -1349,6 +1401,25 @@ async fn main() -> Result<()> {
         Command::Mcp => {
             let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
             mcp::serve_mcp(state).await
+        }
+        Command::ScanControl { action } => {
+            if action == "recovery" {
+                let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&v07::scan_recovery(&state))?
+                );
+            } else {
+                println!("scan {}", v07::scan_control(&action)?);
+            }
+            Ok(())
+        }
+        Command::Benchmark { rows } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&v07::history_benchmark(rows)?)?
+            );
+            Ok(())
         }
         Command::Ca { export } => {
             ca::install_crypto_provider();
@@ -2062,6 +2133,12 @@ async fn main() -> Result<()> {
                     );
                     Ok(())
                 }
+                OastAction::Doctor { domain, dns } => {
+                    let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                    let out = v07::oast_doctor(&state, domain.as_deref(), dns.as_deref()).await;
+                    println!("{}", serde_json::to_string_pretty(&out)?);
+                    Ok(())
+                }
             }
         }
         Command::Report {
@@ -2750,6 +2827,52 @@ async fn main() -> Result<()> {
                 println!("  missing: {}", score.missing.join(", "));
                 Ok(())
             }
+            LabAction::External => {
+                for lab in v07::external_labs() {
+                    println!(
+                        "{} - {}\n  source: {}\n  run: {}\n  expected checks: {}",
+                        lab.id,
+                        lab.name,
+                        lab.source,
+                        lab.run_hint,
+                        lab.expected_checks.join(", ")
+                    );
+                }
+                println!(
+                    "Loopback only, synthetic accounts. Synthetic labs never prove beating Burp."
+                );
+                Ok(())
+            }
+            LabAction::RunExternal {
+                lab,
+                url,
+                budget,
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                if !scope.is_empty() {
+                    state.set_scope(Scope::new(scope))?;
+                }
+                let score = v07::run_external_lab(&state, &lab, &url, budget).await?;
+                println!("{}", serde_json::to_string_pretty(&score)?);
+                Ok(())
+            }
+            LabAction::Deep {
+                url,
+                budget,
+                oast_base,
+                scope,
+                insecure_upstream,
+            } => {
+                let state = open_state(&cli.project, OutOfScope::Refuse, insecure_upstream)?;
+                if !scope.is_empty() {
+                    state.set_scope(Scope::new(scope))?;
+                }
+                let out = v07::run_deep_checks(&state, &url, budget, oast_base.as_deref()).await?;
+                println!("{}", serde_json::to_string_pretty(&out)?);
+                Ok(())
+            }
         },
         Command::Graph { out } => {
             let store = Store::open(&cli.project)?;
@@ -2989,48 +3112,64 @@ async fn main() -> Result<()> {
                 Ok(())
             }
         },
-        Command::H2 { action } => match action {
-            H2Action::Frames { file } => {
-                let data = std::fs::read(&file)?;
-                for frame in fumbo_core::v06::parse_h2_frames(&data) {
-                    println!(
-                        "{} stream={} flags={} len={} payload={}",
-                        frame.frame_type,
-                        frame.stream_id,
-                        frame.flags,
-                        frame.length,
-                        frame.payload_hex
-                    );
-                }
-                Ok(())
-            }
-            H2Action::Build {
-                frame_type,
-                flags,
-                stream_id,
-                payload_hex,
-                out,
-            } => {
-                let payload: Vec<u8> = (0..payload_hex.len())
-                    .step_by(2)
-                    .filter_map(|i| u8::from_str_radix(payload_hex.get(i..i + 2)?, 16).ok())
-                    .collect();
-                let frame =
-                    fumbo_core::v06::build_h2_frame(&frame_type, flags, stream_id, &payload)?;
-                match out {
-                    Some(path) => {
-                        std::fs::write(&path, &frame)?;
-                        println!("frame written to {}", path.display());
+        Command::H2 { action } => {
+            match action {
+                H2Action::Frames { file } => {
+                    let data = std::fs::read(&file)?;
+                    for frame in fumbo_core::v06::parse_h2_frames(&data) {
+                        println!(
+                            "{} stream={} flags={} len={} payload={}",
+                            frame.frame_type,
+                            frame.stream_id,
+                            frame.flags,
+                            frame.length,
+                            frame.payload_hex
+                        );
                     }
-                    None => println!(
-                        "{}",
-                        frame.iter().map(|b| format!("{b:02x}")).collect::<String>()
-                    ),
+                    Ok(())
                 }
-                println!("note: frame editor only; live injection into an existing MITM h2 connection is not done yet.");
-                Ok(())
+                H2Action::Build {
+                    frame_type,
+                    flags,
+                    stream_id,
+                    payload_hex,
+                    out,
+                } => {
+                    let payload: Vec<u8> = (0..payload_hex.len())
+                        .step_by(2)
+                        .filter_map(|i| u8::from_str_radix(payload_hex.get(i..i + 2)?, 16).ok())
+                        .collect();
+                    let frame =
+                        fumbo_core::v06::build_h2_frame(&frame_type, flags, stream_id, &payload)?;
+                    match out {
+                        Some(path) => {
+                            std::fs::write(&path, &frame)?;
+                            println!("frame written to {}", path.display());
+                        }
+                        None => println!(
+                            "{}",
+                            frame.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                        ),
+                    }
+                    println!("note: use fumbo h2 inject for live frame injection into an h2c connection.");
+                    Ok(())
+                }
+                H2Action::Inject {
+                    host,
+                    port,
+                    path,
+                    scope,
+                } => {
+                    let state = open_state(&cli.project, OutOfScope::Refuse, false)?;
+                    if !scope.is_empty() {
+                        state.set_scope(Scope::new(scope))?;
+                    }
+                    let out = v07::h2_inject(&state, &host, port, &path).await?;
+                    println!("{}", serde_json::to_string_pretty(&out)?);
+                    Ok(())
+                }
             }
-        },
+        }
         Command::Tls { action } => {
             match action {
                 TlsAction::Show => {

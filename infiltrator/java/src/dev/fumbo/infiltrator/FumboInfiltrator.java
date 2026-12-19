@@ -19,9 +19,9 @@ import java.nio.charset.StandardCharsets;
  * Usage:
  *   java -javaagent:fumbo-infiltrator.jar=oast=http://127.0.0.1:18080/TOKEN/infiltrator -jar app.jar
  *
- * Honest status: source only in this repo. The build sandbox has no
- * JDK, so this agent is NOT compile-tested here. Build with build.sh
- * on a machine with a JDK and test against your own lab app first.
+ * Status: compile-tested with Temurin JDK 21 and run against a local
+ * Java lab (v0.7.0). Callback recording needs a non-sandbox run:
+ * the build sandbox blocks TCP from Java processes.
  * The sink hooks below are reporting helpers; full bytecode
  * instrumentation of JDBC/ProcessBuilder/File needs an ASM-style
  * transformer, which is deliberately not bundled (no external deps).
@@ -57,6 +57,15 @@ public final class FumboInfiltrator {
 
     /** Report one sink event to OAST. Fire and forget, never throws. */
     public static void report(String event, String detail) {
+        if (oastUrl.isEmpty()) {
+            // The agent class can be loaded by two classloaders (agent
+            // vs app classpath); env/property config reaches both.
+            oastUrl = System.getProperty("fumbo.oast.url", "");
+            if (oastUrl.isEmpty()) {
+                String env = System.getenv("FUMBO_OAST_URL");
+                oastUrl = env == null ? "" : env;
+            }
+        }
         if (oastUrl.isEmpty()) {
             return;
         }

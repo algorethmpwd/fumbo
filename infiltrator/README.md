@@ -23,8 +23,14 @@ java -javaagent:fumbo-infiltrator.jar=oast=http://127.0.0.1:18080/TOKEN/infiltra
 Mint TOKEN with `fumbo oast token`, run listeners with
 `fumbo serve --oast-http 127.0.0.1:18080` or `fumbo oast serve`.
 
-Honest status: the Fumbo build sandbox has no JDK, so the Java agent
-is source only and NOT compile-tested there. The reporting helpers
+Status v0.7.0: compile-tested with Temurin JDK 21 (free) and run
+against a local Java lab. The callback itself was blocked by the
+build sandbox TCP policy for Java processes (direct socket test
+refused with a sandbox notice), so end-to-end callback recording
+still needs one run on a normal machine. The OAST HTTP listener
+was fixed to read full requests for Java clients. Config via
+-javaagent:...=oast=URL, -Dfumbo.oast.url=URL or FUMBO_OAST_URL.
+The reporting helpers
 (`onSql`, `onCommand`, `onFileAccess`) are real; full bytecode
 instrumentation of JDBC, ProcessBuilder and File needs an ASM-style
 transformer, which is not bundled. Wire the helpers from your test

@@ -28,6 +28,7 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 webpki-roots.workspace = true
 qrcode.workspace = true
+ed25519-dalek = "2"
 
 [features]
 # Sandboxed WASM plugin host (wasmi interpreter, no host imports).

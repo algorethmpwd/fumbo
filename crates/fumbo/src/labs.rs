@@ -142,7 +142,7 @@ async fn handle_conn(mut stream: tokio::net::TcpStream, lab: &str, state: &LabSt
         let mut hits = state.hits.lock().unwrap();
         *hits.entry(route.clone()).or_insert(0) += 1;
     }
-    let response = respond(lab, &method, &target, &body, &origin, state);
+    let response = respond_with_head(lab, &method, &target, &body, &origin, &head, state);
     stream.write_all(response.as_bytes()).await?;
     Ok(())
 }
@@ -175,6 +175,17 @@ pub fn respond(
     origin: &str,
     state: &LabState,
 ) -> String {
+    respond_with_head(lab, method, target, body, origin, "", state)
+}
+pub fn respond_with_head(
+    lab: &str,
+    method: &str,
+    target: &str,
+    body: &str,
+    origin: &str,
+    head: &str,
+    state: &LabState,
+) -> String {
     let route = target.split('?').next().unwrap_or("/");
     if route == "/__reset" {
         state.reset();
@@ -189,14 +200,21 @@ pub fn respond(
         );
     }
     match lab {
-        "shop" => shop(method, route, target, body, state),
+        "shop" => shop(method, route, target, body, head, state),
         "api" => api_lab(method, route, target, body, origin),
         "auth" => auth_lab(method, route, target, body, state),
         _ => page("404 Not Found", "text/html", "", "<h1>unknown lab</h1>"),
     }
 }
 
-fn shop(method: &str, route: &str, target: &str, body: &str, state: &LabState) -> String {
+fn shop(
+    method: &str,
+    route: &str,
+    target: &str,
+    body: &str,
+    head: &str,
+    state: &LabState,
+) -> String {
     match (method, route) {
         ("GET", "/") => page(
             "200 OK",
@@ -323,6 +341,47 @@ fn shop(method: &str, route: &str, target: &str, body: &str, state: &LabState) -
                 let location = if next.is_empty() { "/home".to_string() } else { next };
                 page("302 Found", "text/html", &format!("Location: {location}\r\n"), "<html>redirecting</html>")
             }
+        }
+
+        ("GET", "/deep/store") => {
+            // Second-order: value stored, rendered later on /deep/view.
+            let name = param(target, "name");
+            if !name.is_empty() { state.comments.lock().unwrap().push(name); }
+            page("200 OK", "text/html", "", "<html>stored</html>")
+        }
+        ("GET", "/deep/view") => {
+            let items = state.comments.lock().unwrap().join("<br>");
+            page("200 OK", "text/html", "", &format!("<html><title>Deep view</title>{items}</html>"))
+        }
+        ("GET", "/deep/admin") => {
+            // Auth bypass on purpose: trusts forwarding headers.
+            let hl = head.to_lowercase();
+            if hl.contains("x-original-url:") && hl.contains("x-forwarded-for: 127.0.0.1") {
+                page("200 OK", "text/html", "", "<html><title>Admin</title>admin panel, secret settings</html>")
+            } else {
+                page("401 Unauthorized", "text/html", "", "<html>login required</html>")
+            }
+        }
+        ("POST", "/deep/deser") => {
+            // Deserialization gadget on purpose: a serialized canary
+            // naming a URL makes the lab fetch it server-side.
+            if let Some(start) = body.find("http://") {
+                let rest = &body[start..];
+                let url: String = rest.chars().take_while(|c| !matches!(c, '"' | ';' | '}' | ' ')).collect();
+                std::thread::spawn(move || {
+                    if let Some(authority) = url.strip_prefix("http://") {
+                        let (hostport, path) = match authority.split_once('/') {
+                            Some((h, p)) => (h.to_string(), format!("/{p}")),
+                            None => (authority.to_string(), "/".to_string()),
+                        };
+                        if let Ok(mut sock) = std::net::TcpStream::connect(&hostport) {
+                            use std::io::Write;
+                            let _ = sock.write_all(format!("GET {path} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n\r\n").as_bytes());
+                        }
+                    }
+                });
+            }
+            page("200 OK", "text/html", "", "<html>unserialized</html>")
         }
         ("GET", "/robots.txt") => page("200 OK", "text/plain", "", "User-agent: *\nAllow: /\n"),
         _ => page(

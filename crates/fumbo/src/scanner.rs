@@ -937,6 +937,7 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     let mut variant_jobs: Vec<(String, Url, String, String, String, i64)> = Vec::new();
     for check in &checks {
         for target in &targets {
+            crate::v07::scan_gate(state).await?;
             let lparam = target.param.to_lowercase();
             if check == "ssrf" && options.oast_base.is_none() {
                 continue;

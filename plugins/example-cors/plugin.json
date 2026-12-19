@@ -1,0 +1,1 @@
+{"name":"example-cors","version":"1.0.0","description":"Flags wildcard CORS with credentials.","hooks":["passive"],"command":["python3","plugin.py"],"author":"Fumbo examples"}

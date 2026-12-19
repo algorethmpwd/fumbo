@@ -493,6 +493,14 @@ impl Store {
              CREATE TABLE IF NOT EXISTS settings (
                key TEXT PRIMARY KEY, value TEXT NOT NULL
              );
+             CREATE INDEX IF NOT EXISTS idx_history_ts ON history(ts);
+             CREATE INDEX IF NOT EXISTS idx_history_status ON history(status);
+             CREATE INDEX IF NOT EXISTS idx_history_method_host ON history(method,host);
+             CREATE INDEX IF NOT EXISTS idx_history_source ON history(source);
+             CREATE INDEX IF NOT EXISTS idx_findings_host_sev ON findings(host,severity);
+             CREATE INDEX IF NOT EXISTS idx_findings_check ON findings(check_id);
+             CREATE INDEX IF NOT EXISTS idx_endpoints_host ON endpoints(host);
+             CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
              CREATE TABLE IF NOT EXISTS intruder_results (
                id INTEGER PRIMARY KEY AUTOINCREMENT, attack_id TEXT NOT NULL,
                position_values TEXT NOT NULL, status INTEGER,
@@ -501,6 +509,56 @@ impl Store {
              );",
         )?;
         Ok(())
+    }
+
+    pub fn setting_get(&self, key: &str) -> Result<Option<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT value FROM settings WHERE key=?1")?;
+        let mut rows = stmt.query(params![key])?;
+        Ok(match rows.next()? {
+            Some(r) => Some(r.get(0)?),
+            None => None,
+        })
+    }
+    pub fn setting_set(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+    pub fn history_count(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0))?)
+    }
+    /// Bulk-insert synthetic/imported history rows in one transaction.
+    /// Used by importers and the 100k benchmark; returns rows inserted.
+    pub fn add_history_bulk(
+        &self,
+        rows: &[(String, String, String, String, u16, String, u16)],
+    ) -> Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare("INSERT INTO history (ts,source,method,scheme,host,port,path,status,req_head,req_body,resp_head,resp_body,duration_ms,note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,X'','HTTP/1.1 200 OK\r\n\r\n',X'6f6b',1,'bulk')")?;
+            for (source, method, scheme, host, port, path, status) in rows {
+                let head = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+                stmt.execute(params![
+                    now_secs(),
+                    source,
+                    method,
+                    scheme,
+                    host,
+                    port,
+                    path,
+                    status,
+                    head
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(rows.len())
     }
 
     #[allow(clippy::too_many_arguments)]

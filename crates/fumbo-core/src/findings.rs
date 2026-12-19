@@ -50,7 +50,8 @@ impl NewFinding {
         // instead of repeating on every path.
         let site_wide = self.check_id.starts_with("missing-")
             || self.check_id == "version-disclosure"
-            || self.check_id == "csp-unsafe-inline";
+            || self.check_id == "csp-unsafe-inline"
+            || self.check_id.starts_with("cors-");
         let path = if site_wide {
             ""
         } else {
@@ -306,6 +307,17 @@ pub fn passive_checks(entry: &HistoryEntry) -> Vec<NewFinding> {
             "Access-Control-Allow-Origin: * with Allow-Credentials: true".to_string(),
             "CWE-942",
             "Never combine a wildcard origin with credentials; reflect only trusted origins.",
+        );
+    } else if acao == "*" {
+        ctx.add(
+            "cors-wildcard",
+            "CORS wildcard origin",
+            "low",
+            "firm",
+            "",
+            "Access-Control-Allow-Origin: * allows any site to read responses".to_string(),
+            "CWE-942",
+            "Restrict Access-Control-Allow-Origin to trusted origins, especially on authenticated APIs.",
         );
     } else if !origin.is_empty() && acao == origin && acac.eq_ignore_ascii_case("true") {
         ctx.add(

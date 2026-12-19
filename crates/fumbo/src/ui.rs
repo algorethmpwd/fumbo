@@ -506,8 +506,13 @@ async function loadSitemap(){
 async function loadIssues(all){
   const sev = document.getElementById('severity').value;
   const data = sev ? all.filter(f => f.severity === sev) : all;
-  if (!data.length) { list.innerHTML = '<div class="empty">No issues. Run a crawl or scan.</div>'; return; }
-  list.innerHTML = '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th><th>Param</th></tr></thead><tbody>' +
+  const scanBar = '<div class="tool"><b>Scanner</b> ' +
+    '<button onclick="scanControl(\'pause\')">Pause scan</button> ' +
+    '<button onclick="scanControl(\'resume\')">Resume scan</button> ' +
+    '<button class="off" onclick="scanControl(\'cancel\')">Cancel scan</button> ' +
+    '<button onclick="deepChecks()">Deep checks on seed</button> <span id="scanstate"></span></div>';
+  if (!data.length) { list.innerHTML = scanBar + '<div class="empty">No issues. Run a crawl or scan.</div>'; return; }
+  list.innerHTML = scanBar + '<table><thead><tr><th>#</th><th>Severity</th><th>Issue</th><th>Host</th><th>Path</th><th>Param</th></tr></thead><tbody>' +
     data.map(f => `<tr class="row" data-id="${f.id}"><td>${f.id}</td><td><span class="chip chip-${esc(f.severity)}">${esc(f.severity)}</span></td><td>${esc(f.title)}</td><td>${esc(f.host)}</td><td>${esc(f.path)}</td><td>${esc(f.param)}</td></tr>`).join('') +
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showIssue(tr.dataset.id));
@@ -732,6 +737,7 @@ async function loadCollaborator(){
     <p>Listeners: ${listeners.length ? listeners.map(l => esc(l.protocol) + ' ' + esc(l.addr) + ' running').join(', ') : 'none running in this serve. Start with: fumbo serve --oast-http 127.0.0.1:18080 --oast-dns 127.0.0.1:15353 (local), or fumbo oast serve on a VPS with your domain for real targets.'}</p>
     <button class="primary" onclick="collabGenerate()">Generate payload</button>
     <button class="off" onclick="loadCollaborator()">Poll interactions</button>
+    <button onclick="oastDoctor()">OAST doctor</button> <span id="oastdoctor"></span>
     <div id="collab-payload">${collaboratorPayload ? collabPayloadHtml(collaboratorPayload) : '<p>No payload yet. Press Generate payload.</p>'}</div>
     <h4>Interactions (${data.interactions.length})</h4>
     <table><thead><tr><th>#</th><th>Protocol</th><th>Token</th><th>From</th><th>Detail</th></tr></thead><tbody>
@@ -1029,6 +1035,37 @@ document.addEventListener('keydown', async (e) => {
   decide(pending[0].id, e.key === 'f' ? 'forward' : 'drop');
 });
 
+
+async function scanControl(action){
+  const data = await (await fetch('/api/scan-control', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:action})})).json();
+  toast('Scan ' + (data.scan || data.error || action));
+  const el = document.getElementById('scanstate');
+  if (el) el.textContent = 'scan: ' + (data.scan || '');
+}
+async function deepChecks(){
+  const seed = document.getElementById('seed').value.trim();
+  if (!seed) { toast('Enter a seed URL first', true); return; }
+  toast('Deep checks running on ' + seed);
+  const data = await (await fetch('/api/deep-checks', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url:seed, budget:60})})).json();
+  toast(data.error || ('Deep confirmed: ' + (data.confirmed.join(', ') || 'none') + ' (' + data.requests_sent + ' requests)'));
+  refresh();
+}
+async function oastDoctor(){
+  const data = await (await fetch('/api/oast/doctor', {method:'POST', headers:{'Content-Type':'application/json'}, body: '{}'})).json();
+  document.getElementById('oastdoctor').textContent =
+    data.checks.map(c => c.check + ': ' + (c.ok ? 'ok' : 'CHECK')).join(' - ') + '. ' + data.honest_limit;
+}
+async function runExternalLab(id){
+  const url = document.getElementById('exturl-' + id).value.trim();
+  if (!url) { toast('Enter the running lab URL first', true); return; }
+  document.getElementById('extout').textContent = 'Running ' + id + ' at ' + url + ' ...';
+  const data = await (await fetch('/api/labs/run-external', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({lab:id, url:url, budget:300})})).json();
+  document.getElementById('extout').textContent = data.error || JSON.stringify(data, null, 2);
+}
+async function launchBrowser(){
+  const data = await (await fetch('/api/browser/launch', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url:'about:blank'})})).json();
+  toast(data.error || ('Browser launched: ' + data.browser + ' - ' + data.note));
+}
 async function loadLabs(){
   const data = await (await fetch('/api/labs')).json();
   let html = '<div class="tree"><h3>Built-in labs (localhost only)</h3><p>Intentionally vulnerable practice targets served by Fumbo itself. Start one, crawl it, active scan, then check the score.</p></div>';
@@ -1041,6 +1078,12 @@ async function loadLabs(){
       (lab.running_url ? `<button onclick="crawlLab('${esc(lab.running_url)}')">Crawl + passive</button> <button class="off" onclick="resetLab('${lab.id}')">Reset</button>` : '') +
       `<br>score: <b>${score.score_percent}%</b> found ${score.found.map(esc).join(', ') || 'none'}; missing ${score.missing.map(esc).join(', ') || 'none'}</div>`;
   }
+  const ext = await (await fetch('/api/labs/external')).json();
+  html += '<div class="tree"><h3>External lab scoreboard (independent labs)</h3>' +
+    '<p>Juice Shop, DVGA, crAPI, DVWA run by you on loopback. Enter the running lab URL, Fumbo crawls, passive and active scans inside budget, then scores verified, precision, recall, requests.</p>' +
+    ext.labs.map(l => `<div><span class="host">${esc(l.name)}</span> expected: ${l.expected_checks.map(esc).join(', ')}<br><small>${esc(l.run_hint)}</small><br>` +
+      `<input id="exturl-${l.id}" placeholder="http://127.0.0.1:3000/" size="34"> <button onclick="runExternalLab('${l.id}')">Run + score</button></div>`).join('') +
+    '<pre id="extout"></pre></div>';
   list.innerHTML = html;
   detail.innerHTML = '<h3>Labs</h3><p>CLI: fumbo lab list, fumbo lab serve shop, fumbo lab score shop. Labs bind 127.0.0.1 only and refuse networks.</p><pre id="labout"></pre>';
 }

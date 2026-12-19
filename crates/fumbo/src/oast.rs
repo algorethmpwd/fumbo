@@ -65,9 +65,35 @@ pub async fn serve_http(listener: TcpListener, state: Arc<AppState>) -> Result<(
         let (mut stream, addr) = listener.accept().await?;
         let state = state.clone();
         tokio::spawn(async move {
-            let mut buf = vec![0u8; 8192];
-            let n = stream.read(&mut buf).await.unwrap_or(0);
-            let text = String::from_utf8_lossy(&buf[..n]).into_owned();
+            // Read the full request: head plus Content-Length body.
+            // A single read breaks clients that send headers and body
+            // in separate writes (Java HttpURLConnection, curl -d @-).
+            let mut data: Vec<u8> = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match stream.read(&mut chunk).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => data.extend_from_slice(&chunk[..n]),
+                }
+                if data.len() > 65_536 {
+                    break;
+                }
+                let head = String::from_utf8_lossy(&data).into_owned();
+                if let Some(pos) = head.find("\r\n\r\n") {
+                    let want: usize = head[..pos]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_lowercase()
+                                .strip_prefix("content-length:")
+                                .and_then(|v| v.trim().parse().ok())
+                        })
+                        .unwrap_or(0);
+                    if data.len() >= pos + 4 + want {
+                        break;
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&data).into_owned();
             let mut parts = text.split_whitespace();
             let method = parts.next().unwrap_or("GET").to_string();
             let path = parts.next().unwrap_or("/").to_string();
