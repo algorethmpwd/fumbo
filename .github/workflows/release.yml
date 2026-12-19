@@ -1,0 +1,115 @@
+name: Release
+
+# Tag a version (git tag v0.8.1 && git push origin v0.8.1) and CI builds
+# Linux, macOS and Windows, runs tests, packages the Windows installer
+# exe + portable zip + Linux deb/tarball + macOS zip, writes
+# SHA256SUMS, and publishes a GitHub Release. The in-app updater
+# (fumbo update install --yes) downloads the installer from the
+# release and verifies its SHA-256 before launching it.
+#
+# NOTE: while the code repo is private, Actions minutes are
+# billing-blocked on this account, so this workflow will not run until
+# the repo goes public or billing is fixed. The public download
+# release lives on the public website repo (algorethmpwd/fumbo-website)
+# so anyone can download without seeing the private code.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --workspace
+      - name: Build release
+        run: cargo build --workspace --release --bins
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist/pkg/usr/bin dist/pkg/usr/share/applications
+          cp target/release/fumbo target/release/fumbo-desktop dist/pkg/usr/bin/
+          cp launchers/fumbo.desktop dist/pkg/usr/share/applications/ || true
+          mkdir -p dist/pkg/DEBIAN
+          cat > dist/pkg/DEBIAN/control <<EOF
+          Package: fumbo
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Fumbo
+          Description: Free intercepting proxy and web security toolkit
+          EOF
+          dpkg-deb --build dist/pkg "dist/fumbo_${VERSION}_amd64.deb"
+          tar -czf "dist/fumbo-${VERSION}-linux-x86_64.tar.gz" -C target/release fumbo fumbo-desktop
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          zip -j "dist/fumbo-${VERSION}-macos.zip" target/release/fumbo target/release/fumbo-desktop
+          mkdir -p dist/dmgroot
+          cp target/release/fumbo target/release/fumbo-desktop dist/dmgroot/
+          hdiutil create -volname "Fumbo ${VERSION}" -srcfolder dist/dmgroot -ov -format UDZO "dist/fumbo-${VERSION}-macos.dmg"
+          rm -rf dist/dmgroot
+      - name: Package Windows installer + portable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $VERSION = $env:GITHUB_REF_NAME -replace '^v',''
+          New-Item -ItemType Directory -Force dist, stage | Out-Null
+          Copy-Item target/release/fumbo.exe, target/release/fumbo-desktop.exe stage/
+          Copy-Item scripts/fumbo.nsi stage/
+          choco install nsis -y --no-progress
+          Push-Location stage
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$VERSION" fumbo.nsi
+          Pop-Location
+          Copy-Item "stage/fumbo-$VERSION-setup.exe" dist/
+          Compress-Archive -Path stage/fumbo.exe, stage/fumbo-desktop.exe -DestinationPath "dist/fumbo-$VERSION-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fumbo-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: actions/checkout@v4
+      - name: SHA256SUMS + latest.json update feed
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cd artifacts
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          cd ..
+          awk "/^## ${VERSION} /{flag=1;next} /^## /{flag=0} flag" CHANGELOG.md > /tmp/notes.md || true
+          python3 scripts/make-latest-json.py "$VERSION" artifacts "$GITHUB_REPOSITORY" /tmp/notes.md
+          cat artifacts/latest.json
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
