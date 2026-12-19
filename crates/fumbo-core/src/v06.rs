@@ -241,6 +241,23 @@ pub fn payload_variants(check: &str) -> Vec<PayloadVariant> {
                 "fumbo-nonexistent-{token}.txt",
                 "[extensions]",
             ),
+            // DVWA proof: app installed deep in a home directory, four
+            // ups never reach filesystem root. Deep and absolute
+            // variants cover real install depths.
+            v(
+                "deep",
+                "path",
+                "../../../../../../../../etc/passwd",
+                "fumbo-nonexistent-{token}.txt",
+                "root:x:0:0:",
+            ),
+            v(
+                "absolute",
+                "path",
+                "/etc/passwd",
+                "fumbo-nonexistent-{token}.txt",
+                "root:x:0:0:",
+            ),
         ],
         "redirect" => vec![
             v(

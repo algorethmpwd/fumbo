@@ -279,7 +279,9 @@ pub fn extract_html(html: &str, base: &Url) -> Extracted {
         let whole = caps.get(0).unwrap().as_str();
         let open = open_re.find(whole).map(|m| m.as_str()).unwrap_or("");
         let action_raw = attr(open, "action").unwrap_or_default();
-        let action = if action_raw.is_empty() {
+        // action="#" or "" posts back to the same page (DVWA exec
+        // form); dropping it hid the form from the inventory.
+        let action = if action_raw.is_empty() || action_raw.starts_with('#') {
             base.to_url_string()
         } else {
             base.resolve(&action_raw)

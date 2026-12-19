@@ -1197,3 +1197,195 @@ pub async fn run_custom_checks(
         "active_findings": active_findings, "budget_reached": false,
     }))
 }
+
+// ------------------------------------------------------------ POST forms
+/// Active checks against POST forms from the crawl inventory. Burp
+/// tests form fields; GET-only scanning missed DVWA command injection
+/// entirely (exec form is POST, ip field). Baseline/control/probe per
+/// field, canary arithmetic for cmdi, quote differential for sqli,
+/// reflected marker for xss. Submit/button/token/password fields are
+/// filled inertly, never probed. Returns (requests_sent, findings).
+pub async fn run_form_checks(
+    state: &Arc<AppState>,
+    budget: usize,
+) -> Result<(usize, Vec<NewFinding>)> {
+    let endpoints = state.store.lock().unwrap().endpoints(None)?;
+    let mut sent = 0usize;
+    let mut findings = Vec::new();
+    let skip_field = |f: &str| {
+        let l = f.to_lowercase();
+        l.contains("submit")
+            || l.contains("button")
+            || l.contains("token")
+            || l.contains("csrf")
+            || l.contains("password")
+            || l.starts_with("btn")
+    };
+    // High-value forms first, config forms never: probing DVWA
+    // security.php/setup.php changed the lab state mid-scan.
+    let mut form_eps: Vec<_> = endpoints
+        .iter()
+        .filter(|e| e.method == "POST" && e.in_scope)
+        .collect();
+    form_eps.sort_by_key(|e| {
+        let p = e.path.to_lowercase();
+        if ["exec", "cmd", "ping", "command"]
+            .iter()
+            .any(|w| p.contains(w))
+        {
+            0
+        } else if ["xss", "sqli", "upload", "fi"]
+            .iter()
+            .any(|w| p.contains(w))
+        {
+            1
+        } else {
+            2
+        }
+    });
+    for ep in form_eps {
+        let lpath = ep.path.to_lowercase();
+        if crate::scanner::is_destructive_path(&ep.path)
+            || ["setup", "security", "login", "logout", "captcha", "admin"]
+                .iter()
+                .any(|w| lpath.contains(w))
+        {
+            continue;
+        }
+        let url = Url {
+            scheme: ep.scheme.clone(),
+            host: ep.host.clone(),
+            port: ep.port,
+            path: ep.path.clone(),
+            query: None,
+        };
+        if state.scope().check_active(&url.host).is_err() {
+            continue;
+        }
+        for field in ep.params.iter().filter(|f| !skip_field(f)) {
+            for check in ["cmdi", "sqli", "xss"] {
+                if sent + 3 > budget {
+                    return Ok((sent, findings));
+                }
+                crate::v07::scan_gate(state).await?;
+                let token = marker();
+                let (base_v, control_v, probe_v) = match check {
+                    "cmdi" => (
+                        "127.0.0.1".to_string(),
+                        format!("127.0.0.1; echo fumbo-control-{token}"),
+                        "127.0.0.1; echo FUMBO$((731*719))".to_string(),
+                    ),
+                    "sqli" => ("1".to_string(), "1''".to_string(), "1'".to_string()),
+                    _ => (
+                        "test".to_string(),
+                        format!("fumbo{token}control"),
+                        format!("fumbo{token}\"><svg onload=alert({token})>"),
+                    ),
+                };
+                let body_for = |value: &str| {
+                    ep.params
+                        .iter()
+                        .map(|f| {
+                            let v = if f == field {
+                                value.to_string()
+                            } else if skip_field(f) {
+                                "Submit".to_string()
+                            } else {
+                                "test".to_string()
+                            };
+                            format!(
+                                "{}={}",
+                                fumbo_core::percent_encode(f),
+                                fumbo_core::percent_encode(&v)
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("&")
+                };
+                let post = |body: String| {
+                    let state = state.clone();
+                    let url = url.clone();
+                    async move {
+                        fetch_custom(
+                            &state,
+                            "POST",
+                            &url,
+                            Some(&body),
+                            Some("application/x-www-form-urlencoded"),
+                            "scanner-active",
+                            0,
+                            &[],
+                        )
+                        .await
+                    }
+                };
+                let baseline = post(body_for(&base_v)).await;
+                sent += 1;
+                let control = post(body_for(&control_v)).await;
+                sent += 1;
+                let probe = post(body_for(&probe_v)).await;
+                sent += 1;
+                let (Ok(baseline), Ok(control), Ok(probe)) = (baseline, control, probe) else {
+                    continue;
+                };
+                let ids = evidence_ids(&baseline, &control, &probe);
+                let hit = match check {
+                    "cmdi" => {
+                        probe.body.contains("FUMBO525589")
+                            && !control.body.contains("FUMBO525589")
+                            && !baseline.body.contains("FUMBO525589")
+                    }
+                    "sqli" => {
+                        (probe.status.is_some_and(|s| s >= 500)
+                            && baseline.status.is_some_and(|s| s < 400)
+                            && control.status.is_some_and(|s| s < 400))
+                            || (probe.body.to_lowercase().contains("sql syntax")
+                                && !control.body.to_lowercase().contains("sql syntax"))
+                    }
+                    _ => {
+                        probe.body.contains("<svg onload=")
+                            && !control.body.contains("<svg onload=")
+                            && !baseline.body.contains("<svg onload=")
+                    }
+                };
+                if hit {
+                    let (id, title, cwe, fix) = match check {
+                        "cmdi" => (
+                            "cmdi",
+                            "OS command injection (POST form)",
+                            "CWE-78",
+                            "Avoid shell calls; use argument arrays and allowlists.",
+                        ),
+                        "sqli" => (
+                            "sqli-error",
+                            "SQL injection (POST form, error differential)",
+                            "CWE-89",
+                            "Use parameterized queries everywhere.",
+                        ),
+                        _ => (
+                            "reflected-xss",
+                            "Reflected cross-site scripting (POST form)",
+                            "CWE-79",
+                            "Contextually encode output; deploy a CSP.",
+                        ),
+                    };
+                    let f = finding(
+                        id,
+                        title,
+                        "high",
+                        "firm",
+                        &url,
+                        field,
+                        format!("POST form probe succeeded; baseline and control did not. {ids}"),
+                        cwe,
+                        fix,
+                        probe.history_id,
+                    );
+                    let _ = state.store.lock().unwrap().upsert_finding(&f);
+                    findings.push(f);
+                }
+            }
+        }
+    }
+    Ok((sent, findings))
+}

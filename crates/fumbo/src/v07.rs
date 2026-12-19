@@ -128,10 +128,10 @@ pub fn external_labs() -> Vec<ExternalLab> {
         },
         ExternalLab {
             id: "dvwa", name: "DVWA",
-            source: "https://github.com/digininja/DVWA (PHP/MySQL or docker, loopback only)",
-            run_hint: "docker run vulnerables/web-dvwa (needs Docker) or PHP+MySQL stack",
-            expected_checks: &["reflected-xss", "sqli-error", "path-traversal", "missing-csp"],
-            seed_paths: &["/", "/vulnerabilities/xss_r/?name=test", "/vulnerabilities/sqli/?id=1&Submit=Submit"],
+            source: "https://github.com/digininja/DVWA (pinned clone, PHP + MariaDB native, loopback only)",
+            run_hint: "native, no Docker: mariadbd isolated datadir + php -S 127.0.0.1:8081, setup.php create DB, login admin, security=low cookie via session rule",
+            expected_checks: &["reflected-xss", "sqli-error", "path-traversal", "cmdi", "missing-csp"],
+            seed_paths: &["/", "/vulnerabilities/xss_r/?name=test", "/vulnerabilities/sqli/?id=1&Submit=Submit", "/vulnerabilities/fi/?page=include.php", "/vulnerabilities/exec/?ip=127.0.0.1&Submit=Submit"],
         },
     ]
 }

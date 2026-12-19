@@ -411,8 +411,34 @@ pub struct CrawlOutcome {
     pub fetched: usize,
     pub discovered: usize,
     pub out_of_scope_skipped: usize,
+    pub destructive_skipped: usize,
     pub urls: Vec<String>,
     pub errors: Vec<String>,
+}
+
+/// Session-ending or destructive GET paths a crawler must never follow
+/// on its own: following /logout.php kills the authenticated session
+/// mid-scan (proven on DVWA, recall collapsed to passive-only), and
+/// delete/reset links change state. Explicit user seeds are still
+/// honoured; only discovered links are guarded.
+pub fn is_destructive_path(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    let last = lower.rsplit('/').next().unwrap_or("");
+    let stem = last.split('.').next().unwrap_or(last);
+    matches!(
+        stem,
+        "logout"
+            | "log-out"
+            | "signout"
+            | "sign-out"
+            | "delete"
+            | "remove"
+            | "destroy"
+            | "reset"
+            | "drop"
+            | "wipe"
+    ) || lower.contains("/logout")
+        || lower.contains("/signout")
 }
 
 pub async fn crawl(state: &Arc<AppState>, options: &CrawlOptions) -> Result<CrawlOutcome> {
@@ -591,6 +617,10 @@ async fn crawl_inner(state: &Arc<AppState>, options: &CrawlOptions) -> Result<Cr
             }
             for discovered in discovered_urls {
                 outcome.discovered += 1;
+                if is_destructive_path(&discovered.path) {
+                    outcome.destructive_skipped += 1;
+                    continue;
+                }
                 if !state.scope().allows(&discovered.host) {
                     outcome.out_of_scope_skipped += 1;
                     let _ = state.store.lock().unwrap().upsert_endpoint(
@@ -925,6 +955,29 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     let _ = ensure_session(state).await;
     let targets = collect_targets(state, options)?;
     let mut outcome = ActiveOutcome::default();
+    // POST form fields first with a reserved slice: GET-only scanning
+    // missed DVWA command injection (POST exec form), and running
+    // forms last starved them of budget entirely.
+    {
+        let form_budget = (options.budget / 4).clamp(0, 60);
+        if form_budget >= 3 {
+            match Box::pin(crate::scanner3::run_form_checks(state, form_budget)).await {
+                Ok((sent, form_findings)) => {
+                    outcome.requests_sent += sent;
+                    if sent > 0 {
+                        outcome.tested.push(format!("post-forms sent {sent}"));
+                    }
+                    for finding in form_findings {
+                        let (id, _) = state.store.lock().unwrap().upsert_finding(&finding)?;
+                        if let Some(stored) = state.store.lock().unwrap().finding_one(id)? {
+                            outcome.findings.push(stored);
+                        }
+                    }
+                }
+                Err(e) => outcome.skipped.push(format!("post-forms: {e:#}")),
+            }
+        }
+    }
     if targets.is_empty() {
         outcome.skipped.push(
             "no in-scope URLs with query parameters. Crawl first or pass explicit URLs".into(),
@@ -935,7 +988,14 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     // Variant jobs run after every first-payload check, so WAF/context
     // variants never starve other check classes of budget.
     let mut variant_jobs: Vec<(String, Url, String, String, String, i64)> = Vec::new();
-    for check in &checks {
+    // Reserve budget for the variant pass: first-payload checks alone
+    // ate the whole DVWA budget, so deep traversal variants never ran.
+    let first_pass_cap = if options.budget > 150 {
+        options.budget - 40
+    } else {
+        options.budget
+    };
+    'first_pass: for check in &checks {
         for target in &targets {
             crate::v07::scan_gate(state).await?;
             let lparam = target.param.to_lowercase();
@@ -1023,11 +1083,11 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
             }
             if crate::scanner4::is_phase4_check(check) {
                 let cost = crate::scanner4::check_cost(check);
-                if outcome.requests_sent + cost > options.budget {
+                if outcome.requests_sent + cost > first_pass_cap {
                     outcome
                         .skipped
                         .push(format!("budget of {} requests reached", options.budget));
-                    return Ok(outcome);
+                    break 'first_pass;
                 }
                 match Box::pin(crate::scanner4::run_phase4_check(
                     state,
@@ -1061,11 +1121,11 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                 continue;
             }
             if crate::scanner3::is_phase3_check(check) {
-                if outcome.requests_sent + 3 > options.budget {
+                if outcome.requests_sent + 3 > first_pass_cap {
                     outcome
                         .skipped
                         .push(format!("budget of {} requests reached", options.budget));
-                    return Ok(outcome);
+                    break 'first_pass;
                 }
                 let mut remaining = options.clone();
                 remaining.budget = options.budget.saturating_sub(outcome.requests_sent);
@@ -1112,11 +1172,11 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
             if !relevant {
                 continue;
             }
-            if outcome.requests_sent + 3 > options.budget {
+            if outcome.requests_sent + 3 > first_pass_cap {
                 outcome
                     .skipped
                     .push(format!("budget of {} requests reached", options.budget));
-                return Ok(outcome);
+                break 'first_pass;
             }
             let token = marker();
             let (control_value, probe_value) = match check.as_str() {
@@ -1206,7 +1266,22 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
                     let probe_err = sql_error_in(&probe.body);
                     let control_err = sql_error_in(&control.body);
                     let baseline_err = sql_error_in(&baseline.body);
-                    if let (Some(err), None, None) = (probe_err, control_err, baseline_err) {
+                    // Suppressed-error apps (DVWA/PHP display_errors off)
+                    // return a bare 500 for the quote probe while the
+                    // doubled-quote control and baseline stay 200. That
+                    // status differential is the error signal.
+                    let status_signal = probe.status.is_some_and(|s| s >= 500)
+                        && baseline.status.is_some_and(|s| s < 400)
+                        && control.status.is_some_and(|s| s < 400);
+                    let err_text = probe_err.clone().or_else(|| {
+                        status_signal.then(|| {
+                            format!(
+                                "probe HTTP {:?} vs baseline {:?} control {:?} (error text suppressed)",
+                                probe.status, baseline.status, control.status
+                            )
+                        })
+                    });
+                    if let (Some(err), None, None) = (err_text, control_err, baseline_err) {
                         Some(NewFinding {
                             check_id: "sqli-error".into(),
                             title: "SQL injection (error-based)".into(),
@@ -1303,6 +1378,15 @@ async fn run_active_inner(state: &Arc<AppState>, options: &ActiveOptions) -> Res
     }
     // Second pass: context/WAF payload variants for first-payload
     // misses, still inside the same budget, each with an inert control.
+    // High-value classes first: xss variant jobs alone ate the whole
+    // reserved slice on DVWA and traversal variants never ran.
+    let mut variant_jobs = variant_jobs;
+    variant_jobs.sort_by_key(|(check, ..)| match check.as_str() {
+        "traversal" => 0,
+        "sqli" => 1,
+        "redirect" => 2,
+        _ => 3,
+    });
     for (check, url, param, original, baseline_body, baseline_id) in variant_jobs {
         let mut found = false;
         for variant in fumbo_core::v06::payload_variants(&check)

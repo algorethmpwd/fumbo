@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased - DVWA lab proof
+
+- DVWA run natively, free, no Docker (pinned 5c41a21, PHP 8.3 +
+  MariaDB 10.11, loopback 127.0.0.1:8081, authenticated admin,
+  security=low, budget 500): recall 1.0 (5/5: reflected-xss,
+  sqli-error, path-traversal, cmdi, missing-csp), verified 17 of 38
+  findings, precision 0.45 (verified share, no FP ground truth),
+  559 requests, scope escapes 0. First run recall was 0.25. Fixes,
+  no gate weakening: crawler never follows logout/destructive links
+  (it logged itself out mid-scan); POST form active checks with a
+  reserved budget slice (cmdi exec form is POST); form action="#"
+  inventory; sqli status differential for suppressed PHP errors;
+  deep/absolute traversal variants; variant budget reserve with
+  high-value classes first. Setup: scripts/dvwa-native.sh.
+  Recall is vs 5 catalogued classes, not all DVWA modules.
+  crAPI still needs Docker.
+
 ## Unreleased - DVGA lab proof
 
 - DVGA run on loopback (pinned a961308, budget 300): recall 1.0

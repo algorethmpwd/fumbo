@@ -274,3 +274,17 @@ fn ui_has_v07_panels_and_no_ai_tells() {
         assert!(!html.contains(banned), "AI tell present: {banned}");
     }
 }
+
+#[test]
+fn crawler_never_follows_logout_or_destructive_links() {
+    // DVWA proof: crawler followed /logout.php, killed its own
+    // authenticated session, active checks all hit the login redirect.
+    for path in ["/logout.php", "/signout", "/admin/delete.php", "/reset"] {
+        assert!(fumbo::scanner::is_destructive_path(path), "{path}");
+    }
+    for path in ["/vulnerabilities/xss_r/", "/index.php", "/login.php"] {
+        assert!(!fumbo::scanner::is_destructive_path(path), "{path}");
+    }
+    let dvwa = fumbo::v07::external_lab("dvwa").unwrap();
+    assert!(dvwa.expected_checks.contains(&"cmdi"));
+}
