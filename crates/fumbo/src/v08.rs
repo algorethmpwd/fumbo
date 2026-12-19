@@ -267,11 +267,11 @@ pub fn scoreboard_html() -> String {
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fumbo lab scoreboard</title>
-<style>body{{background:#141414;color:#d6d6d6;font-family:system-ui,sans-serif;margin:32px;line-height:1.55;max-width:980px}}
+<style>body{{background:#222022;color:#d6d6d6;font-family:system-ui,sans-serif;margin:32px;line-height:1.55;max-width:980px}}
 table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #34373a;padding:6px 9px;text-align:left;font-size:14px}}
 th{{background:#1e1e1e}}code{{background:#232323;padding:1px 5px;border-radius:3px;font-size:13px}}
 h1{{font-size:24px}}h2{{font-size:17px;margin-top:28px}}dt{{color:#9c9c9c;float:left;width:110px}}dd{{margin-left:120px}}
-.accent{{color:#e07b2a}}</style></head><body>
+.accent{{color:#c3d809}}</style></head><body>
 <h1>Fumbo lab scoreboard</h1>
 <p>Scanner proof on independent labs, measured, with the denominator shown.
 Most scanners publish feature lists; this page publishes <span class="accent">recall</span>,
@@ -303,9 +303,9 @@ pub fn scoreboard_badge_svg() -> String {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" role="img" aria-label="{label}: {value}">
 <title>{label}: {value}</title>
 <rect width="{label_w}" height="20" fill="#2b2b2b"/>
-<rect x="{label_w}" width="{value_w}" height="20" fill="#e07b2a"/>
+<rect x="{label_w}" width="{value_w}" height="20" fill="#c3d809"/>
 <text x="{}" y="14" fill="#ffffff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">{label}</text>
-<text x="{}" y="14" fill="#ffffff" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">{value}</text>
+<text x="{}" y="14" fill="#222022" font-family="Verdana,sans-serif" font-size="11" text-anchor="middle">{value}</text>
 </svg>"##,
         label_w / 2,
         label_w + value_w / 2

@@ -5,13 +5,13 @@
 <meta name="description" content="Fumbo is a free, open-source Rust intercepting proxy and web security scanner. Full-speed Intruder, scope enforced at the socket, BYOK local AI, lab-proven recall.">
 <link rel="icon" href="favicon.svg">
 <style>
-:root{--bg:#14171a;--panel:#1b1f24;--line:#2c333b;--text:#d8dde3;--muted:#8b95a1;--accent:#e8710a}
+:root{--bg:#222022;--panel:#2b282b;--line:#3d383d;--text:#ececec;--muted:#b0aab0;--accent:#c3d809;--on-accent:#222022}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-a{color:#f08c3c}header{border-bottom:1px solid var(--line);padding:14px 20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+a{color:var(--accent)}header{border-bottom:1px solid var(--line);padding:14px 20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 header b{font-size:19px}header nav a{margin-right:16px;color:var(--muted);text-decoration:none}header nav a:hover{color:var(--text)}
 main{max-width:980px;margin:0 auto;padding:28px 20px 60px}
 h1{font-size:34px;line-height:1.15;margin:10px 0}h2{font-size:22px;margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
-.muted{color:var(--muted)}.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:10px 18px;border-radius:4px;font-weight:600;margin:6px 8px 6px 0}
+.muted{color:var(--muted)}.btn{display:inline-block;background:var(--accent);color:var(--on-accent);text-decoration:none;padding:10px 18px;border-radius:4px;font-weight:600;margin:6px 8px 6px 0}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}th{background:var(--panel)}
 code{background:var(--panel);padding:2px 6px;border-radius:3px;font-size:13px;word-break:break-all}
@@ -23,12 +23,12 @@ button.copy{background:transparent;border:1px solid var(--line);color:var(--text
 footer{border-top:1px solid var(--line);padding:18px 20px;color:var(--muted);font-size:13px}
 .marquee{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0;margin:26px 0 0;color:var(--muted);white-space:nowrap}
 .marquee-track{display:inline-block;will-change:transform}
-.term{background:#0d0f11;border:1px solid var(--line);border-radius:4px;margin:18px 0}
+.term{background:#1a181a;border:1px solid var(--line);border-radius:4px;margin:18px 0}
 .term-head{padding:7px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12.5px}
-.term pre{margin:0;border:0;background:transparent;min-height:118px;color:#b7e3b0}
+.term pre{margin:0;border:0;background:transparent;min-height:118px;color:#c3d809}
 @media (max-width:640px){h1{font-size:27px}header{gap:10px}header nav{display:flex;flex-wrap:wrap;gap:4px 14px}header nav a{margin-right:0}table{font-size:12.5px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-body.light{--bg:#f4f5f6;--panel:#ffffff;--line:#d4d9de;--text:#1b1f24;--muted:#5b6570}
+body.light{--bg:#f4f5f6;--panel:#ffffff;--line:#d4d9de;--text:#222022;--muted:#555055;--accent:#5f6d03;--on-accent:#ffffff}
 #wipe{position:fixed;inset:0;background:#f4f5f6;clip-path:circle(0 at calc(100% - 70px) 26px);pointer-events:none;z-index:5}
 .carousel{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory}
 .carousel img{width:78%;flex:none;scroll-snap-align:center;cursor:grab;touch-action:pan-y}
@@ -37,8 +37,8 @@ body.light{--bg:#f4f5f6;--panel:#ffffff;--line:#d4d9de;--text:#1b1f24;--muted:#5
 .fan{display:flex;justify-content:center;padding:26px 0 6px}
 .fan span{width:74px;height:74px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11.5px;margin-left:-18px;transition:transform .35s}
 .fan span:first-child{margin-left:0}
-.fan:hover span{transform:translateY(-8px) rotate(var(--r,0deg))}
-.odometer{display:inline-block;overflow:hidden;height:1.2em;vertical-align:bottom}
+.fan:hover span{transform:translateY(-8px) rotate(var(--r,0deg));border-color:var(--accent);color:var(--accent)}
+.odometer{color:var(--accent);font-weight:700;display:inline-block;overflow:hidden;height:1.2em;vertical-align:bottom}
 .odometer .wheel{display:flex;flex-direction:column}
 </style></head><body>
 <header><b>Fumbo</b><nav><a href="#download">Download</a><a href="#scoreboard">Scoreboard</a><a href="#features">Features</a><a href="#quickstart">Quickstart</a><a href="#donate">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.1 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>

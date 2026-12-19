@@ -3,19 +3,19 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Fumbo</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101418'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23d6d6d6'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23e07b2a' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23e07b2a' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23222022'/%3E%3Ctext x='14' y='46' font-family='monospace' font-size='40' font-weight='bold' fill='%23d6d6d6'%3EF%3C/text%3E%3Ccircle cx='44' cy='42' r='9' fill='none' stroke='%23c3d809' stroke-width='5'/%3E%3Cline x1='51' y1='49' x2='58' y2='56' stroke='%23c3d809' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
-    --bg:#191a1b; --panel:#1f2022; --panel2:#242628; --panel3:#2b2d2f;
-    --border:#34373a; --border2:#2a2c2e; --text:#d6d6d6; --muted:#9c9c9c; --faint:#767676;
-    --accent:#e07b2a; --accent-dim:#8a4d1c; --sel:#35322c; --hover:#282a2c; --zebra:#1c1d1f;
-    --code:#151617; --ok:#7fae6e; --warn:#d8a13a; --bad:#d66a5e; --info:#8aa3b8;
+    --bg:#222022; --panel:#282528; --panel2:#2e2b2e; --panel3:#383438;
+    --border:#454045; --border2:#353135; --text:#e6e6e6; --muted:#b0aab0; --faint:#948e94;
+    --accent:#c3d809; --accent-dim:#7d8c06; --on-accent:#222022; --sel:#33331f; --hover:#2e2b2e; --zebra:#262326;
+    --code:#1a181a; --ok:#7fae6e; --warn:#d8a13a; --bad:#d66a5e; --info:#8aa3b8;
     --rowpad:3px; --fs:12.5px;
   }
   html[data-theme="light"]{
     --bg:#e8e8e6; --panel:#f2f2f0; --panel2:#e9e9e7; --panel3:#dededb;
     --border:#c4c4c0; --border2:#d2d2ce; --text:#262626; --muted:#5c5c5c; --faint:#8a8a8a;
-    --accent:#c2610f; --accent-dim:#e0a468; --sel:#f0e2d2; --hover:#e2e2de; --zebra:#ececea;
+    --accent:#5a6603; --accent-dim:#a8b83a; --on-accent:#ffffff; --sel:#eef0d2; --hover:#e2e2de; --zebra:#ececea;
     --code:#fbfbfa; --ok:#4a7a3c; --warn:#9a6d14; --bad:#b03a2e; --info:#47657e;
   }
   body[data-density="comfortable"]{ --rowpad:6px; --fs:13.5px; }
@@ -25,8 +25,8 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
   button{background:var(--panel3);color:var(--text);border:1px solid var(--border);padding:3px 10px;border-radius:4px;cursor:pointer;font:inherit;font-size:12px;min-height:24px}
   button:hover{background:var(--hover);border-color:var(--faint)}
-  button.primary{background:#a85a18;border-color:#a85a18;color:#fff}
-  button.primary:hover{background:#bc651c}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+  button.primary:hover{filter:brightness(1.08)}
   button.off{color:var(--muted)}
   button:disabled{opacity:.5;cursor:wait}
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
@@ -94,7 +94,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #statusbar .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
   #statusbar .dot.off{background:var(--faint)}
   #statusbar .right{margin-left:auto;display:flex;gap:16px}
-  #updatebtn{display:none;background:var(--accent,#e8710a);color:#fff;border:0;border-radius:3px;padding:2px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+  #updatebtn{display:none;background:var(--accent,#c3d809);color:var(--on-accent,#222022);border:0;border-radius:3px;padding:2px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
   #updatepanel,#whatsnew{display:none;position:fixed;right:16px;bottom:36px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.45)}
   #updatepanel h3,#whatsnew h3{margin:0 0 8px;font-size:14px}
   #updatepanel pre,#whatsnew pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--muted)}
@@ -179,7 +179,7 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <body>
 <div id="app">
 <div id="menubar">
-  <span class="brand"><svg width="20" height="20" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#242628"/><text x="12" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#d6d6d6">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#e07b2a" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#e07b2a" stroke-width="5" stroke-linecap="round"/></svg>Fumbo</span>
+  <span class="brand"><svg width="20" height="20" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#222022"/><text x="12" y="46" font-family="monospace" font-size="40" font-weight="bold" fill="#d6d6d6">F</text><circle cx="44" cy="42" r="9" fill="none" stroke="#c3d809" stroke-width="5"/><line x1="51" y1="49" x2="58" y2="56" stroke="#c3d809" stroke-width="5" stroke-linecap="round"/></svg>Fumbo</span>
   <div class="menu"><button data-menu>Project</button><div class="dropdown">
     <button onclick="gotoTab('dashboard')">Project overview<span class="hint">1</span></button>
     <button onclick="gotoTab('report')">Export report</button>
