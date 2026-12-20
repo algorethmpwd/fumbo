@@ -108,7 +108,11 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
             "name": "Fumbo",
             "version": env!("CARGO_PKG_VERSION"),
             "scope": state.scope().patterns,
-            "intercept": *state.intercept_on.read().unwrap(),
+            "intercept": state.intercept_on(),
+            "intercept_pending": state.pending_sorted().len(),
+            "intercept_diag": state.diag(),
+            "ws_hold": *state.ws_hold_on.read().unwrap(),
+            "ws_pending": state.ws_pending.lock().unwrap().len(),
             "ai": {
                 "provider": ai::load_config().provider,
                 "model": ai::load_config().model,
@@ -263,18 +267,27 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
         }
         ("POST", "/api/intercept") => {
             let on = body_json["on"].as_bool().unwrap_or(false);
-            *state.intercept_on.write().unwrap() = on;
-            json(serde_json::json!({"intercept": on}))
+            let released = state.set_intercept(on);
+            json(serde_json::json!({"intercept": on, "released": released}))
         }
         ("GET", "/api/intercept/pending") => {
-            let pending: Vec<_> = state
-                .pending
-                .lock()
-                .unwrap()
-                .values()
-                .map(|(p, _)| p.clone())
-                .collect();
-            json(serde_json::to_value(pending).unwrap())
+            json(serde_json::to_value(state.pending_sorted()).unwrap())
+        }
+        ("GET", "/api/intercept/status") => json(serde_json::json!({
+            "intercept": state.intercept_on(),
+            "pending": state.pending_sorted(),
+            "diag": state.diag(),
+            "scope": state.scope().patterns,
+            "ws_hold": *state.ws_hold_on.read().unwrap(),
+            "ws_pending": state.ws_pending.lock().unwrap().len(),
+        })),
+        ("POST", "/api/intercept/forward-all") => {
+            let released = state.decide_all(InterceptDecision::Forward(None));
+            json(serde_json::json!({"ok": true, "released": released}))
+        }
+        ("POST", "/api/intercept/drop-all") => {
+            let released = state.decide_all(InterceptDecision::Drop);
+            json(serde_json::json!({"ok": true, "released": released}))
         }
 
         ("POST", "/api/crawl") => {
@@ -2067,19 +2080,33 @@ async fn handle(state: &Arc<AppState>, req: &fumbo_core::HttpMessage) -> (String
                 if parts.len() == 5 {
                     if let Ok(id) = parts[3].parse::<u64>() {
                         let decision = match parts[4] {
-                            "forward" => InterceptDecision::Forward(
-                                body_json["raw"].as_str().map(|s| s.to_string()),
-                            ),
+                            "forward" => {
+                                let edited = body_json["raw"].as_str().map(|s| s.to_string());
+                                if let Some(raw) = &edited {
+                                    // Never silently forward the original
+                                    // when the edit does not parse.
+                                    match fumbo_core::parse_raw_message(raw.as_bytes()) {
+                                        Ok(parsed)
+                                            if !parsed
+                                                .start_line
+                                                .starts_with("HTTP/") => {}
+                                        _ => {
+                                            return err_json(
+                                                "edited request does not parse; still held, fix the request line/headers"
+                                                    .to_string(),
+                                            )
+                                        }
+                                    }
+                                }
+                                InterceptDecision::Forward(edited)
+                            }
                             "drop" => InterceptDecision::Drop,
                             _ => return err_json("unknown intercept action".to_string()),
                         };
-                        let entry = state.pending.lock().unwrap().remove(&id);
-                        return match entry {
-                            Some((_, tx)) => {
-                                let _ = tx.send(decision);
-                                json(serde_json::json!({"ok": true, "id": id}))
-                            }
-                            None => err_json(format!("no held request with id {id}")),
+                        return if state.decide(id, decision) {
+                            json(serde_json::json!({"ok": true, "id": id}))
+                        } else {
+                            err_json(format!("no held request with id {id}"))
                         };
                     }
                 }

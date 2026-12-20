@@ -1,32 +1,32 @@
 {
-  "tag_name": "v0.8.4",
-  "name": "Fumbo 0.8.4",
-  "body": "\n- Update button now truly silent after one click: downloads the\n  portable package (Windows zip, Linux tarball/deb, macOS dmg),\n  verifies SHA-256, shows a progress bar, extracts to temp, then a\n  hidden helper closes Fumbo core + desktop, renames any locked exe\n  aside, replaces the installed files in place and relaunches with\n  What's New. No NSIS wizard, no folder prompt, no terminal.\n- Windows installer also closes running Fumbo before writing files\n  (fixes \"Error opening file for writing\" on fumbo.exe), renames\n  locked exes aside, and upgrades an existing install silently and\n  relaunches, so updating from older versions is silent too.\n- Linux: tarball payload replaces the install in place; a .deb\n  payload is extracted to a per-user install when the system dir is\n  not writable, no dpkg/admin prompt. macOS: dmg is mounted, the app\n  copied over the old install, detached, relaunched.\n\n",
-  "html_url": "https://github.com/algorethmpwd/fumbo/releases/tag/v0.8.4",
+  "tag_name": "v0.8.5",
+  "name": "Fumbo 0.8.5",
+  "body": "## 0.8.5 - intercept that explains itself\n\n- Intercept page now shows a big held queue count, an editable raw\n  request with Forward edited / Drop / Forward all / Drop all, held\n  age, and WebSocket frames in the same place. Refresh is 1s and\n  never wipes an edit in progress.\n- Why box: if nothing is held it says exactly why - intercept off,\n  no traffic reached Fumbo (FoxyProxy profile/bypass steps), last\n  host out of scope (one-click add to scope), or TLS failed because\n  the Fumbo CA is not trusted yet. Proxy/CONNECT/TLS/held/forwarded/\n  dropped/out-of-scope counters included.\n- Intercept toggle persists in the project across restarts.\n  Turning intercept off forwards everything held instead of\n  hanging the browser. An edited request that does not parse is\n  refused and stays held instead of silently forwarding the original.\n",
+  "html_url": "https://github.com/algorethmpwd/fumbo/releases/tag/v0.8.5",
   "assets": [
     {
-      "name": "fumbo-0.8.4-linux-x86_64.tar.gz",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-linux-x86_64.tar.gz",
-      "digest": "sha256:bb2fecc2cf1b7a1dd4d019fdcbf3d0ae0a96ba1c6a0326d15609dd78a192db29"
+      "name": "fumbo-0.8.5-linux-x86_64.tar.gz",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-linux-x86_64.tar.gz",
+      "digest": "sha256:fd3911e79378144d0d463ec81fb151308f41b13b4416e12cb30d2669f8af0c6a"
     },
     {
-      "name": "fumbo-0.8.4-setup.exe",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-setup.exe",
-      "digest": "sha256:57a2332f564e526d4b4fd1155e7fbb931294bbd0703990742299e38c116e09a8"
+      "name": "fumbo-0.8.5-setup.exe",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-setup.exe",
+      "digest": "sha256:4fa0e69f7f54bb247f5126ec81f0990677c8215dc6c810e11a6a3ef046dee09d"
     },
     {
-      "name": "fumbo-0.8.4-windows-portable.zip",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo-0.8.4-windows-portable.zip",
-      "digest": "sha256:92b682bc60ddc5a9422d99f7f970a15c80a227a02ef9dd4c748f681c412f55cc"
+      "name": "fumbo-0.8.5-windows-portable.zip",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-windows-portable.zip",
+      "digest": "sha256:8f7383f7da38d699de0159b77a50ee997dfc97bcb184a0c700b0e5d657258c7e"
     },
     {
-      "name": "fumbo_0.8.4_amd64.deb",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/fumbo_0.8.4_amd64.deb",
-      "digest": "sha256:3e832c3db6cce7c943feb534fe19ae48bdd5427746e394d6bfae2ca4553b18ca"
+      "name": "fumbo_0.8.5_amd64.deb",
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo_0.8.5_amd64.deb",
+      "digest": "sha256:dc5007fe90ea80bf71c65b437c2992009f6e08fe266298dbf34fcd7147456ccf"
     },
     {
       "name": "SHA256SUMS",
-      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.4/SHA256SUMS"
+      "browser_download_url": "https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/SHA256SUMS"
     }
   ]
 }

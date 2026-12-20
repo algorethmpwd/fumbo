@@ -838,7 +838,7 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
             let store = state.store.lock().unwrap();
             Ok(serde_json::to_string_pretty(&serde_json::json!({
                 "scope": state.scope().patterns,
-                "intercept": *state.intercept_on.read().unwrap(),
+                "intercept": state.intercept_on(),
                 "history": store.history_count()?,
                 "issues": store.findings_count()?,
                 "scan": v07::scan_status(),
@@ -847,7 +847,7 @@ async fn call_tool(state: &Arc<AppState>, name: &str, args: &serde_json::Value) 
         }
         "intercept_toggle" => {
             let on = args["on"].as_bool().unwrap_or(false);
-            *state.intercept_on.write().unwrap() = on;
+            state.set_intercept(on);
             Ok(format!("intercept {}", if on { "on" } else { "off" }))
         }
         "comparer" => Ok(fumbo_core::compare(

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.5 - intercept that explains itself
+
+- Intercept page now shows a big held queue count, an editable raw
+  request with Forward edited / Drop / Forward all / Drop all, held
+  age, and WebSocket frames in the same place. Refresh is 1s and
+  never wipes an edit in progress.
+- Why box: if nothing is held it says exactly why - intercept off,
+  no traffic reached Fumbo (FoxyProxy profile/bypass steps), last
+  host out of scope (one-click add to scope), or TLS failed because
+  the Fumbo CA is not trusted yet. Proxy/CONNECT/TLS/held/forwarded/
+  dropped/out-of-scope counters included.
+- Intercept toggle persists in the project across restarts.
+  Turning intercept off forwards everything held instead of
+  hanging the browser. An edited request that does not parse is
+  refused and stays held instead of silently forwarding the original.
+- Proven live: HTTP and HTTPS MITM requests held, edited, forwarded
+  and dropped through the real proxy in tests.
+
 ## 0.8.4 - silent in-place updates, no installer wizard
 
 - Update button now truly silent after one click: downloads the

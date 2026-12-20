@@ -3,7 +3,7 @@
 ;   makensis -DVERSION=0.8.1 scripts/fumbo.nsi
 ; CI (release.yml) does exactly that on the Windows runner.
 !ifndef VERSION
-  !define VERSION "0.8.4"
+  !define VERSION "0.8.5"
 !endif
 !include LogicLib.nsh
 Name "Fumbo ${VERSION}"

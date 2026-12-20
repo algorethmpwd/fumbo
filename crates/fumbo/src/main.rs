@@ -1395,7 +1395,9 @@ async fn main() -> Result<()> {
             }
             let current = state.store.lock().unwrap().scope()?;
             state.set_scope(current)?;
-            *state.intercept_on.write().unwrap() = intercept;
+            if intercept {
+                state.set_intercept(true);
+            }
             let proxy_listener = tokio::net::TcpListener::bind(&proxy_addr)
                 .await
                 .with_context(|| format!("binding proxy {proxy_addr}"))?;

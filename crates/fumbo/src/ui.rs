@@ -72,7 +72,15 @@ pub const INDEX_HTML: &str = r##"<!DOCTYPE html>
   #statusline{color:var(--muted);font-size:12px;margin-left:auto}
   .tbtn{display:inline-flex;align-items:center;gap:6px}
   .tbtn svg{flex:none}
-  #intercept.on{border-color:var(--accent);color:var(--accent)}
+  #intercept.on{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+  .interceptwrap{padding:12px;display:flex;flex-direction:column;gap:10px}
+  .intercepthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .intercepthead h2{margin:0;font-size:16px}
+  .queuecount{background:var(--accent);color:var(--on-accent);font-weight:700;border-radius:999px;padding:1px 10px}
+  .diagbox{border:1px solid var(--border);border-left:3px solid var(--accent);background:var(--panel);padding:10px 12px;line-height:1.6}
+  .heldcard{border:1px solid var(--border);background:var(--panel);padding:10px 12px}
+  .heldcard textarea{width:100%;min-height:170px;box-sizing:border-box;font:12px/1.5 ui-monospace,monospace;background:var(--code);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:8px}
+  .heldactions{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
   /* work area */
   #work{flex:1;display:flex;min-height:0}
   #sidebar{width:198px;min-width:198px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;padding:6px 0}
@@ -364,13 +372,15 @@ const ALL_TABS = ['dashboard','history','sitemap','repeater','intruder','issues'
 let tab = location.hash.slice(1);
 if (tab === 'oast') tab = 'collaborator';
 if (!ALL_TABS.includes(tab)) tab = 'dashboard';
-function gotoTab(name){ tab = name; location.hash = name;
+function gotoTab(name){ interceptSig = ''; tab = name; location.hash = name;
   if (!openTools.includes(name)) openTools.push(name);
   document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === name ? ' active' : ''));
   renderToolstrip();
   load(); }
 document.querySelectorAll('button.tab').forEach(x => x.className = 'tab' + (x.dataset.tab === tab ? ' active' : ''));
 let interceptOn = false;
+let lastStatus = null;
+let interceptSig = '';
 
 /* --- shell: theme, density, menus, toasts, open-tool strip --- */
 function setTheme(t){ document.documentElement.dataset.theme = t; try{localStorage.setItem('fumbo-theme',t);}catch(e){} }
@@ -506,8 +516,10 @@ async function load(){
   const st = await (await fetch('/api/status')).json();
   document.getElementById('scope').innerHTML = 'Scope <b>' + esc(st.scope.length ? st.scope.join(', ') : '(empty)') + '</b>';
   interceptOn = st.intercept;
+  lastStatus = st;
   const btn = document.getElementById('intercept');
-  btn.textContent = 'Intercept: ' + (interceptOn ? 'on' : 'off');
+  btn.innerHTML = btn.innerHTML.replace(/Intercept: (on|off)/, 'Intercept: ' + (interceptOn ? 'on' : 'off'));
+  if (!/Intercept:/.test(btn.textContent)) btn.textContent = 'Intercept: ' + (interceptOn ? 'on' : 'off');
   btn.className = 'tbtn ' + (interceptOn ? 'on' : 'off');
   const pending = await (await fetch('/api/intercept/pending')).json();
   document.getElementById('pendingcount').textContent = pending.length ? pending.length + ' held' : '';
@@ -655,13 +667,75 @@ async function loadOrganizer(){
     '</tbody></table>';
   list.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => showHistory(tr.dataset.id));
 }
+function interceptWhy(st, pending){
+  const d = (st && st.intercept_diag) || {};
+  if (pending.length) return pending.length + ' request(s) held now. Edit below, then Forward or Drop. Auto-forward after 120s.';
+  if (!interceptOn) return 'Intercept is OFF. Turn it on, then browse. Turning it off forwards everything held.';
+  if (!d.proxy_requests) return 'Intercept is ON but NO traffic has reached Fumbo yet. In FoxyProxy select the Fumbo profile (HTTP, 127.0.0.1, 8080), not Off/Patterns, and remove localhost/127.0.0.1 from bypass/no-proxy. Test: open http://fumbo.local/ - it must load.';
+  if (d.tls_errors && d.last_reason && d.last_reason.indexOf('TLS handshake') === 0) return 'HTTPS reached Fumbo but TLS failed: the browser does not trust the Fumbo CA yet. Open CA setup, import ca.pem as a trusted root authority, restart the browser, then browse again. Last host: ' + (d.last_host || '?');
+  if (d.last_host && !d.last_in_scope) return 'Last traffic was ' + d.last_host + ', which is OUT OF SCOPE, so it passed through untouched and was not held. Add it to Scope (top bar) or clear scope for learning mode, then browse again.';
+  return 'Intercept is ON and traffic is reaching Fumbo (' + d.proxy_requests + ' seen, ' + (d.held_total || 0) + ' held so far). Browse an in-scope page; the request pauses here. Last: ' + (d.last_scheme || '') + ' ' + (d.last_host || '') + ' - ' + (d.last_reason || '');
+}
 async function loadIntercept(pending){
-  if (!pending.length) { list.innerHTML = '<div class="empty">Intercept is ' + (interceptOn ? 'on, nothing held right now. Browse an in-scope target and requests will pause here. Keys: <span class="kbd">f</span> forward, <span class="kbd">d</span> drop.' : 'off. Turn it on in the header to hold requests.') + '</div>'; return; }
-  list.innerHTML = pending.map(p =>
-    `<div class="tree">Held #${p.id}: ${esc(p.method)} ${esc(p.scheme)}://${esc(p.host)}${esc(p.path)}
-     <button onclick="decide(${p.id},'forward')">Forward (f)</button>
-     <button class="off" onclick="decide(${p.id},'drop')">Drop (d)</button>
-     <pre>${esc(p.raw)}</pre></div>`).join('');
+  const st = lastStatus || await (await fetch('/api/status')).json();
+  const ws = await (await fetch('/api/ws/pending')).json().catch(() => ({hold:false,pending:[]}));
+  const sig = JSON.stringify([interceptOn, pending.map(p=>p.id), ws.hold, ws.pending.map(f=>f.id), st.intercept_diag]);
+  // Do not wipe an in-progress edit on the 1s refresh.
+  if (sig === interceptSig && document.querySelector('.heldcard textarea')) return;
+  interceptSig = sig;
+  const d = st.intercept_diag || {};
+  let html = '<div class="interceptwrap"><div class="intercepthead"><h2>Intercept</h2>' +
+    '<span class="queuecount">' + pending.length + ' held</span>' +
+    '<button class="' + (interceptOn ? 'off' : 'primary') + '" onclick="toggleIntercept()">' + (interceptOn ? 'Turn intercept OFF (forward held)' : 'Turn intercept ON') + '</button>' +
+    (pending.length ? '<button class="primary" onclick="decideAll(\'forward-all\')">Forward all</button><button class="off" onclick="decideAll(\'drop-all\')">Drop all</button>' : '') +
+    '<span>Proxy 127.0.0.1:8080 - scope: ' + esc((st.scope||[]).join(', ') || '(empty = hold everything)') + '</span></div>' +
+    '<div class="diagbox"><b>Why:</b> ' + esc(interceptWhy(st, pending)) +
+    '<br>Seen by proxy: ' + (d.proxy_requests||0) + ' - CONNECT: ' + (d.connect_requests||0) + ' - TLS ok: ' + (d.tls_handshakes||0) + ' - TLS failed: ' + (d.tls_errors||0) + ' - held total: ' + (d.held_total||0) + ' - forwarded: ' + (d.forwarded||0) + ' - dropped: ' + (d.dropped||0) + ' - out of scope: ' + (d.out_of_scope||0) +
+    (d.last_host && !d.last_in_scope ? ' <button onclick="addScopeHost(\'' + esc(d.last_host) + '\')">Add ' + esc(d.last_host) + ' to scope</button>' : '') +
+    ' <button onclick="togglePanel(\'capanel\')">CA / FoxyProxy setup</button></div>';
+  if (!pending.length) html += '<div class="empty">Nothing held. Keys: <span class="kbd">f</span> forward first held, <span class="kbd">d</span> drop first held.</div>';
+  html += pending.map(p =>
+    '<div class="heldcard"><b>Held #' + p.id + ': ' + esc(p.method) + ' ' + esc(p.scheme) + '://' + esc(p.host) + esc(p.path) + '</b> <span>held ' + Math.max(0, Math.round((Date.now() - (p.held_at_ms||Date.now()))/1000)) + 's</span>' +
+    '<div class="heldactions"><button class="primary" onclick="decide(' + p.id + ',\'forward\')">Forward edited (f)</button>' +
+    '<button class="off" onclick="decide(' + p.id + ',\'drop\')">Drop (d)</button></div>' +
+    '<textarea id="held-' + p.id + '" spellcheck="false">' + esc(p.raw) + '</textarea></div>').join('');
+  html += '<div class="heldcard"><b>WebSocket frames: ' + ws.pending.length + ' held</b> ' +
+    '<button onclick="wsHoldIntercept(' + (!ws.hold) + ')">' + (ws.hold ? 'Turn WS hold off' : 'Turn WS hold on') + '</button>' +
+    ws.pending.map(f => '<div>#' + f.id + ' ' + esc(f.direction) + '<div class="heldactions"><button class="primary" onclick="wsDecideIntercept(' + f.id + ',\'forward\')">Forward frame</button><button class="off" onclick="wsDecideIntercept(' + f.id + ',\'drop\')">Drop frame</button></div><textarea id="wsheld-' + f.id + '">' + esc(f.payload) + '</textarea></div>').join('') + '</div>';
+  html += '</div>';
+  list.innerHTML = html;
+  detail.innerHTML = '<h3>Intercept</h3><p>Requests pause here before they reach the server. Edit the raw request, Forward sends your edited version, Drop blocks it.</p><p>If nothing appears, read the Why box: no traffic (FoxyProxy), out of scope, or CA not trusted.</p>';
+}
+async function toggleIntercept(){
+  const res = await fetch('/api/intercept', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on: !interceptOn})});
+  const data = await res.json();
+  interceptOn = data.intercept;
+  interceptSig = '';
+  toast('Intercept ' + (interceptOn ? 'ON - browse an in-scope page' : 'OFF' + (data.released ? ', forwarded ' + data.released + ' held' : '')));
+  load();
+}
+async function addScopeHost(host){
+  if (!currentScope.includes(host)) currentScope.push(host);
+  await saveScope();
+  interceptSig = '';
+  toast(host + ' added to scope - browse again');
+  load();
+}
+async function decideAll(action){
+  await fetch('/api/intercept/' + action, {method:'POST'});
+  interceptSig = '';
+  load();
+}
+async function wsHoldIntercept(on){
+  await fetch('/api/ws/hold', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on:on})});
+  interceptSig = '';
+  load();
+}
+async function wsDecideIntercept(id, action){
+  const el = document.getElementById('wsheld-' + id);
+  await fetch('/api/ws/pending/' + id + '/' + action, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({payload: el ? el.value : ''})});
+  interceptSig = '';
+  load();
 }
 
 async function loadDashboard(st, issues, oast){
@@ -1124,7 +1198,13 @@ async function aiSitemap(){
   out.textContent = data.result || data.error || JSON.stringify(data);
 }
 async function decide(id, action){
-  await fetch('/api/intercept/' + id + '/' + action, {method:'POST'});
+  const el = document.getElementById('held-' + id);
+  const body = action === 'forward' && el ? {raw: el.value} : {};
+  const res = await fetch('/api/intercept/' + id + '/' + action, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json().catch(() => ({}));
+  if (data.error) { toast(data.error, true); return; }
+  interceptSig = '';
+  toast(action === 'forward' ? 'Forwarded held #' + id : 'Dropped held #' + id);
   load();
 }
 document.querySelectorAll('button.tab').forEach(b => b.onclick = () => gotoTab(b.dataset.tab));
@@ -1134,10 +1214,7 @@ window.addEventListener('hashchange', () => { const h = location.hash.slice(1);
 document.getElementById('refresh').onclick = load;
 document.getElementById('search').oninput = () => { if (tab === 'history') loadHistory(); };
 document.getElementById('severity').onchange = load;
-document.getElementById('intercept').onclick = async () => {
-  await fetch('/api/intercept', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on: !interceptOn})});
-  load();
-};
+document.getElementById('intercept').onclick = toggleIntercept;
 document.getElementById('crawl').onclick = async (ev) => { await busy(ev.currentTarget, 'Crawling...', async () => {
   const seed = document.getElementById('seed').value.trim();
   if (!seed) { alert('Enter a seed URL first. Scope must include its host.'); return; }
@@ -1766,7 +1843,8 @@ load().then(() => { const t = new URLSearchParams(location.search).get('tab'); i
 checkForUpdateQuiet();
 maybeShowWhatsNew();
 setInterval(checkForUpdateQuiet, 6 * 60 * 60 * 1000);
-setInterval(() => { if (tab === 'history' || tab === 'intercept') load(); }, 4000);
+setInterval(() => { if (tab === 'intercept') load(); }, 1000);
+setInterval(() => { if (tab === 'history') load(); }, 4000);
 </script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 use crate::client::{self, Conn};
-use crate::state::{AppState, InterceptDecision, OutOfScope, PendingIntercept, PendingWsFrame};
+use crate::state::{
+    now_ms, AppState, InterceptDecision, OutOfScope, PendingIntercept, PendingWsFrame,
+};
 use anyhow::Result;
 use fumbo_core::HttpMessage;
 use std::sync::Arc;
@@ -29,7 +31,18 @@ async fn handle_client(stream: TcpStream, state: Arc<AppState>) -> Result<()> {
     };
     if first.method().eq_ignore_ascii_case("CONNECT") {
         let (host, port) = fumbo_core::split_authority(first.target(), 443);
-        if !state.proxy_in_scope(&host) {
+        let in_scope = state.proxy_in_scope(&host);
+        state.note_proxy(
+            "connect",
+            &host,
+            in_scope,
+            if in_scope {
+                "HTTPS CONNECT received"
+            } else {
+                "out of scope: tunneled/refused, never held"
+            },
+        );
+        if !in_scope {
             match state.out_of_scope {
                 OutOfScope::Refuse => {
                     conn.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 22\r\n\r\nout of scope (Fumbo)\n")
@@ -55,7 +68,21 @@ async fn handle_client(stream: TcpStream, state: Arc<AppState>) -> Result<()> {
             // Browsers wait for the 200, so this is a broken client.
             return Err(anyhow::anyhow!("unexpected bytes after CONNECT"));
         }
-        let tls = acceptor.accept(conn.stream).await?;
+        let tls = match acceptor.accept(conn.stream).await {
+            Ok(tls) => {
+                state.diag.lock().unwrap().tls_handshakes += 1;
+                tls
+            }
+            Err(e) => {
+                let mut diag = state.diag.lock().unwrap();
+                diag.tls_errors += 1;
+                diag.last_reason =
+                    "TLS handshake failed: browser does not trust the Fumbo CA yet, or closed the warning page"
+                        .to_string();
+                diag.last_seen_ms = now_ms();
+                return Err(e.into());
+            }
+        };
         let negotiated_h2 = tls
             .get_ref()
             .1
@@ -148,6 +175,18 @@ pub async fn exchange(
         .map(|v| v.to_lowercase().contains("close"))
         .unwrap_or(false);
     let in_scope = state.proxy_in_scope(host);
+    state.note_proxy(
+        scheme,
+        host,
+        in_scope,
+        if !in_scope {
+            "out of scope: forwarded untouched, never held"
+        } else if state.intercept_on() {
+            "in scope, intercept on: request held"
+        } else {
+            "in scope, intercept off: request passed through"
+        },
+    );
     if !in_scope && state.out_of_scope == OutOfScope::Refuse {
         return Ok(Exchange {
             response: simple_response(403, "out of scope (Fumbo)\n"),
@@ -158,7 +197,7 @@ pub async fn exchange(
         });
     }
 
-    if in_scope && *state.intercept_on.read().unwrap() {
+    if in_scope && state.intercept_on() {
         match intercept_hold(state, scheme, host, &req).await {
             InterceptDecision::Drop => {
                 return Ok(Exchange {
@@ -400,7 +439,9 @@ async fn intercept_hold(
         host: host.to_string(),
         path: req.target().to_string(),
         raw: req.raw_text(),
+        held_at_ms: now_ms(),
     };
+    state.diag.lock().unwrap().held_total += 1;
     state.pending.lock().unwrap().insert(id, (pending, tx));
     // Auto-forward after 120 seconds so a forgotten intercept cannot wedge
     // the browser forever.

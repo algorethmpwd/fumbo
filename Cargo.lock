@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "fumbo"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "anyhow",
  "base64",
@@ -812,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "fumbo-core"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "anyhow",
  "base64",
