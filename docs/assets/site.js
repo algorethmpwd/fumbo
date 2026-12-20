@@ -118,3 +118,16 @@ document.querySelectorAll('button.copy').forEach(function(b){
     btn.addEventListener('mouseleave', function(){ gsap.to(btn, {x: 0, y: 0, duration: .45, ease: 'elastic.out(1,.5)'}); });
   });
 })();
+
+(function(){
+  // Highlight the download button for the visitor's OS.
+  var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+  var os = /win/i.test(ua) ? 'windows' : /mac/i.test(ua) ? 'macos' : /linux|x11/i.test(ua) ? 'linux' : '';
+  if (!os) return;
+  document.querySelectorAll('.dl-btn[data-os="' + os + '"]').forEach(function(btn){
+    btn.classList.add('recommended');
+    var badge = document.createElement('span');
+    badge.className = 'dl-badge'; badge.textContent = 'For your OS';
+    btn.appendChild(badge);
+  });
+})();

@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Sun, 20 Dec 2026 09:13:31 +0000
+Description: Fumbo - free intercepting proxy and web security toolkit
+Label: Fumbo
+Origin: algorethmpwd
+Suite: stable
+MD5Sum:
+ 1b129cfb7195260a4c07184da48d99ec              388 main/binary-amd64/Packages
+ ae5791b8148a23690bcf77a075f08d2a              309 main/binary-amd64/Packages.gz
+SHA1:
+ 7b8584f1e37fb45b87c8298a6490a2580b3f9423              388 main/binary-amd64/Packages
+ 196403eb9f2f420b993f24fde300775ba22f5060              309 main/binary-amd64/Packages.gz
+SHA256:
+ ad5d00510e2b1a31abe427ba016fb19288c5f84c5f6f2dbba587e8c7d751ce23              388 main/binary-amd64/Packages
+ 1a0b6b7fbef6fac9e5855b809c8140368fb6fd3c9d16c7df7358c5329cf57bcb              309 main/binary-amd64/Packages.gz
+SHA512:
+ 488a23d2830207b302c4630215d53b2d566c5fba76fc5d08ca3ca2ac7b90a3e3a1a5dcd1c114ae57d4440a6247d43c83ba79db7ab76c1e1fd6d68b81c837c934              388 main/binary-amd64/Packages
+ 678eb5131ece5425bd2bf603b34e442260689e162123d18bc3a1acb19f34bc15fb930beb93b87c1430be2a181d57fc4bbd94db32f853dc3130ca280095e5b5cb              309 main/binary-amd64/Packages.gz

@@ -25,6 +25,23 @@
 
 Verify `SHA256SUMS` from the release before running. Builds are unsigned, so Windows SmartScreen may warn.
 
+Homebrew (macOS / Linux):
+
+```bash
+brew install algorethmpwd/fumbo/fumbo
+```
+
+apt (Debian / Ubuntu), signed repo on GitHub Pages:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://algorethmpwd.github.io/fumbo/apt/fumbo-archive-keyring.gpg | sudo tee /etc/apt/keyrings/fumbo.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/fumbo.gpg] https://algorethmpwd.github.io/fumbo/apt stable main" | sudo tee /etc/apt/sources.list.d/fumbo.list
+sudo apt update && sudo apt install fumbo
+```
+
+Details and key fingerprint: [docs/PACKAGING.md](docs/PACKAGING.md).
+
 ## Quick start
 
 1. Download and install Fumbo for your OS above.

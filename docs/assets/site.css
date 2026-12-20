@@ -110,3 +110,31 @@ main{animation:pagein .45s ease both}
 details{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0;background:rgba(20,18,20,.45)}
 summary{cursor:pointer}
 footer nav a{margin-right:14px}
+
+/* Big direct download buttons */
+.dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0 8px}
+.dl-btn{position:relative;display:block;text-decoration:none;border-radius:14px;padding:20px 18px;
+ background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015));
+ border:2px solid var(--line);color:var(--text);transition:border-color .2s,transform .2s}
+.dl-btn:hover{border-color:var(--accent);transform:translateY(-2px)}
+.dl-btn .dl-os{display:block;font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.dl-btn .dl-main{display:block;font-size:21px;font-weight:800;margin:6px 0 4px}
+.dl-btn .dl-sub{display:block;color:var(--muted);font-size:13.5px}
+.dl-btn.recommended{border-color:var(--accent);background:linear-gradient(160deg,rgba(195,216,9,.22),rgba(195,216,9,.05));
+ box-shadow:0 16px 40px rgba(0,0,0,.45)}
+.dl-btn.recommended .dl-os{color:var(--accent)}
+.dl-badge{position:absolute;top:-11px;right:14px;background:var(--accent);color:#222022;
+ font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:999px;text-transform:uppercase}
+.hero .dl-grid{margin-top:22px}
+.hero .dl-btn{background:rgba(34,32,34,.92);color:#ececec;border-color:#222022}
+.hero .dl-btn .dl-os{color:#c3d809}.hero .dl-btn .dl-sub{color:#b0aab0}
+.hero .dl-btn.recommended{border-color:#fff;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.dl-secondary{margin:10px 0;color:var(--muted);font-size:14px}
+.dl-secondary a{margin-right:16px}
+.cmdrow{display:flex;gap:10px;align-items:flex-start;margin:10px 0}
+.cmdrow pre{flex:1;margin:0}
+.cmdrow button.copy{margin-top:0;flex:none;padding:10px 16px}
+.checksums{font-size:12.5px;color:var(--muted)}
+.checksums code{font-size:11.5px}
+.hero .dl-secondary{color:#3d3a1e}
+.hero .dl-secondary a{color:#222022;font-weight:700}

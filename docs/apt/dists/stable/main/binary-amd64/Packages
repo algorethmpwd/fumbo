@@ -1,0 +1,13 @@
+Package: fumbo
+Version: 0.8.5
+Architecture: amd64
+Maintainer: Fumbo
+Filename: pool/main/f/fumbo/fumbo_0.8.5_amd64.deb
+Size: 4755708
+MD5sum: 5c2ea81264dfc773cdca5deab01de18f
+SHA1: 4db0c477bda847d863ee0102cdf0877c5870a404
+SHA256: dc5007fe90ea80bf71c65b437c2992009f6e08fe266298dbf34fcd7147456ccf
+Section: net
+Priority: optional
+Description: Free intercepting proxy and web security toolkit
+

@@ -13,17 +13,35 @@
 <body data-page="download"><div class="shapes" aria-hidden="true"><i class="s1" data-speed="0.25"></i><i class="s2" data-speed="-0.4"></i><i class="s3" data-speed="0.55"></i><i class="s4" data-speed="-0.2"></i></div>
 <header><a class="brand" href="index.html" aria-label="Fumbo home"><img src="favicon.svg" alt="Fumbo logo" width="36" height="36"><b>Fumbo</b></a><nav><a data-nav="index" href="index.html">Home</a><a data-nav="features" href="features.html">Features</a><a data-nav="download" href="download.html">Download</a><a data-nav="scoreboard" href="scoreboard.html">Scoreboard</a><a data-nav="docs" href="docs.html">Docs</a><a data-nav="mcp" href="mcp.html">MCP / Agents</a><a data-nav="donate" href="donate.html">Donate</a><a href="https://github.com/algorethmpwd/fumbo">GitHub</a></nav><span class="muted">v0.8.5 - MIT - free</span><button class="copy" id="themebtn" type="button">Light wipe</button></header>
 <main>
-<div class="pagehead"><h1>Download</h1><p class="lede">Windows, Linux and macOS packages with SHA-256 hashes. Updates are silent in place after one click, no installer wizard.</p></div><p class="muted">If a v0.8.5 link returns 404, that release is still publishing - use the <a href="https://github.com/algorethmpwd/fumbo/releases/latest">latest published release</a> meanwhile.</p><h2 >Download v0.8.5</h2>
-<table><tr><th>Platform</th><th>File</th><th>SHA-256</th></tr>
-<tr><td>Windows installer</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-setup.exe">fumbo-0.8.5-setup.exe</a></td><td><code>4fa0e69f7f54bb247f5126ec81f0990677c8215dc6c810e11a6a3ef046dee09d</code></td></tr>
-<tr><td>Windows portable</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-windows-portable.zip">fumbo-0.8.5-windows-portable.zip</a></td><td><code>8f7383f7da38d699de0159b77a50ee997dfc97bcb184a0c700b0e5d657258c7e</code></td></tr>
-<tr><td>Linux (Debian/Ubuntu)</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo_0.8.5_amd64.deb">fumbo_0.8.5_amd64.deb</a></td><td><code>dc5007fe90ea80bf71c65b437c2992009f6e08fe266298dbf34fcd7147456ccf</code></td></tr>
-<tr><td>Linux tarball</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-linux-x86_64.tar.gz">fumbo-0.8.5-linux-x86_64.tar.gz</a></td><td><code>fd3911e79378144d0d463ec81fb151308f41b13b4416e12cb30d2669f8af0c6a</code></td></tr>
-<tr><td>macOS disk image</td><td><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-macos.dmg">fumbo-0.8.5-macos.dmg</a> (<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-macos.zip">zip</a>)</td><td>built by release CI - verify in SHA256SUMS below</td></tr>
-</table>
+<div class="pagehead"><h1>Download Fumbo v0.8.5</h1><p class="lede">One click, direct download. Updates are silent in place after that, no installer wizard.</p></div>
+<div class="dl-grid">
+<a class="dl-btn" data-os="windows" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-setup.exe"><span class="dl-os">Windows</span><span class="dl-main">Download setup (.exe)</span><span class="dl-sub">v0.8.5 - 5.6 MB - per-user, no admin</span></a>
+<a class="dl-btn" data-os="macos" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-macos.dmg"><span class="dl-os">macOS</span><span class="dl-main">Download disk image (.dmg)</span><span class="dl-sub">v0.8.5 - Apple silicon, built by release CI</span></a>
+<a class="dl-btn" data-os="linux" href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo_0.8.5_amd64.deb"><span class="dl-os">Linux</span><span class="dl-main">Download package (.deb)</span><span class="dl-sub">v0.8.5 - Debian/Ubuntu amd64 - 4.8 MB</span></a>
+</div>
+<p class="dl-secondary">Also: <a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-windows-portable.zip">Windows portable (.zip)</a><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-macos.zip">macOS (.zip)</a><a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/fumbo-0.8.5-linux-x86_64.tar.gz">Linux tarball (.tar.gz)</a></p>
+<h2>Install with Homebrew (macOS / Linux)</h2>
+<div class="cmdrow"><pre>brew install algorethmpwd/fumbo/fumbo</pre><button class="copy" type="button" data-copy="brew install algorethmpwd/fumbo/fumbo">Copy</button></div>
+<h2>Install with apt (Debian / Ubuntu)</h2>
+<div class="cmdrow"><pre>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://algorethmpwd.github.io/fumbo/apt/fumbo-archive-keyring.gpg | sudo tee /etc/apt/keyrings/fumbo.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/fumbo.gpg] https://algorethmpwd.github.io/fumbo/apt stable main" | sudo tee /etc/apt/sources.list.d/fumbo.list
+sudo apt update &amp;&amp; sudo apt install fumbo</pre><button class="copy" type="button" data-copy="sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://algorethmpwd.github.io/fumbo/apt/fumbo-archive-keyring.gpg | sudo tee /etc/apt/keyrings/fumbo.gpg >/dev/null
+echo &quot;deb [signed-by=/etc/apt/keyrings/fumbo.gpg] https://algorethmpwd.github.io/fumbo/apt stable main&quot; | sudo tee /etc/apt/sources.list.d/fumbo.list
+sudo apt update &amp;&amp; sudo apt install fumbo">Copy</button></div>
+<p class="muted">Signed apt repository hosted on GitHub Pages. Signing key fingerprint <code>6438 3711 59B3 BB0B B68B A864 A493 4623 D3E4 CF94</code>.</p>
+<h2>Checksums</h2>
+<details class="checksums"><summary>SHA-256 for every file (also in <a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/SHA256SUMS">SHA256SUMS</a>)</summary>
+<table><tr><th>File</th><th>SHA-256</th></tr>
+<tr><td>fumbo-0.8.5-setup.exe</td><td><code>4fa0e69f7f54bb247f5126ec81f0990677c8215dc6c810e11a6a3ef046dee09d</code></td></tr>
+<tr><td>fumbo-0.8.5-windows-portable.zip</td><td><code>8f7383f7da38d699de0159b77a50ee997dfc97bcb184a0c700b0e5d657258c7e</code></td></tr>
+<tr><td>fumbo_0.8.5_amd64.deb</td><td><code>dc5007fe90ea80bf71c65b437c2992009f6e08fe266298dbf34fcd7147456ccf</code></td></tr>
+<tr><td>fumbo-0.8.5-linux-x86_64.tar.gz</td><td><code>fd3911e79378144d0d463ec81fb151308f41b13b4416e12cb30d2669f8af0c6a</code></td></tr>
+<tr><td>fumbo-0.8.5-macos.dmg / .zip</td><td>built by release CI - digest on the release page</td></tr>
+</table></details>
 <p class="muted">Per-user installer, no admin needed. Builds are unsigned, so
-Windows SmartScreen may warn; verify the SHA-256 above (also in
-<a href="https://github.com/algorethmpwd/fumbo/releases/download/v0.8.5/SHA256SUMS">SHA256SUMS</a>) before running. Updates:
+Windows SmartScreen may warn; verify the SHA-256 in Checksums above before running. Updates:
 Settings &gt; Updates in the app, or <code>fumbo update install --yes</code> -
 downloads the portable package, verifies SHA-256, replaces the install in place and relaunches itself. Silent after one click, no installer wizard.</p>
 </main>

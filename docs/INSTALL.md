@@ -1,7 +1,17 @@
 # Installing Fumbo
 
-Fumbo is one Rust binary. Free on every OS. Build from source or grab
-a CI artifact / release binary when releases are published.
+Fumbo is one Rust binary. Free on every OS.
+
+Fastest: direct download buttons at
+https://algorethmpwd.github.io/fumbo/download.html, or package managers:
+
+```bash
+brew install algorethmpwd/fumbo/fumbo   # macOS / Linux
+sudo apt install fumbo                  # after adding the signed apt repo, see PACKAGING.md
+```
+
+See [PACKAGING.md](PACKAGING.md) for the apt repo commands and key
+fingerprint. Build from source below if you prefer.
 
 ## Debian / Linux
 
